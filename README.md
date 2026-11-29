@@ -1,231 +1,46 @@
-<div align="center">
-
-# ✨ **Waveline** ✨
-### *See Your Music Come Alive*
-
-**Transform every beat, every note, every emotion into stunning visual art**
-
-<br>
-
-[![🚀 **EXPERIENCE LIVE**](https://img.shields.io/badge/🚀_EXPERIENCE_LIVE-FF6B6B?style=for-the-badge&logoColor=white)](https://waveline.vercel.app/live)
-[![⭐ Star](https://img.shields.io/github/stars/RealSaake/waveline?style=for-the-badge&color=FFD93D)](https://github.com/RealSaake/waveline)
-[![🎵 Spotify Premium](https://img.shields.io/badge/Spotify_Premium-Required-1DB954?style=for-the-badge&logo=spotify)](https://spotify.com/premium)
-
-<br>
-
-![Waveline Demo](https://github.com/user-attachments/assets/placeholder-demo.gif)
-
-*Real-time audio visualization that actually listens to your music*
-
-</div>
-
----
-
-<div align="center">
-
-## 🎨 **Every Song Has Its Own Soul**
-
-*Waveline doesn't just play music—it reveals the hidden visual DNA within every track*
-
-<br>
-
-<table>
-<tr>
-<td width="50%" align="center">
-
-### 🧬 **AI Visual DNA**
-*Each song gets a unique fingerprint*
-![AI DNA](https://via.placeholder.com/300x200/6366f1/ffffff?text=🧬+AI+DNA)
-
-</td>
-<td width="50%" align="center">
-
-### 🔮 **Kaleidoscope Dreams**
-*Symmetrical beauty in motion*
-![Kaleidoscope](https://via.placeholder.com/300x200/ec4899/ffffff?text=🔮+Kaleidoscope)
-
-</td>
-</tr>
-<tr>
-<td width="50%" align="center">
-
-### 🧠 **Neural Networks**
-*Watch music think and connect*
-![Neural](https://via.placeholder.com/300x200/10b981/ffffff?text=🧠+Neural)
-
-</td>
-<td width="50%" align="center">
-
-### ⚡ **Plasma Fields**
-*Energy made visible*
-![Plasma](https://via.placeholder.com/300x200/f59e0b/ffffff?text=⚡+Plasma)
-
-</td>
-</tr>
-<tr>
-<td width="50%" align="center">
-
-### 🌿 **Living Fractals**
-*Organic growth with every beat*
-![Fractals](https://via.placeholder.com/300x200/84cc16/ffffff?text=🌿+Fractals)
-
-</td>
-<td width="50%" align="center">
-
-### 💧 **Liquid Flow**
-*Music becomes fluid art*
-![Liquid](https://via.placeholder.com/300x200/06b6d4/ffffff?text=💧+Liquid)
-
-</td>
-</tr>
-</table>
-
-</div>
-
-<div align="center">
-
-## 🌟 **Why People Love Waveline**
-
-<br>
-
-> *"Finally, a visualizer that actually understands my music"*  
-> — **Sarah M.**, Music Producer
-
-> *"My Spotify sessions will never be the same"*  
-> — **Alex K.**, DJ
-
-> *"It's like synesthesia for everyone"*  
-> — **Maya R.**, Artist
-
-<br>
-
-### Perfect for...
-
-🎵 **Music Lovers** • 🎬 **Content Creators** • 🎉 **Party Hosts** • 🎨 **Visual Artists** • 🧑‍💻 **Developers**
-
-</div>
-
-<div align="center">
-
-## 🚀 **Get Started in 60 Seconds**
-
-<br>
-
-```bash
-git clone https://github.com/RealSaake/waveline.git
-cd waveline
-npm install
-npm run dev
-```
-
-**That's it!** Open `localhost:3000` and connect your Spotify Premium account.
-
-*Need help?* Check out our [**Setup Guide**](SETUP.md) 📖
-
-<br>
-
-[![Deploy on Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/RealSaake/waveline)
-
-</div>
-
-## 🎵 How It Works
-
-### Real Audio Analysis
-- Connects directly to Spotify's audio stream via Web Playback SDK
-- Analyzes 128 frequency bins in real-time at 60fps
-- Extracts bass, mid, and treble levels for reactive visuals
-- Falls back gracefully to simulated data if needed
-
-### Smart Visualizations
-- Each visualization mode responds to different aspects of your music
-- Bass frequencies drive particle movement and size
-- Mid frequencies control color transitions and flow
-- Treble frequencies affect brightness and detail
-- Beat detection synchronizes visual pulses
-
-### AI Enhancement
-- Analyzes track metadata (energy, valence, tempo, genre)
-- Generates unique visual DNA for each song
-- Creates personalized color palettes and patterns
-- Adapts visualization complexity to match music intensity
-
-## 🛠 Tech Stack
-
-- **Frontend**: Next.js 14, TypeScript, Tailwind CSS
-- **Audio**: Web Audio API, Spotify Web Playback SDK
-- **Visualization**: Canvas API, Framer Motion
-- **AI**: Custom track analysis and visual generation
-- **Auth**: Spotify OAuth 2.0
-
-## 📱 Browser Support
-
-- ✅ Chrome (recommended)
-- ✅ Firefox  
-- ✅ Safari
-- ✅ Edge
-
-*Requires Spotify Premium for real-time audio analysis*
-
-## 🎨 Screenshots
-
-<details>
-<summary>Click to see all visualization modes</summary>
-
-### AI Visual DNA
-![AI Visual DNA](https://via.placeholder.com/600x300/1a1a1a/ffffff?text=🧬+AI+Visual+DNA)
-
-### Kaleidoscope Mode
-![Kaleidoscope](https://via.placeholder.com/600x300/1a1a1a/ffffff?text=🔮+Kaleidoscope)
-
-### Neural Network
-![Neural Network](https://via.placeholder.com/600x300/1a1a1a/ffffff?text=🧠+Neural+Network)
-
-### Plasma Field
-![Plasma Field](https://via.placeholder.com/600x300/1a1a1a/ffffff?text=⚡+Plasma+Field)
-
-</details>
-
-## 🤝 Contributing
-
-We love contributions! Whether it's:
-- 🐛 Bug fixes
-- ✨ New visualization modes
-- 🎨 UI improvements
-- 📚 Documentation
-- 💡 Feature ideas
-
-Check out our [contributing guidelines](CONTRIBUTING.md) to get started.
-
-## 🔧 Development
-
-```bash
-# Install dependencies
-npm install
-
-# Start development server
-npm run dev
-
-# Build for production
-npm run build
-
-# Run tests
-npm test
-```
-
-## 📄 License
-
-MIT License - see [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- Spotify for their amazing Web Playback SDK
-- The Web Audio API for making real-time analysis possible
-- All the amazing artists whose music inspires these visuals
-
----
-
-**Made with ❤️ for music lovers everywhere**
-
-[⭐ Star this repo](https://github.com/RealSaake/waveline) if you love music visualization!
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/RealSaake/waveline)
+# Waveline
+
+Waveline is a Spotify player that draws Canvas animations from captured audio or a simulated signal.
+
+## What it does
+
+- Open `/live` to connect Spotify, see the current track and album art, pause or
+  resume playback, skip tracks, and change the volume.
+- Share a browser tab with audio to drive the visualizer. The player also tries
+  microphone input. When capture is unavailable, it generates frequency data
+  and labels the visualization as simulated.
+- Switch between generative particles, a kaleidoscope, plasma, and other Canvas
+  modes. The audio panel shows bass, midrange, treble, and volume.
+- The optional Gemini request uses the track title, artist, and album to suggest
+  a palette, mood, and tempo. Those are estimates. If the request fails, the
+  track-info route returns preset values.
+
+## Stack
+
+Next.js 15 App Router, React 19, TypeScript, and Tailwind CSS. Playback uses
+Spotify's Web Playback SDK and Web API. The browser's Web Audio API supplies
+frequency data for the Canvas renderer.
+
+## Run it locally
+
+1. Use Node.js 20 or later and npm. Create a Spotify developer app and register
+   `http://127.0.0.1:3000/callback` as its redirect URI.
+2. Set `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` for the server. Set
+   `NEXTAUTH_SECRET` to sign the session cookie. Optionally set `GEMINI_API_KEY`
+   for track descriptions and visual settings.
+3. From the repository root, run
+
+   ```sh
+   npm ci
+   npm run dev
+   ```
+
+4. Open `http://127.0.0.1:3000/live`. Use the registered host and port because
+   the callback URL is built from the browser's current origin. In-browser
+   Spotify playback requires a Premium account.
+
+## Status
+
+Last worked on in July 2025. The landing page links to `/upload`, but this version has no upload route. The production build skips
+TypeScript and lint errors. Spotify sign-in, playback, and Gemini availability
+have not been verified against the hosted services. [Hosted player](https://waveline.vercel.app/live).
