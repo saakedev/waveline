@@ -11,7 +11,7 @@ Thanks for your interest in contributing! This project thrives on community cont
    npm install
    ```
 
-2. **Setup Environment** (see [SETUP.md](SETUP.md))
+2. **Setup Environment** (see "Run it locally" in the [README](README.md))
 
 3. **Create Branch**
    ```bash
@@ -78,7 +78,7 @@ perf: optimize frequency data processing
 2. **Update Documentation**
    - Update README if needed
    - Add comments to new code
-   - Update SETUP.md for new requirements
+   - Update the README for new requirements
 
 3. **Submit PR**
    - Clear title and description
