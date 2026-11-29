@@ -6,7 +6,7 @@ Thanks for your interest in contributing! This project thrives on community cont
 
 1. **Fork & Clone**
    ```bash
-   git clone https://github.com/RealSaake/waveline
+   git clone https://github.com/saakedev/waveline
    cd waveline
    npm install
    ```
@@ -122,8 +122,8 @@ Contributors will be:
 
 ## 📞 Get Help
 
-- 💬 [GitHub Discussions](https://github.com/RealSaake/waveline/discussions)
-- 🐛 [Issues](https://github.com/RealSaake/waveline/issues)
+- 💬 [GitHub Discussions](https://github.com/saakedev/waveline/discussions)
+- 🐛 [Issues](https://github.com/saakedev/waveline/issues)
 - 📧 Email: your-email@example.com
 
 ---
