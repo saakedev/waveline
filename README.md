@@ -1,5 +1,24 @@
 # Waveline
 
+[Waveline V2](https://saake.dev/lab/waveline/) lets you play the built-in demo or open an audio file, mark a moment, and download a 1200 × 1200 PNG sleeve drawn from the sound around that point. Audio is processed in your browser without uploads. Browse the [V2 source](./v2/).
+
+## V2 quickstart
+
+From the repository root, start the local server and open [http://localhost:8000/](http://localhost:8000/).
+
+```sh
+python -m http.server 8000 --directory v2
+```
+
+Run the regression tests with Node.js 18 or newer and installed Google Chrome. Set `CHROME_PATH` to a Chrome or Chromium executable to use a different browser binary.
+
+```sh
+npm ci --prefix v2/tests
+npm test --prefix v2/tests
+```
+
+## V1 project context
+
 Play a track, share its browser tab with audio and watch the frequencies move across a canvas. There’s a simulated signal for trying the patterns in silence.
 
 ## What it does

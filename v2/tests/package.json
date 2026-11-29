@@ -1,0 +1,14 @@
+{
+  "name": "waveline-v2-tests",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test ./waveline.cjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "playwright-core": "1.48.2"
+  }
+}
