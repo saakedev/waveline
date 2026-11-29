@@ -1,6 +1,6 @@
 # Waveline
 
-[Waveline V2](https://saake.dev/lab/waveline/) lets you play the built-in demo or open an audio file, mark a moment, and download a 1200 × 1200 PNG sleeve drawn from the sound around that point. Audio is processed in your browser without uploads. Browse the [V2 source](./v2/).
+[Waveline V2](https://saake.dev/lab/waveline/) — Play a local track or the built-in demo, mark a moment, and turn the sound around it into a 1200 × 1200 PNG record sleeve. Choose a contour, halftone, or mosaic treatment, pick an ink palette, and add a title. Audio is processed in your browser without uploads. Browse the [V2 source](./v2/).
 
 ## V2 quickstart
 

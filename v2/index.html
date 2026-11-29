@@ -3,95 +3,133 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Listen to local audio and print a record sleeve from a moment in the recording.">
-  <meta name="theme-color" content="#1c1b26">
-  <title>Waveline — Listening desk</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='4' fill='%231b1a25'/%3E%3Ccircle cx='12' cy='12' r='7' fill='none' stroke='%23c9c5f8' stroke-width='1.5'/%3E%3Cpath d='M4 12h4l2-3 3 6 2-3h5' fill='none' stroke='%23c9c5f8' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <meta name="description" content="Play a track and press a record sleeve from its sound.">
+  <meta name="theme-color" content="#131310">
+  <title>Waveline — Cover studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='3' fill='%23171914'/%3E%3Cpath d='M3 9h4l2.5 8 3-10 3 10L18 9h3' fill='none' stroke='%23e5fa53' stroke-width='1.7' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./style.css">
   <script src="./app.js" defer></script>
 </head>
 <body>
   <header class="site-bar">
-    <a class="back" href="../" aria-label="Back to Lab">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 6-6 6 6 6M7 12h12"/></svg>
-      Lab
+    <div class="identity">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 8h5l3 10 3-12 3 12 3-10h5"/></svg>
+      <h1>Waveline</h1>
+      <span>Cover studio</span>
+    </div>
+    <a class="back" href="https://saake.dev/lab/" aria-label="Back to Lab">Lab
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
     </a>
-    <span class="desk-label"><i aria-hidden="true"></i> Listening desk</span>
   </header>
 
   <main class="desk">
-    <figure class="proof" aria-labelledby="proof-title">
+    <figure class="proof" aria-label="Cover preview">
       <div class="proof-header">
-        <span id="proof-title">Sleeve proof</span>
-        <span class="proof-time"><span id="proof-mode">Playhead</span> <span id="proof-time">00:00.000</span></span>
+        <span class="proof-mode"><i aria-hidden="true"></i><span id="proof-mode">Live cut</span></span>
+        <span id="proof-time">00:00.000</span>
       </div>
       <div class="paper-bed">
         <canvas id="sleeve" width="1200" height="1200" role="img" aria-label="Record sleeve preview">
           Record sleeve artwork drawn from the selected audio moment.
         </canvas>
-        <p id="unavailable" hidden>Load an audio file to see its sleeve.</p>
+        <p id="unavailable" hidden>Load an audio file to see its cover.</p>
       </div>
       <figcaption class="proof-footer">
-        <span id="window-mode">1.6 s PCM window</span>
+        <span id="window-mode">1.6 s of audio</span>
         <span>1200 × 1200 px</span>
       </figcaption>
     </figure>
 
-    <section class="console" aria-labelledby="title">
-      <h1 id="title">Waveline<span>.</span></h1>
-      <p class="intro">Pick a moment in a song. Save it as a record sleeve.</p>
-
-      <div id="drop-zone" class="drop-zone">
-        <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg>
-        <div class="drop-copy">
-          <p>Drop an audio file</p>
-          <span>Processed on this device</span>
-        </div>
-        <button id="browse" class="browse" type="button">Browse</button>
-        <input id="file" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.opus,.m4a,.aac,.aiff,.aif,.mp4,.webm" hidden>
-      </div>
-      <p id="error" class="error" role="alert" hidden></p>
-
+    <section class="console" aria-label="Studio controls">
       <section class="transport" aria-label="Audio transport">
         <div class="source-row">
           <div class="source-info" aria-live="polite">
             <span id="source-kind" class="source-kind">Synthesized demo</span>
-            <span id="source-name" class="source-name">Waveline demo</span>
+            <span id="source-name" class="source-name">After Hours demo</span>
           </div>
           <button id="demo" class="quiet" type="button" hidden>Use demo</button>
         </div>
 
-        <div class="timeline">
-          <canvas id="wave" aria-hidden="true" width="720" height="64"></canvas>
-          <input id="seek" type="range" min="0" max="0" value="0" step="1" aria-label="Seek audio" disabled>
-        </div>
-        <div class="clock" aria-hidden="true"><span id="elapsed">00:00</span><span id="duration">00:00</span></div>
-
-        <div class="transport-controls">
+        <div class="player">
           <button id="play" class="play" type="button" aria-label="Play" disabled>
             <svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 11 7-11 7z"/></svg>
             <svg class="pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12m6-12v12"/></svg>
           </button>
+          <div class="tape">
+            <div class="timeline">
+              <canvas id="wave" aria-hidden="true" width="720" height="64"></canvas>
+              <input id="seek" type="range" min="0" max="0" value="0" step="1" aria-label="Seek audio" disabled>
+            </div>
+            <div class="clock" aria-hidden="true"><span id="elapsed">00:00</span><span id="duration">00:00</span></div>
+          </div>
+        </div>
+
+        <div class="transport-controls">
           <div class="volume">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l4 4V5L8 9H4zm11-1a5 5 0 0 1 0 8m2-10a8 8 0 0 1 0 12"/></svg>
             <input id="volume" type="range" min="0" max="100" value="75" step="1" aria-label="Volume">
           </div>
           <button id="mark" class="quiet mark" type="button" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
-            Mark moment
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 11 11-4 1-4 4-1-5-6-5zM11 15l-7 6"/></svg>
+            Pin moment
+          </button>
+          <button id="save" class="save" type="button" disabled>Save PNG
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4"/></svg>
           </button>
         </div>
+        <button id="follow" class="quiet follow" type="button" hidden>Follow playhead</button>
       </section>
 
-      <div class="exports">
-        <button id="save" class="save" type="button" disabled>
-          Save PNG
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4"/></svg>
-        </button>
-        <button id="follow" class="quiet" type="button" hidden>Follow playhead</button>
+      <div class="edit">
+        <label class="field-label" for="cover-title">Cover title</label>
+        <input id="cover-title" class="title-input" type="text" maxlength="72" autocomplete="off" spellcheck="false" value="After Hours">
+
+        <fieldset id="treatments" class="treatments">
+          <legend>Print treatment</legend>
+          <div class="choices">
+            <label class="choice">
+              <input type="radio" name="treatment" value="contour" checked>
+              <span class="plate">
+                <svg viewBox="0 0 80 32" preserveAspectRatio="none" aria-hidden="true"><path d="M-4 29C15 31 21 6 39 9s19 20 44 7M-4 23C14 25 20 1 39 4s20 20 44 7M-4 36C15 37 24 12 39 15s19 20 44 7M3 9c9 0 12-8 19-13M64 0c7 7 13 7 20 4"/></svg>
+                Contour
+              </span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="treatment" value="halftone">
+              <span class="plate">
+                <svg class="dot-icon" viewBox="0 0 80 32" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><circle cx="13" cy="15" r="4"/><circle cx="25" cy="15" r="7"/><circle cx="42" cy="15" r="9"/><circle cx="59" cy="15" r="5"/><circle cx="70" cy="15" r="2"/><circle cx="25" cy="4" r="2"/><circle cx="42" cy="3" r="2"/><circle cx="42" cy="28" r="3"/><circle cx="59" cy="25" r="2"/></svg>
+                Halftone
+              </span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="treatment" value="mosaic">
+              <span class="plate">
+                <svg class="type-icon" viewBox="0 0 80 32" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d="M12 25 21 6l9 19m-15-5h12M31 9h14m-7 0v17m11-20h15v20H49zM69 6v20"/></svg>
+                Type Mosaic
+              </span>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset id="palettes" class="palettes">
+          <legend>Ink palette</legend>
+          <div class="swatches">
+            <label class="choice"><input type="radio" name="palette" value="cobalt" checked><span class="swatch cobalt"><i aria-hidden="true"></i>Cobalt</span></label>
+            <label class="choice"><input type="radio" name="palette" value="vermilion"><span class="swatch vermilion"><i aria-hidden="true"></i>Vermilion</span></label>
+            <label class="choice"><input type="radio" name="palette" value="acid"><span class="swatch acid"><i aria-hidden="true"></i>Acid</span></label>
+          </div>
+        </fieldset>
       </div>
+
+      <div id="drop-zone" class="drop-zone">
+        <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg>
+        <p>Drop an audio file <small>Stays on this device</small></p>
+        <button id="browse" class="browse quiet" type="button">Browse</button>
+        <input id="file" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.opus,.m4a,.aac,.aiff,.aif,.mp4,.webm" hidden>
+      </div>
+      <p id="error" class="error" role="alert" hidden></p>
       <p id="announcement" class="sr-only" role="status"></p>
-      <noscript><p class="error">Enable JavaScript to listen and make a sleeve.</p></noscript>
+      <noscript><p class="error">Enable JavaScript to listen and make a cover.</p></noscript>
     </section>
   </main>
 </body>

@@ -7,8 +7,10 @@ const ui = {
   sourceName: $('source-name'), sourceKind: $('source-kind'), error: $('error'), unavailable: $('unavailable'),
   play: $('play'), volume: $('volume'), mark: $('mark'), follow: $('follow'), save: $('save'),
   demo: $('demo'), browse: $('browse'), file: $('file'), dropZone: $('drop-zone'), announcement: $('announcement'),
+  title: $('cover-title'), treatments: $('treatments'), palettes: $('palettes'),
 };
-const ink = ui.sleeve.getContext('2d', { alpha: false });
+// Use one raster backend for repeated edits and PNG readbacks in the same session.
+const ink = ui.sleeve.getContext('2d', { alpha: false, willReadFrequently: true });
 const timeline = ui.wave.getContext('2d');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const TAU = Math.PI * 2;
@@ -16,6 +18,8 @@ const WINDOW_SECONDS = 1.6;
 const COLUMNS = 148;
 const SIZE = 1200;
 const MONO = 'Consolas, "Liberation Mono", monospace';
+const DISPLAY = '"Arial Black", Arial, sans-serif';
+const DEMO_TITLE = 'After Hours';
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
 let context;
@@ -30,6 +34,10 @@ let position = 0;
 let endMs = 0;
 let marked = null;
 let displayed = null;
+let lastPrint = '';
+let lastAnalysis;
+let treatment = 'contour';
+let palette = 'cobalt';
 let frame = 0;
 let lastPaint = 0;
 let dragDepth = 0;
@@ -46,28 +54,31 @@ function makeDemo() {
   const buffer = new AudioBuffer({ length: rate * 24, sampleRate: rate, numberOfChannels: 2 });
   const left = buffer.getChannelData(0);
   const right = buffer.getChannelData(1);
-  const roots = [110, 130.813, 98, 146.832];
-  const melody = [2, 3, 1, 4, 2.5, 1.5, 3, 2];
+  const chapters = [
+    [0, 6, 55], [6, 12, 65.4065], [12, 18.25, 49], [20.25, 24, 73.416],
+  ];
+  const notes = [1, 1.5, 2, 1.25, 1, 2.5, 1.5, 2];
   for (let i = 0; i < buffer.length; i++) {
     const t = i / rate;
     if (t >= 18.25 && t < 20.25) continue;
-    const chord = Math.min(3, Math.floor(t / 6));
-    const root = roots[chord];
-    const bar = t % 6;
-    const envelope = Math.min(1, bar * 7, (6 - bar) * 7, t * 14, (24 - t) * 4);
-    const rest = t < 18.25 ? Math.min(1, (18.25 - t) * 13) : Math.min(1, (t - 20.25) * 4);
-    const beatPhase = t % 0.6;
-    const kick = Math.sin(TAU * (46 * beatPhase + 2.7 * (1 - Math.exp(-beatPhase * 24)))) * Math.exp(-beatPhase * 18);
-    const notePhase = t % 0.3;
-    const note = root * melody[Math.floor(t / 0.3) % melody.length];
-    const pluck = (1 - Math.exp(-notePhase * 180)) * Math.exp(-notePhase * 8);
-    const lead = (Math.sin(TAU * note * notePhase) + .24 * Math.sin(TAU * note * 2 * notePhase)) * pluck;
-    const low = Math.sin(TAU * t * root * .5) * (.65 + .35 * Math.cos(TAU * beatPhase / .6));
-    const pad = Math.sin(TAU * t * root * 1.5 + .6 * Math.sin(t * 1.7));
-    const side = .057 * Math.sin(TAU * t * root * 2 + Math.sin(t * 2.8));
-    const mid = .19 * kick + .17 * lead + .13 * low + .075 * pad;
-    left[i] = (mid + side) * envelope * rest;
-    right[i] = (mid - side) * envelope * rest;
+    const part = t < 6 ? 0 : t < 12 ? 1 : t < 18.25 ? 2 : 3;
+    const [start, end, root] = chapters[part];
+    const p = t - start;
+    const beat = p % .56;
+    const step = p % .28;
+    const melody = notes[Math.floor(p / .28) % notes.length];
+    const kick = Math.sin(TAU * (48 * beat + 2.8 * (1 - Math.exp(-beat * 27)))) * Math.exp(-beat * 21);
+    const sub = Math.sin(TAU * root * p) * Math.exp(-beat * 6.5);
+    const pluck = (1 - Math.exp(-step * 190)) * Math.exp(-step * 13);
+    const bell = Math.sin(TAU * root * melody * 12 * step + 1.1 * Math.sin(TAU * root * melody * 7 * step)) * pluck;
+    const tick = (Math.sin(TAU * 2930 * step) + .5 * Math.sin(TAU * 4381 * step)) * Math.exp(-step * 41);
+    const pad = Math.sin(TAU * root * 2 * p + .5 * Math.sin(p * 1.7));
+    const side = .042 * Math.sin(TAU * root * 3 * p + Math.sin(p * 2.8));
+    const voices = [.36 * kick + .43 * sub + .065 * bell, .10 * sub + .33 * bell + .10 * pad,
+      .055 * kick + .29 * bell + .24 * tick, .12 * pad + .035 * bell];
+    const fade = Math.min(1, p * 36, (end - t) * 8);
+    left[i] = (voices[part] + side) * fade;
+    right[i] = (voices[part] - side) * fade;
   }
   return buffer;
 }
@@ -130,10 +141,9 @@ function captureWindow(record, ms) {
     columns.push({ level: Math.sqrt(power / ((to - from) * record.channels.length)), low, high });
   }
   const silent = peak <= 0.00001;
-  return {
-    columns, silent, peak, rms: Math.sqrt(total / (count * record.channels.length)),
-    bands: silent ? null : spectrum(record.channels, start, count, rate),
-  };
+  const rms = Math.sqrt(total / (count * record.channels.length));
+  if (silent) return { silent };
+  return { columns, silent, peak, rms, ...spectrum(record.channels, start, count, rate) };
 }
 
 // Average spectral power across channels and overlapping Hann-windowed frames.
@@ -141,10 +151,12 @@ function spectrum(channels, start, windowLength, rate) {
   const size = 1024;
   const edges = [0, 120, 350, 900, 2400, 5800, Infinity];
   const bands = new Float64Array(edges.length - 1);
+  const frames = [];
   const real = new Float64Array(size);
   const imag = new Float64Array(size);
-  for (let frameIndex = 0; frameIndex < 12; frameIndex++) {
-    const center = start + Math.floor((frameIndex + .5) * windowLength / 12);
+  for (let frameIndex = 0; frameIndex < 20; frameIndex++) {
+    const center = start + Math.floor((frameIndex + .5) * windowLength / 20);
+    const local = new Float64Array(bands.length);
     for (const pcm of channels) {
       for (let i = 0, reversed = 0; i < size; i++) {
         real[reversed] = (pcm[center + i - size / 2] || 0) * (.5 - .5 * Math.cos(TAU * i / (size - 1)));
@@ -174,10 +186,16 @@ function spectrum(channels, start, windowLength, rate) {
       }
       for (let bin = 1, band = 0; bin < size / 2; bin++) {
         while (bin * rate / size >= edges[band + 1]) band++;
-        bands[band] += real[bin] ** 2 + imag[bin] ** 2;
+        local[band] += real[bin] ** 2 + imag[bin] ** 2;
       }
     }
+    local.forEach((power, band) => { bands[band] += power; });
+    frames.push(bandShares(local));
   }
+  return { bands: bandShares(bands), frames };
+}
+
+function bandShares(bands) {
   const sum = bands.reduce((a, b) => a + b, 0);
   return bands.map(value => sum ? Math.sqrt(value / sum) : 0);
 }
@@ -195,128 +213,269 @@ function dotNoise(x, y) {
   return ((hash ^ (hash >>> 16)) >>> 0) / 4294967296;
 }
 
-// One fixed paper stock. Only the impression and its time label are redrawn.
-const stock = document.createElement('canvas');
-stock.width = stock.height = SIZE;
-const paper = stock.getContext('2d');
-paper.fillStyle = '#d9d7f2';
-paper.fillRect(0, 0, SIZE, SIZE);
-for (let i = 0; i < 16000; i++) {
+const PRINTS = {
+  cobalt: { ground: '#2537d1', dark: '#151541', mid: '#4e66ff', bright: '#e5fa52', paper: '#fff5c6', accent: '#98adff' },
+  vermilion: { ground: '#dc3824', dark: '#361520', mid: '#8e2533', bright: '#ffc13e', paper: '#fff0d4', accent: '#ff7350' },
+  acid: { ground: '#cce943', dark: '#252346', mid: '#647e15', bright: '#eaff66', paper: '#fff8d7', accent: '#5847b8' },
+};
+
+const styles = {
+  contour: { name: 'Contour', draw: contour, title: { y: 49, height: 319, max: 204 }, text: 'paper', background: 'ground' },
+  halftone: { name: 'Halftone', draw: halftone, title: { y: 817, height: 305, max: 188 }, text: 'bright', background: 'dark' },
+  mosaic: { name: 'Type Mosaic', draw: mosaic, title: { y: 392, height: 358, max: 213 }, text: 'dark', background: 'bright' },
+};
+
+const grain = document.createElement('canvas');
+grain.width = grain.height = SIZE;
+const grainInk = grain.getContext('2d');
+for (let i = 0; i < 38000; i++) {
   const x = Math.floor(dotNoise(i, 299) * SIZE);
   const y = Math.floor(dotNoise(i, 97) * SIZE);
-  paper.fillStyle = i % 3 ? '#44417c0c' : '#ffffff40';
-  paper.fillRect(x, y, i % 11 === 0 ? 2 : 1, 1);
+  grainInk.fillStyle = i & 1 ? '#07051c29' : '#fff6d52b';
+  grainInk.fillRect(x, y, i % 5 === 0 ? 3 : 1, i % 7 === 0 ? 2 : 1);
 }
-paper.strokeStyle = '#918bbd';
-paper.lineWidth = 1;
-paper.strokeRect(37.5, 37.5, 1125, 1125);
-line(paper, 67, 139.5, 1133, 139.5);
-line(paper, 67, 1057.5, 1133, 1057.5);
-paper.fillStyle = '#2c284d';
-paper.font = '68px Georgia, serif';
-paper.fillText('Waveline', 66, 116);
-paper.textAlign = 'right';
-paper.font = `20px ${MONO}`;
-paper.fillText('PCM ETCHING', 1133, 108);
-paper.fillText('1.6 S WINDOW', 1133, 1115);
-paper.textAlign = 'left';
 
-function etch(analysis) {
-  const { columns, rms, peak, bands } = analysis;
-  const glyphs = '.:;+=x%#';
-  const palette = ['#7463a4', '#64518e', '#54407e', '#48346e', '#3c2a60', '#30214f'];
-  const high = bands[3] + bands[4] + bands[5];
-  const low = bands[0] + bands[1];
-  const weight = clamp(Math.sqrt(rms * 5), .14, 1);
-  const grid = 7.65;
-  ink.font = `600 13px ${MONO}`;
+function rect(x, y, width, height, color) {
+  ink.fillStyle = color;
+  ink.fillRect(x, y, width, height);
+}
+
+function circle(x, y, radius, color) {
+  ink.fillStyle = color;
+  ink.beginPath();
+  ink.arc(x, y, radius, 0, TAU);
+  ink.fill();
+}
+
+function signalShape(analysis) {
+  const { bands, peak, rms } = analysis;
+  const sum = bands.reduce((total, value) => total + value, 0);
+  const centroid = sum ? bands.reduce((total, value, index) => total + index * value, 0) / (sum * (bands.length - 1)) : 0;
+  const presence = clamp(Math.pow(rms * 2.5, .46), .02, 1);
+  const envelope = analysis.columns.map(({ level, low, high }) => ({
+    level: clamp(level / Math.max(.003, peak) * 1.7, 0, 1),
+    swing: (high + low) / Math.max(.003, peak),
+  }));
+  return { centroid, presence, envelope };
+}
+
+function contour(analysis, colors) {
+  const { centroid, presence, envelope } = signalShape(analysis);
+  const { bands, frames } = analysis;
+  const bass = bands[0] + bands[1] * .65;
+  const tilt = (centroid - .26) * 530;
+  const bearing = .33 + centroid * .67;
+  const laterInk = centroid < .31 ? colors.bright : colors.accent;
+
+  ink.save();
+  ink.beginPath();
+  ink.rect(0, 365, SIZE, SIZE - 365);
+  ink.clip();
+  const sunX = 996 - centroid * 400;
+  const sunY = 509 - 75 * centroid;
+  const sunSize = 58 + 83 * presence;
+  circle(sunX, sunY, sunSize, colors.bright);
+  ink.strokeStyle = colors.ground;
+  ink.lineWidth = 2;
+  for (let y = -sunSize + 11; y < sunSize; y += 11) {
+    const x = Math.sqrt(sunSize ** 2 - y ** 2);
+    line(ink, sunX - x, sunY + y, sunX + x, sunY + y);
+  }
+
+  const heights = [];
+  const columnCount = 112;
+  for (let i = 0; i <= columnCount; i++) {
+    const u = i / columnCount;
+    const point = envelope[Math.round(u * (envelope.length - 1))];
+    const frame = frames[Math.min(frames.length - 1, Math.floor(u * frames.length))];
+    const ridge = Math.cos(TAU * (u - bearing)) * (99 + 106 * bass);
+    const folds = Math.sin(TAU * (u * (2 + centroid * 3.5) + bass * .42)) * (28 + 99 * presence);
+    const signal = point.level * (79 + 136 * presence) + point.swing * 48 + frame[3] * 67;
+    heights.push({ ridge, folds, signal, u, spectral: frame[0] - frame[4] });
+  }
+
+  for (let row = 0; row < 29; row++) {
+    const depth = row / 28;
+    ink.beginPath();
+    for (let i = 0; i <= columnCount; i++) {
+      const { ridge, folds, signal, u, spectral } = heights[i];
+      const wave = ridge * (1 - .67 * depth) + folds * Math.cos(depth * 2.6)
+        + signal * Math.sin(1.1 + depth * 3.3) + spectral * 71 * depth;
+      const y = 465 + depth * (680 + 110 * centroid) + tilt * (u - .5) - wave;
+      const x = u * SIZE;
+      if (i === 0) ink.moveTo(x, y);
+      else ink.lineTo(x, y);
+    }
+    const flood = row === 0 ? colors.mid : row === 6 ? colors.accent : row === 12 ? colors.dark
+      : row === 16 ? laterInk : row === 23 ? colors.paper : null;
+    if (flood) {
+      ink.save();
+      ink.lineTo(SIZE, SIZE + 50);
+      ink.lineTo(0, SIZE + 50);
+      ink.closePath();
+      ink.fillStyle = flood;
+      ink.fill();
+      ink.restore();
+    } else {
+      ink.strokeStyle = row < 6 || row >= 16 ? colors.dark : row < 12 ? colors.ground : colors.bright;
+      ink.lineWidth = row % 5 === 0 ? 5 : 2.5;
+      ink.stroke();
+    }
+  }
+  ink.restore();
+}
+
+function halftone(analysis, colors) {
+  const { centroid, presence, envelope } = signalShape(analysis);
+  const { frames, bands } = analysis;
+  const pitch = 39;
+  const rows = 22;
+  for (let col = -1; col <= 31; col++) {
+    const u = clamp((col + .5) / 31, 0, 1);
+    const point = envelope[Math.round(u * (envelope.length - 1))];
+    const frame = frames[Math.round(u * (frames.length - 1))];
+    const center = (13 - centroid * 8) + (point.level - .45) * 7 + point.swing * 2.4;
+    for (let row = -1; row < rows; row++) {
+      const band = clamp(Math.floor((1 - row / rows) * bands.length), 0, bands.length - 1);
+      const width = 2.5 + point.level * 5 + presence * 3.1;
+      const falloff = Math.max(0, 1 - Math.abs(row - center) / width);
+      const local = frame[band] * .68 + bands[band] * .32;
+      const energy = falloff * (.20 + point.level * .48 + local * .63) + local * (point.level * .54);
+      if (energy < .07 || (point.level < .005 && frame.every(value => value === 0))) continue;
+      const radius = clamp(energy * (16 + 12 * presence), 1, 28);
+      const x = col * pitch + (row % 2 ? pitch / 2 : 0);
+      const y = row * 36 + 17 + (u - .5) * (centroid - .32) * 190;
+      const shade = energy > .63 ? colors.bright : energy > .38 ? colors.mid : colors.accent;
+      if (radius >= 11) circle(x + 3, y + 3, radius * .97, colors.ground);
+      circle(x, y, radius, shade);
+    }
+  }
+  ink.strokeStyle = colors.accent;
+  ink.lineWidth = 2;
+  line(ink, 53, 800, 1147, 800);
+}
+
+function mosaic(analysis, colors, title) {
+  const { centroid, presence, envelope } = signalShape(analysis);
+  const { frames } = analysis;
+  const glyphs = Array.from(title.toUpperCase().replace(/\s+/gu, ''));
+  const cellCount = Math.round(7 + centroid * 8 + presence * 3);
+  const cellWidth = SIZE / cellCount;
+  const inks = [colors.dark, colors.ground, colors.accent, colors.paper, colors.mid, colors.bright];
   ink.textAlign = 'center';
   ink.textBaseline = 'middle';
 
-  for (let row = -55; row <= 55; row++) {
-    for (let col = -65; col <= 65; col++) {
-      const x = col * grid;
-      const y = row * grid;
-      const theta = Math.atan2(y * 1.12, x);
-      const phase = (theta + Math.PI) / TAU;
-      const index = Math.min(COLUMNS - 1, Math.floor(phase * COLUMNS));
-      const local = columns[index];
-      const lift = local.level / Math.max(.001, peak);
-      const r = Math.hypot(x, y * 1.12);
-      const twist = Math.sin(theta * (3 + high * 6) - r * .009) * (28 + 17 * low);
-      const ridge = r + twist + Math.cos(theta * 7 + r * .018) * (5 + 25 * lift);
-      const outer = 415 + 40 * Math.sin(theta * 3 + bands[2] * 4) + 49 * lift;
-      const inner = 77 + 19 * Math.sin(theta * 4 + bands[0] * 3) + 16 * lift;
-      if (ridge < inner || ridge > outer) continue;
-      const gate = clamp((outer - ridge) / 70, 0, 1) * clamp((ridge - inner) / 40, 0, 1);
-      const grooves = .5 + .5 * Math.cos(ridge * (.155 + high * .11));
-      const weave = .5 + .5 * Math.cos(theta * (9 + 9 * bands[1]) + r * .026 + lift * 5);
-      const random = dotNoise(col, row);
-      const density = gate * (.10 + .57 * grooves ** 2 + .16 * weave + .22 * lift) * (.64 + .36 * weight);
-      if (random > density) continue;
-      const tone = clamp(Math.floor((density * .74 + random * .26) * palette.length), 0, palette.length - 1);
-      const glyph = clamp(Math.floor((density + (1 - random) * .14) * glyphs.length), 0, glyphs.length - 1);
-      ink.fillStyle = palette[tone];
-      ink.fillText(glyphs[glyph], 576 + x, 538 + y);
+  for (const [top, height, rows] of [[0, 367, 3], [771, 429, 4]]) {
+    const cellHeight = height / rows;
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cellCount; col++) {
+        const x = col * cellWidth;
+        const y = top + row * cellHeight;
+        const u = (col + .5) / cellCount;
+        const point = envelope[Math.floor(u * envelope.length)];
+        const frame = frames[Math.floor(u * frames.length)];
+        const band = (row + (top ? 2 : 0) + Math.floor(centroid * 3)) % frame.length;
+        const power = frame[band] * .63 + point.level * .55;
+        const colorIndex = clamp(Math.floor(power * 6.5 + (row % 3) * .6), 0, inks.length - 1);
+        const shade = inks[(colorIndex + (top ? 1 : 0)) % inks.length];
+        rect(x, y, Math.ceil(cellWidth), Math.ceil(cellHeight), shade);
+        if (power < .09) continue;
+        const character = glyphs[(col + row * 3 + Math.floor(power * 17)) % glyphs.length];
+        const size = clamp(power * 145 + 39, 32, cellHeight - 10);
+        ink.font = '900 ' + size + 'px ' + DISPLAY;
+        ink.fillStyle = shade === colors.dark || shade === colors.ground ? colors.bright : colors.dark;
+        ink.fillText(character, x + cellWidth / 2, y + cellHeight / 2, cellWidth - 9);
+      }
     }
   }
   ink.textAlign = 'left';
   ink.textBaseline = 'alphabetic';
 }
 
-function printSleeve(ms) {
-  if (!recording || displayed === ms) return;
-  displayed = ms;
-  const analysis = captureWindow(recording, ms);
-  ink.drawImage(stock, 0, 0);
-  if (!analysis.silent) etch(analysis);
-
-  ink.lineWidth = 1;
-  ink.strokeStyle = '#9f97c5';
-  line(ink, 160, 959.5, 1040, 959.5);
-  ink.strokeStyle = '#6352a1';
-  for (let i = 0; i < analysis.columns.length; i++) {
-    const { low, high } = analysis.columns[i];
-    if (high - low <= .00001) continue;
-    const x = 160 + i * (880 / (COLUMNS - 1));
-    line(ink, x, 959 - high * 65, x, 959 - low * 65);
+function wrapTitle(title, width) {
+  const lines = [];
+  let line = '';
+  for (const word of title.split(' ')) {
+    const joined = line ? line + ' ' + word : word;
+    if (ink.measureText(joined).width <= width) {
+      line = joined;
+      continue;
+    }
+    if (line) lines.push(line);
+    line = '';
+    for (const letter of Array.from(word)) {
+      if (line && ink.measureText(line + letter).width > width) {
+        lines.push(line);
+        line = '';
+      }
+      line += letter;
+    }
   }
+  if (line) lines.push(line);
+  return lines;
+}
 
-  // Registration point and stylus, aligned with the center of the sample trace.
-  ink.strokeStyle = '#89505e';
-  ink.lineWidth = 1.5;
-  line(ink, 1015, 349, 976, 349);
-  line(ink, 976, 349, 917, 408);
-  ink.beginPath();
-  ink.arc(917, 408, 7, 0, TAU);
-  ink.stroke();
-  line(ink, 600, 974, 600, 989);
-  ink.fillStyle = '#89505e';
-  ink.beginPath();
-  ink.arc(1015, 349, 2.7, 0, TAU);
-  ink.fill();
+function drawTitle(title, settings, color) {
+  const width = 1094;
+  const caps = title.toUpperCase();
+  let rows;
+  let size = settings.max;
+  ink.textBaseline = 'top';
+  for (; size > 28; size -= 4) {
+    ink.font = '900 ' + size + 'px ' + DISPLAY;
+    ink.letterSpacing = -size * .047 + 'px';
+    rows = wrapTitle(caps, width);
+    if (rows.length * size * .85 <= settings.height) break;
+  }
+  ink.fillStyle = color;
+  const start = settings.y + (settings.height - rows.length * size * .85) * .44;
+  rows.forEach((row, index) => ink.fillText(row, 52, start + index * size * .85, width));
+  ink.letterSpacing = '0px';
+  ink.textBaseline = 'alphabetic';
+}
+
+function coverTitle() {
+  return ui.title.value.replace(/\s+/gu, ' ').trim() || recording?.title || DEMO_TITLE;
+}
+
+function printSleeve(ms) {
+  if (!recording) return;
+  const title = coverTitle();
+  const key = JSON.stringify([ms, treatment, palette, title]);
+  if (key === lastPrint) return;
+  lastPrint = key;
+  displayed = ms;
+  if (lastAnalysis?.ms !== ms) lastAnalysis = { ms, window: captureWindow(recording, ms) };
+  const analysis = lastAnalysis.window;
+  const colors = PRINTS[palette];
+  const style = styles[treatment];
+  rect(0, 0, SIZE, SIZE, colors[style.background]);
+  if (!analysis.silent) style.draw(analysis, colors, title);
+  ink.drawImage(grain, 0, 0);
+  drawTitle(title, style.title, colors[palette === 'acid' && treatment === 'contour' ? 'dark' : style.text]);
 
   const label = clock(ms, true);
-  ink.fillStyle = '#30294e';
-  ink.font = `21px ${MONO}`;
-  ink.fillText(`MOMENT  ${label}`, 67, 1115);
-  if (analysis.silent) {
-    ink.fillStyle = '#695c93';
-    ink.textAlign = 'center';
-    ink.font = `20px ${MONO}`;
-    ink.fillText('SILENCE', 600, 551);
-    ink.textAlign = 'left';
-  }
+  const info = analysis.silent ? 'SILENCE' : '1.6 S SLICE';
+  rect(0, 1136, SIZE, 64, colors.dark);
+  ink.fillStyle = colors.paper;
+  ink.font = '600 24px ' + MONO;
+  ink.fillText(label, 52, 1177);
+  ink.textAlign = 'right';
+  ink.fillText(info, 1148, 1177);
+  ink.textAlign = 'left';
+
   ui.proofTime.textContent = label;
-  ui.windowMode.textContent = analysis.silent ? 'Silence in PCM window' : '1.6 s PCM window';
-  ui.sleeve.setAttribute('aria-label', `Record sleeve at ${label}. ${analysis.silent ? 'Silent window.' : 'Etched from the audio waveform and spectrum.'}`);
+  ui.windowMode.textContent = analysis.silent ? 'Silence in this slice' : '1.6 s of audio';
+  ui.sleeve.setAttribute('aria-label', title + ' · ' + style.name + ' cover at ' + label
+    + (analysis.silent ? '. Silent window.' : '. Artwork drawn from the waveform and spectrum.'));
 }
+
 
 function drawTimeline(ms) {
   const { width, height } = ui.wave;
   const fraction = endMs ? ms / endMs : 0;
   timeline.clearRect(0, 0, width, height);
-  timeline.strokeStyle = '#4c445f';
+  timeline.strokeStyle = '#494a38';
   timeline.lineWidth = 1;
   line(timeline, 0, height / 2, width, height / 2);
   if (!recording) return;
@@ -326,17 +485,17 @@ function drawTimeline(ms) {
   for (let i = 0; i < peaks.length; i++) {
     const bar = Math.max(3, (height - 9) * Math.sqrt(peaks[i] / max));
     const x = i * spacing + 1;
-    timeline.fillStyle = x / width <= fraction ? '#c7c0fb' : '#655a82';
+    timeline.fillStyle = x / width <= fraction ? '#e5fa52' : '#8e8e70';
     timeline.fillRect(x, (height - bar) / 2, spacing - 2.5, bar);
   }
   if (marked !== null) {
     const x = clamp(marked / endMs * width, 2, width - 2);
-    timeline.strokeStyle = '#dc9b90';
+    timeline.strokeStyle = '#ff9774';
     timeline.lineWidth = 2;
     line(timeline, x, 0, x, height);
   }
   const x = clamp(fraction * width, 1, width - 1);
-  timeline.strokeStyle = '#e8e2ff';
+  timeline.strokeStyle = '#f5f4db';
   timeline.lineWidth = 2;
   line(timeline, x, 0, x, height);
 }
@@ -351,7 +510,8 @@ function setTransport() {
   ui.follow.hidden = marked === null;
   ui.follow.disabled = disabled;
   ui.demo.hidden = !demoBuffer || (!loading && recording?.demo);
-  ui.proofMode.textContent = marked === null ? 'Playhead' : 'Marked';
+  ui.proofMode.textContent = marked === null ? 'Live cut' : 'Pinned cut';
+  ui.mark.setAttribute('aria-pressed', String(marked !== null));
 }
 
 function playhead() {
@@ -461,16 +621,21 @@ function seek(ms) {
 function install(buffer, name, demo = false) {
   stop();
   const channels = channelsOf(buffer);
-  recording = { buffer, channels, demo, peaks: overview(channels, buffer.length) };
+  const title = demo ? DEMO_TITLE : (name.replace(/\.[^.]+$/u, '').trim() || name).slice(0, ui.title.maxLength);
+  recording = { buffer, channels, demo, title, peaks: overview(channels, buffer.length) };
   loading = false;
   endMs = Math.max(1, Math.round(buffer.duration * 1000));
   position = 0;
   marked = displayed = null;
+  lastPrint = '';
+  lastAnalysis = null;
   ui.seek.max = endMs;
   ui.duration.textContent = clock(endMs);
   ui.sourceName.textContent = name;
   ui.sourceName.title = name;
   ui.sourceKind.textContent = demo ? 'Synthesized demo' : 'Local audio';
+  ui.title.value = title;
+  ui.title.placeholder = title;
   ui.unavailable.hidden = Boolean(ink);
   setTransport();
   display(0);
@@ -504,9 +669,22 @@ async function openFile(file) {
 function useDemo() {
   ++loadIntent;
   report();
-  install(demoBuffer, 'Waveline demo', true);
+  install(demoBuffer, 'After Hours demo', true);
 }
 
+function redrawCover() {
+  if (ink && recording) printSleeve(marked ?? clamp(Math.round(playhead() * 1000), 0, endMs));
+}
+
+ui.title.addEventListener('input', redrawCover);
+ui.treatments.addEventListener('change', event => {
+  treatment = event.target.value;
+  redrawCover();
+});
+ui.palettes.addEventListener('change', event => {
+  palette = event.target.value;
+  redrawCover();
+});
 ui.play.addEventListener('click', togglePlayback);
 ui.seek.addEventListener('input', () => seek(Number(ui.seek.value)));
 ui.seek.addEventListener('keydown', event => {
@@ -522,7 +700,7 @@ ui.mark.addEventListener('click', () => {
   marked = clamp(Math.round(playhead() * 1000), 0, endMs);
   setTransport();
   display(playhead() * 1000);
-  ui.announcement.textContent = `Marked ${clock(marked, true)}.`;
+  ui.announcement.textContent = `Pinned ${clock(marked, true)}.`;
 });
 ui.follow.addEventListener('click', () => {
   marked = null;
@@ -534,7 +712,8 @@ ui.follow.addEventListener('click', () => {
 ui.save.addEventListener('click', () => {
   if (displayed === null) return;
   const label = clock(displayed, true);
-  const name = `waveline-${label.replace(':', 'm').replace('.', 's')}.png`;
+  const slug = coverTitle().normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
+  const name = `${slug || 'waveline'}-${treatment}-${palette}-${label.replace(':', 'm').replace('.', 's')}.png`;
   try {
     // Encode the displayed pixels synchronously so the filename and image capture one frame.
     const png = ui.sleeve.toDataURL('image/png');

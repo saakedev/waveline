@@ -8,7 +8,9 @@ const { chromium } = require('playwright-core');
 const app = path.resolve(__dirname, '..');
 const types = { 'index.html': 'text/html', 'style.css': 'text/css', 'app.js': 'text/javascript' };
 const route = '/lab/waveline/';
-const chrome = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' };
+const chrome = process.env.CHROME_PATH
+  ? { executablePath: process.env.CHROME_PATH }
+  : { channel: 'chrome' };
 
 function wave(name, sample, seconds = 4) {
   const rate = 24000;
@@ -62,7 +64,26 @@ function image(page, artOnly = true) {
   }, artOnly);
 }
 
-async function save(page) {
+function pixelMap(page) {
+  return page.locator('#sleeve').evaluate(canvas => {
+    const small = document.createElement('canvas');
+    small.width = small.height = 48;
+    const pixels = small.getContext('2d');
+    pixels.drawImage(canvas, 0, 260, 1200, 840, 0, 0, 48, 48);
+    return Array.from(pixels.getImageData(0, 0, 48, 48).data);
+  });
+}
+
+function changedArea(first, second) {
+  let changed = 0;
+  for (let i = 0; i < first.length; i += 4) {
+    const delta = Math.abs(first[i] - second[i]) + Math.abs(first[i + 1] - second[i + 1]) + Math.abs(first[i + 2] - second[i + 2]);
+    if (delta > 72) changed++;
+  }
+  return changed / (first.length / 4);
+}
+
+async function downloadPng(page) {
   const event = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save PNG' }).click();
   const download = await event;
@@ -72,15 +93,21 @@ async function save(page) {
   assert.equal(png.subarray(1, 4).toString(), 'PNG');
   assert.equal(png.readUInt32BE(16), 1200);
   assert.equal(png.readUInt32BE(20), 1200);
-  return [download.suggestedFilename(), createHash('sha256').update(png).digest('hex')];
+  return { name: download.suggestedFilename(), png };
+}
+
+async function save(page) {
+  const { name, png } = await downloadPng(page);
+  return [name, createHash('sha256').update(png).digest('hex')];
 }
 
 async function main() {
   const requests = [];
   const server = http.createServer(async (req, res) => {
     requests.push(req.url);
-    const name = req.url === route ? 'index.html' : req.url.slice(route.length);
-    if (!req.url.startsWith(route) || !Object.hasOwn(types, name)) {
+    const requested = req.url.startsWith(route) ? req.url.slice(route.length) : req.url.slice(1);
+    const name = requested || 'index.html';
+    if (!Object.hasOwn(types, name)) {
       res.writeHead(req.url === '/favicon.ico' ? 204 : 404).end();
       return;
     }
@@ -132,10 +159,13 @@ async function main() {
     page.on('request', request => {
       if (!request.url().startsWith(origin + '/')) failures.push(request.url());
     });
-    assert.equal((await page.goto(origin + route)).status(), 200, 'The desk is served under /lab/waveline/');
+    assert.equal((await page.goto(origin + '/')).status(), 200, 'The studio is served at the production root');
     assert.match(await page.locator('link[rel="icon"]').getAttribute('href', { timeout: 300 }), /^data:image\/svg\+xml,/);
     assert.match(await page.locator('#source-name').textContent(), /demo/i);
-    assert.equal(await page.getByRole('link', { name: 'Back to Lab' }).getAttribute('href'), '../');
+    assert.equal(await page.getByRole('link', { name: 'Back to Lab' }).getAttribute('href'), 'https://saake.dev/lab/');
+    const title = page.getByRole('textbox', { name: 'Cover title' });
+    const treatment = name => page.getByRole('radio', { name, exact: true });
+    assert.equal(await title.inputValue(), 'After Hours');
     const play = page.getByRole('button', { name: 'Play', exact: true });
     const pause = page.getByRole('button', { name: 'Pause', exact: true });
     await play.focus();
@@ -172,6 +202,8 @@ async function main() {
     await page.getByRole('button', { name: 'Browse' }).click();
     await (await chooser).setFiles(low);
     await until(page, () => document.querySelector('#source-name').textContent === 'low.wav');
+    assert.equal(await title.inputValue(), 'low');
+    await title.fill('Signal Study');
     await play.click();
     await pause.waitFor({ state: 'visible' });
     await seek(page, 1300);
@@ -191,12 +223,12 @@ async function main() {
     assert.equal(await page.locator('#seek').inputValue(), '0');
     await seek(page, 2000);
     const lowArt = await image(page);
-    await page.getByRole('button', { name: 'Mark moment' }).click();
+    await page.getByRole('button', { name: 'Pin moment' }).click();
     const marked = await image(page, false);
     await seek(page, 3100);
     assert.equal(await image(page, false), marked);
     const lowPng = await save(page);
-    assert.match(lowPng[0], /00m02s000\.png$/);
+    assert.equal(lowPng[0], 'signal-study-contour-cobalt-00m02s000.png');
     assert.deepEqual(await save(page), lowPng);
     await page.getByRole('button', { name: 'Follow playhead' }).click();
     assert.notEqual(await image(page, false), marked);
@@ -210,12 +242,14 @@ async function main() {
     console.log('PASS Browse, decoded WAV audio, live and keyboard seek, marked moment, repeat PNGs, end and restart');
 
     await load(page, { ...low, name: 'renamed.wav' });
+    await title.fill('Signal Study');
     await seek(page, 2000);
     assert.equal(await image(page), lowArt, 'A filename does not drive the etching');
     const reloaded = await image(page, false);
     assert.equal(createHash('sha256').update(reloaded).digest('hex'), createHash('sha256').update(marked).digest('hex'), 'Reload gives the same canvas pixels');
     assert.deepEqual(await save(page), lowPng, 'The same PCM and timestamp export the same bytes after reload');
     await load(page, high);
+    await title.fill('Signal Study');
     await seek(page, 2000);
     assert.notEqual(await image(page), lowArt, 'Contrasting PCM changes the etching');
     const split = wave('split.wav', t => t < 2 ? 0 : tone(360)(t), 5);
@@ -229,6 +263,44 @@ async function main() {
     assert.notEqual(await image(page), quiet);
     assert.doesNotMatch(await page.locator('#window-mode').textContent(), /silence/i);
     console.log('PASS identical PCM through rename, contrasting PCM, silent and sounding windows');
+
+    const contrasts = wave('Two Passages.wav', t => t < 4
+      ? tone(70, 0.65)(t) * (t % 0.66 < 0.25 ? 1 : .10)
+      : tone(2200, .42)(t) * (t % .24 < .16 ? 1 : .30) + tone(4200, .15)(t), 8);
+    await load(page, contrasts);
+    await title.fill('Night Signal');
+    await seek(page, 1650);
+    const contour = await pixelMap(page);
+    await seek(page, 6100);
+    const secondContour = await pixelMap(page);
+    const passageDelta = changedArea(contour, secondContour);
+    assert.ok(passageDelta > .13, `Contrasting passages change more than the timestamp (${passageDelta})`);
+    await page.getByRole('button', { name: 'Pin moment' }).click();
+    await treatment('Contour').focus();
+    await page.keyboard.press('ArrowRight');
+    assert.ok(await treatment('Halftone').isChecked());
+    const halftone = await pixelMap(page);
+    const halftonePng = await save(page);
+    await treatment('Type Mosaic').check();
+    const mosaic = await pixelMap(page);
+    assert.ok(changedArea(secondContour, halftone) > .35);
+    assert.ok(changedArea(halftone, mosaic) > .35);
+    assert.ok(changedArea(secondContour, mosaic) > .35);
+    assert.notEqual((await save(page))[1], halftonePng[1], 'Downloaded PNG pixels differ between treatments');
+    await page.getByRole('radio', { name: 'Vermilion', exact: true }).check();
+    assert.ok(changedArea(mosaic, await pixelMap(page)) > .45);
+    assert.equal(await page.locator('#proof-time').textContent(), '00:06.100');
+    const beforeTitle = await image(page, false);
+    await title.fill('Signal in the Dark');
+    assert.notEqual(await image(page, false), beforeTitle);
+    assert.equal((await save(page))[0], 'signal-in-the-dark-mosaic-vermilion-00m06s100.png');
+    assert.match(await page.locator('#sleeve').getAttribute('aria-label'), /Signal in the Dark/);
+    await page.getByRole('radio', { name: 'Cobalt', exact: true }).check();
+    await treatment('Halftone').check();
+    await title.fill('Night Signal');
+    assert.deepEqual(await save(page), halftonePng, 'Restoring the same controls reproduces the exact print');
+    console.log(`PASS all three treatments, keyboard selection, palette, custom title and pinned export. Contrasting passages changed ${Math.round(passageDelta * 100)}% of sampled art`);
+    await load(page, split);
 
     const bad = { name: 'broken.wav', mimeType: 'audio/wav', buffer: Buffer.from('invalid PCM') };
     const empty = { name: 'empty.wav', mimeType: 'audio/wav', buffer: Buffer.alloc(0) };
@@ -280,6 +352,12 @@ async function main() {
     assert.deepEqual(failures, []);
     assert.ok(!requests.includes('/favicon.ico'), 'The first direct visit never requests /favicon.ico');
     console.log(`PASS mobile drop, Play bottom at ${Math.round(firstPlay.y + firstPlay.height)} of 844 px, reduced motion, strict CSP and no favicon request`);
+    assert.equal((await page.goto(origin + route)).status(), 200);
+    assert.equal(await play.isEnabled(), true);
+    assert.ok(requests.includes('/lab/waveline/style.css') && requests.includes('/lab/waveline/app.js'));
+    assert.deepEqual(failures, []);
+    assert.deepEqual(await page.evaluate(() => audit.violations), []);
+    console.log('PASS legacy path loads its own relative assets under strict CSP');
 
   } finally {
     await browser?.close();
@@ -287,4 +365,8 @@ async function main() {
   }
 }
 
-main().catch(error => { console.error(error); process.exitCode = 1; });
+if (require.main === module) {
+  main().catch(error => { console.error(error); process.exitCode = 1; });
+}
+
+module.exports = { wave, seek, load, downloadPng };
