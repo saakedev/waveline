@@ -1,6 +1,6 @@
 # Waveline
 
-Waveline is a Spotify player that draws Canvas animations from captured audio or a simulated signal.
+Play a track, share its browser tab with audio and watch the frequencies move across a canvas. There’s a simulated signal for trying the patterns in silence.
 
 ## What it does
 
