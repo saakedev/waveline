@@ -53,9 +53,9 @@ async function fixture(t, { real = false, config = '', blockedScript = false, fu
   });
   await page.route(/^https:\/\/(?:waveline\.)?saake\.dev\//, async route => {
     const url = new URL(route.request().url());
-    if (url.pathname === '/lab/waveline-build/') {
+    if (url.pathname === '/lab/waveline/' && url.searchParams.has('code')) {
       // A document redirect lets Playwright intercept the second navigation too.
-      const target = '/lab/waveline/' + url.search.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+      const target = '/lab/waveline/r-0123456789ab/' + url.search.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
       return route.fulfill({ contentType: 'text/html', body: '<meta http-equiv="refresh" content="0; url=' + target + '">' });
     }
     const asset = url.pathname.slice(1);
@@ -197,9 +197,9 @@ test('uses a stable legacy callback and controls a synthetic active device', asy
     if (rateLimited) return route.fulfill({ headers: { ...cors, 'retry-after': '30' }, status: 429 });
     await route.fulfill({ headers: cors, status: 204 });
   });
-  await page.goto(origin + '/lab/waveline-build/?code=synthetic-code&state=' + query.get('state'));
+  await page.goto(callback + '?code=synthetic-code&state=' + query.get('state'));
   await page.getByText(/open Spotify on a device/i).waitFor();
-  assert.equal(page.url(), callback);
+  assert.equal(page.url(), callback + 'r-0123456789ab/');
   assert.ok(exchange);
   active = true;
   authExpired = true;

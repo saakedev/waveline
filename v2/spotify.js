@@ -304,8 +304,11 @@
     try {
       const saved = JSON.parse(sessionStorage.getItem(pendingKey));
       if (saved && clientPattern.test(saved.clientId || '')) client.value = saved.clientId;
+      // Oracle forwards the stable registered callback to this site's immutable release.
+      const onCallbackPage = location.pathname === callbackPath ||
+        (callbackPath === '/lab/waveline/' && /^\/lab\/waveline\/r-[0-9a-f]{12}\/$/.test(location.pathname));
       if (!saved || !state || state !== saved.state || saved.redirectUri !== redirectUri ||
-          location.origin + location.pathname !== saved.redirectUri ||
+          !onCallbackPage ||
           !Number.isFinite(saved.createdAt) || Date.now() - saved.createdAt > 600000 ||
           !clientPattern.test(saved.clientId || '') || !/^[\w-]{43}$/.test(saved.verifier || '')) {
         note('Could not verify the Spotify sign-in. Start again from this tab.');
