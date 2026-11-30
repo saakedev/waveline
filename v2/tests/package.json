@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test": "node --test ./waveline.cjs"
+    "test": "node --test ./waveline.cjs ./waveline-spotify.cjs",
+    "test:spotify-live": "node ./waveline-spotify.cjs --live --live-playback"
   },
   "engines": {
     "node": ">=18"

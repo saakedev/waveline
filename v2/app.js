@@ -8,6 +8,10 @@ const ui = {
   play: $('play'), volume: $('volume'), mark: $('mark'), follow: $('follow'), save: $('save'),
   demo: $('demo'), browse: $('browse'), file: $('file'), dropZone: $('drop-zone'), announcement: $('announcement'),
   title: $('cover-title'), treatments: $('treatments'), palettes: $('palettes'),
+  listener: $('listener'), liveStatus: $('live-status'), liveLevels: $('live-levels'), liveError: $('live-error'),
+  liveTrack: $('live-track'), liveTime: $('live-time'), liveSeek: $('live-seek'), livePlay: $('live-play'),
+  liveUpload: $('live-upload'), liveDemo: $('live-demo'), mic: $('mic'), playAlong: $('play-along'),
+  fullscreen: $('fullscreen'), modes: [...document.querySelectorAll('[data-visual-mode]')],
 };
 // Use one raster backend for repeated edits and PNG readbacks in the same session.
 const ink = ui.sleeve.getContext('2d', { alpha: false, willReadFrequently: true });
@@ -24,6 +28,7 @@ const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
 let context;
 let gain;
+let analyser;
 let demoBuffer;
 let recording;
 let voice;
@@ -41,6 +46,10 @@ let palette = 'cobalt';
 let frame = 0;
 let lastPaint = 0;
 let dragDepth = 0;
+let micInput;
+let micIntent = 0;
+let micPending = null;
+const visualizer = createWavelineVisualizer($('visualizer'), ui.liveLevels, () => (voice || micInput) ? analyser : null);
 
 function clock(ms, precise = false) {
   const minutes = Math.floor(ms / 60000);
@@ -90,6 +99,16 @@ function audioContext() {
     gain = context.createGain();
     gain.gain.value = Number(ui.volume.value) / 100;
     gain.connect(context.destination);
+    analyser = context.createAnalyser();
+    // Hold the original frequency resolution on high sample-rate audio devices.
+    analyser.fftSize = 1024 * 2 ** Math.max(0, Math.round(Math.log2(context.sampleRate / 48000)));
+    analyser.smoothingTimeConstant = .85;
+    gain.connect(analyser);
+    // Keep analysis running without routing microphone input to the speakers.
+    const sink = context.createGain();
+    sink.gain.value = 0;
+    analyser.connect(sink);
+    sink.connect(context.destination);
   }
   return context;
 }
@@ -505,11 +524,23 @@ function setTransport() {
   ui.play.setAttribute('aria-label', paused ? 'Play' : 'Pause');
   ui.play.classList.toggle('is-playing', !paused);
   const disabled = !recording || loading;
-  for (const element of [ui.play, ui.seek, ui.mark]) element.disabled = disabled;
+  for (const element of [ui.play, ui.seek, ui.mark, ui.livePlay, ui.liveSeek]) element.disabled = disabled;
   ui.save.disabled = disabled || !ink;
   ui.follow.hidden = marked === null;
   ui.follow.disabled = disabled;
   ui.demo.hidden = !demoBuffer || (!loading && recording?.demo);
+  ui.liveDemo.hidden = ui.demo.hidden;
+  ui.livePlay.textContent = voice ? 'Pause track' : recording?.demo ? 'Play demo' : 'Play track';
+  ui.liveStatus.textContent = micPending ? 'Requesting mic…'
+    : micInput?.mode === 'along' ? 'Play Along'
+    : micInput ? 'Mic active'
+    : voice ? 'Audio active'
+    : 'Standby';
+  ui.liveStatus.dataset.active = String(Boolean(voice || micInput));
+  ui.mic.setAttribute('aria-pressed', String(micInput?.mode === 'solo'));
+  ui.playAlong.setAttribute('aria-pressed', String(micInput?.mode === 'along'));
+  ui.mic.textContent = micPending === 'solo' ? 'Cancel mic' : micInput?.mode === 'solo' ? 'Stop mic' : 'Mic In';
+  ui.playAlong.textContent = micPending === 'along' ? 'Cancel Play Along' : micInput?.mode === 'along' ? 'Stop Play Along' : 'Play Along';
   ui.proofMode.textContent = marked === null ? 'Live cut' : 'Pinned cut';
   ui.mark.setAttribute('aria-pressed', String(marked !== null));
 }
@@ -521,7 +552,11 @@ function playhead() {
 function display(ms, refresh = true) {
   const shown = clamp(Math.round(ms), 0, endMs);
   ui.seek.value = shown;
-  ui.seek.setAttribute('aria-valuetext', `${clock(shown, true)} of ${clock(endMs, true)}`);
+  ui.liveSeek.value = shown;
+  const valueText = `${clock(shown, true)} of ${clock(endMs, true)}`;
+  ui.seek.setAttribute('aria-valuetext', valueText);
+  ui.liveSeek.setAttribute('aria-valuetext', valueText);
+  ui.liveTime.textContent = clock(shown);
   ui.elapsed.textContent = clock(shown);
   drawTimeline(shown);
   if (refresh && ink) printSleeve(marked ?? shown);
@@ -579,7 +614,79 @@ function report(message = '') {
   ui.error.hidden = !message;
 }
 
+function reportLive(message = '') {
+  ui.liveError.textContent = message;
+  ui.liveError.hidden = !message;
+}
+
+function stopMic() {
+  ++micIntent;
+  micPending = null;
+  if (!micInput) return;
+  const { node, stream } = micInput;
+  micInput = null;
+  node.disconnect();
+  stream.getTracks().forEach(track => track.stop());
+}
+
+async function toggleMic(mode) {
+  const cancel = micPending === mode || micInput?.mode === mode;
+  stopMic();
+  reportLive();
+  if (cancel) {
+    setTransport();
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    reportLive('Microphone input requires a secure page and a browser with microphone access.');
+    setTransport();
+    return;
+  }
+  const intent = micIntent;
+  micPending = mode;
+  setTransport();
+  let stream;
+  try {
+    const audio = audioContext();
+    await audio.resume();
+    if (intent !== micIntent) return;
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (intent !== micIntent) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    const node = audio.createMediaStreamSource(stream);
+    node.connect(analyser);
+    micInput = { mode, stream, node };
+    if (mode === 'solo') {
+      stop();
+      display(position * 1000);
+    }
+    for (const track of stream.getAudioTracks()) {
+      track.addEventListener('ended', () => {
+        if (micInput?.stream !== stream) return;
+        stopMic();
+        setTransport();
+        reportLive('The microphone disconnected. Select it again to reconnect.');
+      }, { once: true });
+    }
+  } catch (error) {
+    stream?.getTracks().forEach(track => track.stop());
+    if (intent === micIntent) {
+      reportLive(error.name === 'NotAllowedError'
+        ? 'Microphone access was denied. Allow it in your browser to try again.'
+        : 'Could not start the microphone. Check your input and try again.');
+    }
+  } finally {
+    if (intent === micIntent) {
+      micPending = null;
+      setTransport();
+    }
+  }
+}
+
 async function togglePlayback() {
+  reportLive();
   if (voice) {
     stop();
     setTransport();
@@ -591,13 +698,20 @@ async function togglePlayback() {
     const audio = audioContext();
     await audio.resume();
     if (intent !== playIntent || loading || !recording) return;
+    if (micPending === 'solo' || micInput?.mode === 'solo') stopMic();
     if (Math.round(position * 1000) >= endMs) {
       position = 0;
       display(0);
     }
     launchVoice(position);
+    document.dispatchEvent(new Event('waveline:local-play', { bubbles: true }));
   } catch {
-    if (intent === playIntent) report('Playback could not start. Press Play to try again.');
+    if (intent === playIntent) {
+      const message = 'Playback could not start. Press Play to try again.';
+      report(message);
+      reportLive(message);
+      setTransport();
+    }
   }
 }
 
@@ -630,9 +744,12 @@ function install(buffer, name, demo = false) {
   lastPrint = '';
   lastAnalysis = null;
   ui.seek.max = endMs;
+  ui.liveSeek.max = endMs;
   ui.duration.textContent = clock(endMs);
   ui.sourceName.textContent = name;
   ui.sourceName.title = name;
+  ui.liveTrack.textContent = name;
+  ui.liveTrack.title = name;
   ui.sourceKind.textContent = demo ? 'Synthesized demo' : 'Local audio';
   ui.title.value = title;
   ui.title.placeholder = title;
@@ -644,9 +761,11 @@ function install(buffer, name, demo = false) {
 async function openFile(file) {
   const intent = ++loadIntent;
   stop();
+  stopMic();
   loading = true;
   ui.sourceKind.textContent = 'Opening audio…';
   report();
+  reportLive();
   setTransport();
   display(position * 1000);
   try {
@@ -661,14 +780,18 @@ async function openFile(file) {
     if (intent !== loadIntent) return;
     loading = false;
     ui.sourceKind.textContent = recording ? (recording.demo ? 'Synthesized demo' : 'Local audio') : 'No audio loaded';
-    report(`Could not open “${file.name}”. Choose a non-empty audio file your browser can play.`);
+    const message = `Could not open “${file.name}”. Choose a non-empty audio file your browser can play.`;
+    report(message);
+    reportLive(message);
     setTransport();
   }
 }
 
 function useDemo() {
   ++loadIntent;
+  stopMic();
   report();
+  reportLive();
   install(demoBuffer, 'After Hours demo', true);
 }
 
@@ -686,12 +809,66 @@ ui.palettes.addEventListener('change', event => {
   redrawCover();
 });
 ui.play.addEventListener('click', togglePlayback);
-ui.seek.addEventListener('input', () => seek(Number(ui.seek.value)));
-ui.seek.addEventListener('keydown', event => {
-  const directions = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 };
-  if (!(event.key in directions)) return;
+ui.livePlay.addEventListener('click', togglePlayback);
+for (const slider of [ui.seek, ui.liveSeek]) {
+  slider.addEventListener('input', () => seek(Number(slider.value)));
+  slider.addEventListener('keydown', event => {
+    const directions = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 };
+    if (!(event.key in directions)) return;
+    event.preventDefault();
+    seek(Number(slider.value) + directions[event.key] * (event.shiftKey ? 5000 : 1000));
+  });
+}
+ui.mic.addEventListener('click', () => toggleMic('solo'));
+ui.playAlong.addEventListener('click', () => toggleMic('along'));
+function pauseForSpotify() {
+  stop();
+  display(position * 1000);
+  setTransport();
+}
+window.addEventListener('waveline:spotify-play', pauseForSpotify);
+document.addEventListener('waveline:spotify-play', event => {
+  if (!event.bubbles) pauseForSpotify();
+});
+for (const button of ui.modes) {
+  button.addEventListener('click', () => {
+    visualizer.setMode(button.dataset.visualMode);
+    for (const mode of ui.modes) mode.setAttribute('aria-pressed', String(mode === button));
+  });
+}
+
+const theaterSiblings = [document.querySelector('.site-bar'), $('spotify'), $('cover-studio')];
+function syncFullscreen() {
+  const active = document.fullscreenElement === ui.listener || ui.listener.classList.contains('is-theater');
+  ui.fullscreen.setAttribute('aria-pressed', String(active));
+  ui.fullscreen.querySelector('span').textContent = active ? 'Exit full screen' : 'Full screen';
+}
+
+function setTheater(active) {
+  ui.listener.classList.toggle('is-theater', active);
+  for (const element of theaterSiblings) element.inert = active;
+  syncFullscreen();
+}
+
+ui.fullscreen.addEventListener('click', async () => {
+  if (document.fullscreenElement === ui.listener) {
+    await document.exitFullscreen();
+  } else if (ui.listener.classList.contains('is-theater')) {
+    setTheater(false);
+  } else {
+    try {
+      await ui.listener.requestFullscreen();
+    } catch {
+      setTheater(true);
+    }
+  }
+});
+document.addEventListener('fullscreenchange', syncFullscreen);
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !ui.listener.classList.contains('is-theater')) return;
   event.preventDefault();
-  seek(Number(ui.seek.value) + directions[event.key] * (event.shiftKey ? 5000 : 1000));
+  setTheater(false);
+  ui.fullscreen.focus();
 });
 ui.volume.addEventListener('input', () => {
   if (gain) gain.gain.setTargetAtTime(Number(ui.volume.value) / 100, context.currentTime, .015);
@@ -731,11 +908,22 @@ ui.save.addEventListener('click', () => {
   }
 });
 
+setTimeout(() => {
+  if (!$('spotify-player').childElementCount) {
+    $('spotify-initial-status').textContent = 'The Spotify player is unavailable here.';
+  }
+}, 8000);
+
 ui.demo.addEventListener('click', () => {
   useDemo();
   ui.play.focus();
 });
+ui.liveDemo.addEventListener('click', () => {
+  useDemo();
+  ui.livePlay.focus();
+});
 ui.browse.addEventListener('click', () => ui.file.click());
+ui.liveUpload.addEventListener('click', () => ui.file.click());
 ui.file.addEventListener('change', () => {
   const [file] = ui.file.files;
   ui.file.value = '';
@@ -763,10 +951,34 @@ window.addEventListener('drop', event => {
   ui.dropZone.classList.remove('dragging');
   if (event.dataTransfer.files.length > 1) {
     report('Drop one audio file at a time.');
+    reportLive('Drop one audio file at a time.');
     return;
   }
   openFile(event.dataTransfer.files[0]);
 });
+
+window.addEventListener('pagehide', () => {
+  visualizer.stop();
+  stop();
+  stopMic();
+  if (loading) {
+    ++loadIntent;
+    loading = false;
+    ui.sourceKind.textContent = recording?.demo ? 'Synthesized demo' : 'Local audio';
+  }
+  if (context) {
+    void context.close().catch(() => {});
+    context = gain = analyser = null;
+  }
+});
+window.addEventListener('pageshow', event => {
+  if (!event.persisted) return;
+  setTheater(false);
+  setTransport();
+  display(position * 1000);
+  visualizer.start();
+});
+visualizer.start();
 
 try {
   demoBuffer = makeDemo();
@@ -776,4 +988,5 @@ try {
   ui.sourceName.textContent = 'Load a local file';
   ui.unavailable.hidden = false;
   report('The demo could not open. Try a local audio file.');
+  reportLive('The demo could not open. Try a local audio file.');
 }

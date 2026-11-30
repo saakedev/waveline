@@ -1,6 +1,10 @@
 # Waveline
 
-[Waveline V2](https://saake.dev/lab/waveline/) — Play a local track or the built-in demo, mark a moment, and turn the sound around it into a 1200 × 1200 PNG record sleeve. Choose a contour, halftone, or mosaic treatment, pick an ink palette, and add a title. Audio is processed in your browser without uploads. Browse the [V2 source](./v2/).
+[Waveline V2](./v2/) has six live visualizers for the built-in demo, local audio, and microphone input. Play Along mixes microphone input into the visuals while you listen. Local audio is processed in your browser. Mark a moment from the demo or a local track and turn it into a 1200 × 1200 PNG record sleeve with a contour, halftone, or mosaic treatment, your choice of ink palette, and a title.
+
+The Spotify panel plays a built-in track or a pasted Spotify track in the official embed. Spotify controls availability and playback duration. The embed does not supply audio samples for the live visualizers or cover export. Playback is separate from the local audio and microphone inputs.
+
+[Hosted Lab edition](https://saake.dev/lab/waveline/)
 
 ## V2 quickstart
 
@@ -10,12 +14,15 @@ From the repository root, start the local server and open [http://localhost:8000
 python -m http.server 8000 --directory v2
 ```
 
-Run the regression tests with Node.js 18 or newer and installed Google Chrome. Set `CHROME_PATH` to a Chrome or Chromium executable to use a different browser binary.
+Run the regression tests from a Git checkout with full history, Node.js 18 or newer, and installed Google Chrome. Set `CHROME_PATH` to a Chrome or Chromium executable to use a different browser binary.
 
 ```sh
-npm ci --prefix v2/tests
-npm test --prefix v2/tests
+cd v2/tests
+npm ci
+npm test
 ```
+
+The default suite uses a simulated Spotify service. From the same directory, run `npm run test:spotify-live` for the optional official-embed playback check, which requires internet access.
 
 ## V1 project context
 
