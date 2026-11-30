@@ -47,7 +47,15 @@
 }
 #spotify-player .spotify-note:empty { display: none; }
 #spotify-player a[href] { color: #b5efff; text-underline-offset: .2em; }
-#spotify-player .spotify-embed, #spotify-load-status { grid-area: player; align-self: start; }
+#spotify-player .spotify-player-area { grid-area: player; display: grid; gap: 6px; min-width: 0; align-self: start; }
+#spotify-player .spotify-switch { justify-self: start; }
+#spotify-player .spotify-player-area:has(.spotify-switch:not([hidden])) #spotify-load-status {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: block;
+}
 #spotify-player #spotify-embed[data-size="compact"] { min-height: 0; }
 #spotify-embed-status { grid-area: status; }
 #spotify-player iframe {

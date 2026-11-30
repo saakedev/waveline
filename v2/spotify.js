@@ -23,8 +23,11 @@
       <p class="spotify-selection"><strong id="spotify-selection"></strong> <a id="spotify-open" target="_blank" rel="noopener noreferrer">Open in Spotify</a></p>
       <p class="spotify-note">Use local audio for visuals and covers.</p>
     </div>
-    <div id="spotify-embed" class="spotify-embed" hidden></div>
-    <p id="spotify-load-status" class="spotify-note" role="status">Loading Spotify player…</p>
+    <div class="spotify-player-area">
+      <div id="spotify-embed" class="spotify-embed" hidden></div>
+      <p id="spotify-load-status" class="spotify-note" role="status" tabindex="-1">Loading Spotify player…</p>
+      <button id="spotify-switch" class="quiet spotify-switch" type="button" aria-controls="spotify-embed" hidden>Switch to Spotify</button>
+    </div>
     <form class="spotify-row" id="spotify-link-form">
       <label class="sr-only" for="spotify-link">Spotify link</label>
       <input id="spotify-link" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="Paste a Spotify link">
@@ -69,6 +72,7 @@
   const embed = $('embed');
   const loadStatus = $('load-status');
   const embedStatus = $('embed-status');
+  const switchButton = $('switch');
   const connect = $('connect');
   const client = $('client-id');
   const setup = $('setup');
@@ -107,6 +111,8 @@
   let embedFallback = false;
   let embedGeneration = 0;
   let embedPlaying = false;
+  let frameTimeout;
+  let localSelected = false;
 
   function showSelection() {
     $('open').href = contentUrl(entity);
@@ -119,15 +125,23 @@
     showSelection();
     if (!api && !embedFallback) return;
     const generation = ++embedGeneration;
+    clearTimeout(frameTimeout);
     embedController?.destroy();
     embedController = null;
     embedPlaying = false;
+    embed.hidden = true;
+    const directPaused = embedFallback && localSelected;
+    switchButton.hidden = !directPaused;
+    loadStatus.textContent = directPaused ? 'Spotify player closed for local playback.' : 'Loading Spotify player…';
+    if (directPaused) {
+      embed.replaceChildren();
+      return;
+    }
+
     const height = entity.type === 'track' ? 80 : 352;
     const placeholder = document.createElement('div');
     embed.replaceChildren(placeholder);
     embed.dataset.size = entity.type === 'track' ? 'compact' : 'collection';
-    embed.hidden = true;
-    loadStatus.textContent = 'Loading Spotify player…';
     let blocked = false;
     const finish = loaded => {
       if (generation !== embedGeneration || blocked) return;
@@ -136,8 +150,9 @@
       if (loaded && frame) frame.dataset.wavelineReady = '';
       embed.hidden = !loaded;
       loadStatus.textContent = loaded ? '' : 'The player didn’t load. Use Open in Spotify above.';
+      if (loaded && frame && document.activeElement === loadStatus) frame.focus({ preventScroll: true });
     };
-    const frameTimeout = setTimeout(() => finish(false), 7000);
+    frameTimeout = setTimeout(() => finish(false), 7000);
 
     if (embedFallback) {
       const frame = document.createElement('iframe');
@@ -191,11 +206,17 @@
       return;
     }
     entity = next;
-    embedStatus.textContent = embedFallback ? fallbackNote : '';
+    embedStatus.textContent = '';
     loadEmbed();
   });
 
-  const fallbackNote = 'Try switching between local and Spotify audio manually.';
+  switchButton.addEventListener('click', () => {
+    localSelected = false;
+    emitPlay('direct');
+    loadEmbed();
+    if (switchButton.hidden) loadStatus.focus({ preventScroll: true });
+  });
+
   const script = document.createElement('script');
   script.src = open + '/embed/iframe-api/v1';
   script.async = true;
@@ -203,7 +224,6 @@
   function useDirectEmbed() {
     if (api || embedFallback) return;
     embedFallback = true;
-    if (link.getAttribute('aria-invalid') !== 'true') embedStatus.textContent = fallbackNote;
     loadEmbed();
   }
   const embedTimeout = setTimeout(useDirectEmbed, 2200);
@@ -527,7 +547,9 @@
   }
 
   window.addEventListener('waveline:local-play', () => {
-    embedController?.pause();
+    localSelected = true;
+    if (embedFallback) loadEmbed();
+    else embedController?.pause();
     if (ownedDevice || busy) pauseOwnedDevice();
   });
   $('refresh').addEventListener('click', refreshPlayback);

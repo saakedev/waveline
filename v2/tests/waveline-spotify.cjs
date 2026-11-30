@@ -12,6 +12,7 @@ const track = '4cOdK2wGLETKBW3PvgPWqT';
 const clientId = 'a'.repeat(32);
 const app = path.resolve(__dirname, '..');
 const policy = "default-src 'none'; script-src 'self' https://open.spotify.com https://embed-cdn.spotifycdn.com; style-src 'self'; connect-src https://accounts.spotify.com https://api.spotify.com; frame-src https://open.spotify.com; img-src 'self' data: https://i.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com; form-action 'self'; base-uri 'none'";
+const directPolicy = policy.replace("script-src 'self' https://open.spotify.com https://embed-cdn.spotifycdn.com", "script-src 'self'");
 const html = (config = '') => '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/spotify.css"><script defer src="/spotify.js"></script><main id="spotify-player" ' + config + '></main>';
 const fakeEmbed = `
   window.onSpotifyIframeApiReady({ createController(element, options, callback) {
@@ -66,7 +67,7 @@ async function fixture(t, { real = false, config = '', blockedScript = false, fu
       });
     }
     const body = fullApp ? await readFile(path.join(app, 'index.html')) : html(config);
-    return route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': policy }, body });
+    return route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': blockedScript ? directPolicy : policy }, body });
   });
   if (!real) {
     await page.route('https://open.spotify.com/embed/iframe-api/v1', route => blockedScript
@@ -103,13 +104,63 @@ test('loads the default embed and validates pasted Spotify URLs', async t => {
   assert.equal(await page.evaluate(() => window.embedPauses), 1);
 });
 
-test('uses a direct official iframe when the controller script is blocked', async t => {
-  const page = await fixture(t, { blockedScript: true });
-  await page.goto(callback);
-  await page.locator('iframe[src*="/embed/track/"]').waitFor({ timeout: 4000 });
-  await page.getByText(/switching between local and Spotify audio manually/i).waitFor();
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent('waveline:local-play')));
-  assert.equal(await page.locator('iframe[src*="/embed/track/"]').count(), 1);
+test('switches between real local audio and the direct iframe when CSP blocks the SDK', async t => {
+  const page = await fixture(t, { blockedScript: true, fullApp: true });
+  await page.goto(subdomain);
+  const frame = page.locator('#spotify-embed iframe');
+  await frame.waitFor();
+  const first = await frame.elementHandle();
+  const originalFrame = await first.contentFrame();
+  const originalDetached = page.waitForEvent('framedetached', { predicate: candidate => candidate === originalFrame });
+  await page.getByRole('button', { name: 'Play demo' }).click();
+  await frame.waitFor({ state: 'detached' });
+  await originalDetached;
+  assert.equal(originalFrame.isDetached(), true);
+  assert.equal(await page.getByRole('button', { name: 'Pause track' }).count(), 1);
+
+  const url = 'https://open.spotify.com/album/' + track;
+  await page.getByRole('textbox', { name: 'Spotify link' }).fill(url);
+  await page.getByRole('button', { name: 'Load Spotify link' }).click();
+  assert.equal(await frame.count(), 0);
+  assert.equal(await page.getByRole('link', { name: 'Open in Spotify' }).getAttribute('href'), url);
+
+  await page.evaluate(() => {
+    window.addEventListener('waveline:spotify-play', () => {
+      window.stateBeforeRestore = {
+        playLabel: document.getElementById('live-play').textContent,
+        hasFrame: Boolean(document.querySelector('#spotify-embed iframe')),
+      };
+    }, { once: true });
+  });
+  const switchButton = page.getByRole('button', { name: 'Switch to Spotify' });
+  await switchButton.focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Play demo' }).waitFor();
+  await frame.waitFor();
+  assert.match(await frame.getAttribute('src'), /\/embed\/album\//);
+  assert.deepEqual(await page.evaluate(() => window.stateBeforeRestore), { playLabel: 'Play demo', hasFrame: false });
+  assert.equal(await page.evaluate(() => window.spotifyPlays), 1);
+  assert.equal(await switchButton.isVisible(), false);
+  assert.equal(await page.getByRole('button', { name: 'Pause track' }).count(), 0);
+  await page.getByRole('button', { name: 'Play demo' }).click();
+  await frame.waitFor({ state: 'detached' });
+  assert.equal(await switchButton.isEnabled(), true);
+});
+
+test('does not mount a direct player after local playback starts during the SDK load', async t => {
+  const page = await fixture(t, { fullApp: true });
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  await page.route('https://open.spotify.com/embed/iframe-api/v1', async route => {
+    await hold;
+    return route.abort();
+  });
+  await page.goto(subdomain, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Play demo' }).click();
+  release();
+  await page.getByRole('button', { name: 'Switch to Spotify' }).waitFor();
+  assert.equal(await page.locator('#spotify-embed iframe').count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Pause track' }).count(), 1);
 });
 
 test('shows the selected track and fallback link while Spotify is unreachable', async t => {
@@ -296,4 +347,25 @@ test('checks whether the real anonymous embed enters its playing state', { skip:
   await play.click();
   const frame = page.frameLocator('#spotify-player iframe');
   await frame.getByRole('button', { name: /^(pause|pause preview)$/i }).waitFor({ timeout: 8000 });
+});
+
+test('switches actual playback with the official direct iframe under strict CSP', { skip: !process.argv.includes('--live-playback') }, async t => {
+  const page = await fixture(t, { real: true, fullApp: true, blockedScript: true });
+  const play = await livePlayer(page);
+  await play.click();
+  const frame = page.frameLocator('#spotify-embed iframe');
+  await frame.getByRole('button', { name: /^(pause|pause preview)$/i }).waitFor({ timeout: 8000 });
+  const oldFrame = await (await page.locator('#spotify-embed iframe').elementHandle()).contentFrame();
+  const oldDetached = page.waitForEvent('framedetached', { predicate: candidate => candidate === oldFrame });
+  await page.getByRole('button', { name: 'Play demo' }).click();
+  await page.locator('#spotify-embed iframe').waitFor({ state: 'detached' });
+  await oldDetached;
+  assert.equal(oldFrame.isDetached(), true);
+  assert.equal(await page.getByRole('button', { name: 'Pause track' }).count(), 1);
+  if (process.argv.includes('--visual')) {
+    await page.locator('#spotify-player').screenshot({ path: path.join(require('node:os').tmpdir(), 'waveline-spotify-switch.png') });
+  }
+  await page.getByRole('button', { name: 'Switch to Spotify' }).click();
+  await page.getByRole('button', { name: 'Play demo' }).waitFor();
+  await frame.getByRole('button', { name: /^(play|play preview)$/i }).first().waitFor({ timeout: 20000 });
 });

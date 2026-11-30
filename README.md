@@ -2,7 +2,7 @@
 
 [Waveline V2](./v2/) has six live visualizers for the built-in demo, local audio, and microphone input. Play Along mixes microphone input into the visuals while you listen. Local audio is processed in your browser. Mark a moment from the demo or a local track and turn it into a 1200 × 1200 PNG record sleeve with a contour, halftone, or mosaic treatment, your choice of ink palette, and a title.
 
-The Spotify panel plays a built-in track or a pasted Spotify track in the official embed. Spotify controls availability and playback duration. The embed does not supply audio samples for the live visualizers or cover export. Playback is separate from the local audio and microphone inputs.
+Paste a Spotify track, album or playlist to open its official player. Starting local audio silences the player. Choose **Switch to Spotify** to return to the same selection. For control of a signed-in Spotify device, expand the account setup panel and register the callback shown there with your Spotify app. Account control needs Premium and an active device. The live visuals and cover export use local audio sources.
 
 [Hosted Lab edition](https://saake.dev/lab/waveline/)
 
