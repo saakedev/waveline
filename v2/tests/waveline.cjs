@@ -180,7 +180,7 @@ async function verifyListening(page, context, origin) {
   const listenModes = page.locator('[data-visual-mode]');
   const fingerprints = [];
   const receivedTrack = wave('Listener test.wav', t => t < 2 ? 0 : .65 * Math.sin(2 * Math.PI * 579 * t)
-    + .2 * Math.sin(2 * Math.PI * 4100 * t), 18);
+    + .2 * Math.sin(2 * Math.PI * 4100 * t), 40);
   const pressed = id => page.locator(id).getAttribute('aria-pressed');
   assert.equal(await page.getByRole('group', { name: 'Audio source' }).getByRole('button').count(), 4);
   assert.equal(await pressed('#live-demo'), 'true');
@@ -231,6 +231,24 @@ async function verifyListening(page, context, origin) {
   await visualToggle.click();
   assert.equal(await page.evaluate(() => localStorage.getItem('waveline.visuals')), 'play');
   await page.locator('[data-visual-mode="ditherPulse"]').click();
+
+  const record = page.locator('#record-clip');
+  const recorded = page.waitForEvent('download');
+  await record.click();
+  await until(page, () => document.querySelector('#record-clip').ariaPressed === 'true');
+  assert.match(await record.textContent(), /^Stop clip · 1[45] s$/);
+  await page.waitForTimeout(1400);
+  await record.click();
+  const clip = await recorded;
+  assert.equal(clip.suggestedFilename(), 'listener-test-clip.webm');
+  const clipChunks = [];
+  for await (const chunk of await clip.createReadStream()) clipChunks.push(chunk);
+  const webm = Buffer.concat(clipChunks);
+  assert.equal(webm.readUInt32BE(0), 0x1a45dfa3, 'The clip is a WebM (EBML) file');
+  assert.ok(webm.length > 2000, `The clip holds recorded frames (${webm.length} bytes)`);
+  assert.deepEqual(await page.evaluate(() => audit.recordings[0].sort()), ['audio', 'video']);
+  assert.equal(await record.textContent(), 'Record clip');
+  console.log(`PASS ${webm.length} byte WebM clip with video and audio tracks`);
 
   const enter = page.locator('#fullscreen');
   const initialHeight = (await stage.boundingBox()).height;
@@ -366,6 +384,14 @@ async function main() {
         audit.analyser = analyser;
         return analyser;
       };
+      if (window.MediaRecorder) {
+        window.MediaRecorder = class extends MediaRecorder {
+          constructor(stream, options) {
+            super(stream, options);
+            (audit.recordings ??= []).push(stream.getTracks().map(track => track.kind));
+          }
+        };
+      }
       const getUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
       navigator.mediaDevices.getUserMedia = async constraints => {
         if (audit.denyMic) throw new DOMException('Denied for test', 'NotAllowedError');
@@ -417,6 +443,13 @@ async function main() {
     assert.equal((await listening.goto(origin + '/')).status(), 200);
     await verifyListening(listening, context, origin);
     await listening.close();
+    const noRecorder = await context.newPage();
+    await noRecorder.addInitScript(() => { delete window.MediaRecorder; });
+    await noRecorder.goto(origin + '/');
+    assert.equal(await noRecorder.locator('#record-clip').isDisabled(), true);
+    assert.match(await noRecorder.locator('#clip-note').textContent(), /cannot record video/);
+    await noRecorder.close();
+    console.log('PASS clip recording reports when the browser cannot record');
     await play.focus();
     await page.keyboard.press('Space');
     await until(page, () => {
