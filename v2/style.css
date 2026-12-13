@@ -100,6 +100,7 @@ svg { width: 1.18em; height: 1.18em; fill: none; stroke: currentColor; stroke-wi
 }
 .back { display: flex; align-items: center; gap: 7px; min-height: var(--tap); color: var(--ink); font-size: var(--text-sm); text-decoration: none; }
 .back:hover { color: var(--accent); }
+.nav-short { display: none; }
 .back svg { width: 14px; height: 14px; }
 
 .identity b { color: var(--accent); }
@@ -461,7 +462,16 @@ legend { padding: 0 0 8px; }
   }
   .edit :is(input, label), .drop-zone { scroll-margin-top: 220px; }
 }
+/* Narrow phones: the Lab link keeps its 44px target but drops its word, so the header never overflows. */
+@media (max-width: 420px) {
+  .site-bar { gap: 12px; }
+  .back { justify-content: center; min-width: var(--tap); }
+  .back-label { display: none; }
+  .back svg { width: 16px; height: 16px; }
+}
 @media (max-width: 355px) {
+  .nav-long { display: none; }
+  .nav-short { display: inline; }
   .site-bar { gap: 8px; padding-inline: 12px; }
   .identity { gap: 5px; }
   .identity h1 { font-size: 1.5rem; }
