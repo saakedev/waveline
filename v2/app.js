@@ -1244,7 +1244,12 @@ function showClip() {
   }
   ui.recordClip.title = 'Record up to 15 s of the visuals with their sound';
   ui.recordClip.setAttribute('aria-pressed', String(Boolean(clip)));
-  ui.recordClip.textContent = clip ? `Stop clip · ${Math.max(0, Math.ceil(clip.left))} s` : 'Record clip';
+  const wide = document.createElement('span');
+  wide.className = 'wide-label';
+  wide.textContent = ' clip';
+  const rest = clip ? ` · ${Math.max(0, Math.ceil(clip.left))} s` : '';
+  ui.recordClip.replaceChildren(clip ? 'Stop' : 'Record', wide, rest);
+  ui.recordClip.setAttribute('aria-label', ui.recordClip.textContent);
 }
 
 async function startClip() {
