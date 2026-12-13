@@ -3,12 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Listen with six live audio visualizers and press a record sleeve from a moment in your track.">
-  <meta name="theme-color" content="#05070a">
-  <title>Waveline — Live audio visualizer</title>
+  <meta name="description" content="Play a track or your microphone, watch six live visualizers react, and save any moment as a record sleeve: 1200 px, 3000 px for streaming, or a 9:16 story. Audio stays in your browser.">
+  <meta name="theme-color" content="#12120f">
+  <title>Waveline — Audio visualizer and cover studio</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='3' fill='%23171914'/%3E%3Cpath d='M3 9h4l2.5 8 3-10 3 10L18 9h3' fill='none' stroke='%23e5fa53' stroke-width='1.7' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preload" href="./fonts/big-shoulders-display-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./spotify.css">
+  <script src="./beat.js" defer></script>
   <script src="./visualizer.js" defer></script>
   <script src="./app.js" defer></script>
   <script src="./spotify.js" defer></script>
@@ -18,12 +20,13 @@
     <div class="identity">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 8h5l3 10 3-12 3 12 3-10h5"/></svg>
       <h1>Wave<b>line</b></h1>
+      <p class="tagline">Live visuals and cover art from your own audio. Nothing is uploaded.</p>
     </div>
     <nav class="site-nav" aria-label="Waveline">
       <a href="#spotify">Spotify</a>
-      <a href="#cover-studio">Cover studio</a>
+      <a href="#cover-studio" aria-label="Cover studio"><span class="nav-long">Cover studio</span><span class="nav-short" aria-hidden="true">Studio</span></a>
     </nav>
-    <a class="back" href="https://saake.dev/lab/" aria-label="Back to Lab">Lab
+    <a class="back" href="https://saake.dev/lab/" aria-label="Back to Lab"><span class="back-label">Lab</span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
     </a>
   </header>
@@ -36,7 +39,12 @@
         <div class="visual-header">
           <span id="live-status" role="status">Standby</span>
           <div class="visual-header-actions">
+            <span class="tempo-readout">
+              <span id="beat-dot" class="beat-dot" aria-hidden="true" data-beat="false"></span>
+              <output id="live-tempo" aria-live="off" data-state="idle">Tempo —</output>
+            </span>
             <output id="live-levels" aria-live="off">Bass 0% · Mid 0% · Treble 0%</output>
+            <button id="visual-pause" type="button">Pause visuals</button>
             <button id="fullscreen" type="button" aria-pressed="false">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>
               <span>Full screen</span>
@@ -60,11 +68,15 @@
         </div>
         <div class="listen-actions" role="group" aria-label="Listening controls">
           <button id="live-play" class="live-primary" type="button" disabled>Play demo</button>
-          <button id="live-upload" type="button">Upload track</button>
-          <button id="live-demo" type="button" hidden>Use demo</button>
-          <button id="mic" type="button" aria-pressed="false">Mic In</button>
+          <div class="source-switch" role="group" aria-label="Audio source">
+            <button id="live-demo" type="button" aria-pressed="true">Demo</button>
+            <button id="live-upload" type="button" aria-pressed="false">File</button>
+            <button id="mic" type="button" aria-pressed="false">Mic</button>
+            <button id="source-spotify" type="button" aria-pressed="false" aria-controls="spotify">Spotify</button>
+          </div>
           <button id="play-along" type="button" aria-pressed="false" aria-describedby="play-along-help">Play Along</button>
         </div>
+        <p id="source-note" class="source-note" role="status" hidden></p>
         <input id="file" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.opus,.m4a,.aac,.aiff,.aif,.mp4,.webm" hidden>
         <p id="play-along-help">Play Along adds microphone input to the visuals while music plays.</p>
         <p id="live-error" class="error" role="alert" hidden></p>
@@ -82,7 +94,10 @@
     </div>
 
     <section id="cover-studio" aria-labelledby="cover-heading">
-      <header class="studio-heading"><h2 id="cover-heading">Cover studio</h2></header>
+      <header class="studio-heading">
+        <h2 id="cover-heading">Cover studio</h2>
+        <p>Pin a moment, choose a print treatment and ink, and save it as a PNG: 1200 × 1200, a 3000 × 3000 streaming cover, or a 1080 × 1920 story.</p>
+      </header>
       <div class="desk">
     <figure class="proof" aria-label="Cover preview">
       <div class="proof-header">
@@ -97,7 +112,7 @@
       </div>
       <figcaption class="proof-footer">
         <span id="window-mode">1.6 s of audio</span>
-        <span>1200 × 1200 px</span>
+        <span id="export-size">1200 × 1200 px</span>
       </figcaption>
     </figure>
 
@@ -178,6 +193,15 @@
             <label class="choice"><input type="radio" name="palette" value="cobalt" checked><span class="swatch cobalt"><i aria-hidden="true"></i>Cobalt</span></label>
             <label class="choice"><input type="radio" name="palette" value="vermilion"><span class="swatch vermilion"><i aria-hidden="true"></i>Vermilion</span></label>
             <label class="choice"><input type="radio" name="palette" value="acid"><span class="swatch acid"><i aria-hidden="true"></i>Acid</span></label>
+          </div>
+        </fieldset>
+
+        <fieldset id="formats" class="formats">
+          <legend>Export size</legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="format" value="square" checked><span class="plate format-plate"><b>1200 × 1200</b><small>Square</small></span></label>
+            <label class="choice"><input type="radio" name="format" value="master"><span class="plate format-plate"><b>3000 × 3000</b><small>Streaming cover</small></span></label>
+            <label class="choice"><input type="radio" name="format" value="story"><span class="plate format-plate"><b>1080 × 1920</b><small>Story 9:16</small></span></label>
           </div>
         </fieldset>
       </div>

@@ -9,11 +9,7 @@ interface SpotifyAuthProps {
 export default function SpotifyAuth({ onAuthSuccess }: SpotifyAuthProps) {
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [clientId, setClientId] = useState<string | null>(null);
-
-  const REDIRECT_URI = typeof window !== 'undefined' 
-    ? `${window.location.origin}/callback`
-    : 'http://localhost:3000/callback';
-  const SCOPES = 'streaming user-read-playback-state user-modify-playback-state user-read-currently-playing user-read-private';
+  const [setupError, setSetupError] = useState<string | null>(null);
 
   // Get client ID and check auth status
   useEffect(() => {
@@ -24,6 +20,10 @@ export default function SpotifyAuth({ onAuthSuccess }: SpotifyAuthProps) {
         if (clientResponse.ok) {
           const { clientId } = await clientResponse.json();
           setClientId(clientId);
+        } else {
+          const body = await clientResponse.json().catch(() => null);
+          setSetupError(body?.error || 'Spotify sign-in is unavailable right now.');
+          return;
         }
 
         // Check if user is already authenticated
@@ -35,6 +35,7 @@ export default function SpotifyAuth({ onAuthSuccess }: SpotifyAuthProps) {
         }
       } catch (error) {
         console.error('Initialization failed:', error);
+        setSetupError('Could not reach the server. Check your connection and reload.');
       }
     };
 
@@ -45,20 +46,12 @@ export default function SpotifyAuth({ onAuthSuccess }: SpotifyAuthProps) {
 
   const handleLogin = () => {
     if (!clientId) {
-      console.error('Spotify Client ID not available');
       return;
     }
 
     setIsAuthenticating(true);
-    
-    const authUrl = `https://accounts.spotify.com/authorize?` +
-      `client_id=${clientId}&` +
-      `response_type=code&` +
-      `redirect_uri=${encodeURIComponent(REDIRECT_URI)}&` +
-      `scope=${encodeURIComponent(SCOPES)}&` +
-      `show_dialog=true`;
-    
-    window.location.href = authUrl;
+    // The server creates the OAuth `state` and redirects to Spotify.
+    window.location.href = '/api/auth/login';
   };
 
   return (
@@ -73,12 +66,20 @@ export default function SpotifyAuth({ onAuthSuccess }: SpotifyAuthProps) {
             Connect your Spotify account to see real-time visualizations of your currently playing music
           </p>
           
+          {setupError && (
+            <p role="alert" className="mb-4 text-sm text-red-300">
+              {setupError}
+            </p>
+          )}
+
           <button
             onClick={handleLogin}
             disabled={isAuthenticating || !clientId}
             className="w-full py-3 px-6 bg-green-500 hover:bg-green-600 text-white font-semibold rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center gap-3"
           >
-            {!clientId ? (
+            {setupError ? (
+              <>Sign-in unavailable</>
+            ) : !clientId ? (
               <>
                 <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
                 Loading...
@@ -99,7 +100,7 @@ export default function SpotifyAuth({ onAuthSuccess }: SpotifyAuthProps) {
           </button>
           
           <div className="mt-6 text-xs text-gray-400">
-            <p>We'll access your:</p>
+            <p>We&apos;ll access your:</p>
             <ul className="mt-2 space-y-1">
               <li>• Currently playing track</li>
               <li>• Playback controls</li>

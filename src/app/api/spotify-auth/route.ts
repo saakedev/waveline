@@ -1,50 +1,70 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { setAuthCookie } from '@/lib/auth';
+import { cookies } from 'next/headers';
+import {
+  OAUTH_STATE_COOKIE,
+  assertAuthConfig,
+  authConfigErrorResponse,
+  getRedirectUri,
+  oauthStateMatches,
+  setAuthCookie,
+  spotifyBasicAuthHeader,
+} from '@/lib/auth';
 
+// Finishes the Spotify sign-in: checks `state`, then exchanges the code.
 export async function POST(request: NextRequest) {
   try {
-    const { code, redirectUri } = await request.json();
-    
-    const clientId = process.env.SPOTIFY_CLIENT_ID;
-    const clientSecret = process.env.SPOTIFY_CLIENT_SECRET;
+    assertAuthConfig();
 
-    if (!clientId || !clientSecret) {
-      return NextResponse.json({ error: 'Spotify credentials not configured' }, { status: 500 });
+    const { code, state } = await request.json();
+    const cookieStore = await cookies();
+    const expectedState = cookieStore.get(OAUTH_STATE_COOKIE)?.value;
+    // The state is single-use whatever happens next.
+    cookieStore.delete(OAUTH_STATE_COOKIE);
+
+    if (!oauthStateMatches(expectedState, state)) {
+      return NextResponse.json(
+        { error: 'This sign-in link expired or was not started here. Please connect again.' },
+        { status: 400 }
+      );
     }
-    
+
+    if (typeof code !== 'string' || code.length === 0) {
+      return NextResponse.json({ error: 'Missing authorization code' }, { status: 400 });
+    }
+
     // Exchange authorization code for access token
     const tokenResponse = await fetch('https://accounts.spotify.com/api/token', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
-        'Authorization': `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
+        'Authorization': spotifyBasicAuthHeader(),
       },
       body: new URLSearchParams({
         grant_type: 'authorization_code',
         code,
-        redirect_uri: redirectUri,
+        redirect_uri: getRedirectUri(request),
       }),
     });
 
     if (!tokenResponse.ok) {
-      const error = await tokenResponse.text();
-      return NextResponse.json({ error: 'Failed to exchange code for token', details: error }, { status: 400 });
+      console.error('Spotify code exchange failed:', tokenResponse.status, await tokenResponse.text());
+      return NextResponse.json({ error: 'Spotify did not accept the sign-in. Please connect again.' }, { status: 400 });
     }
 
     const tokenData = await tokenResponse.json();
-    
-    // Store tokens securely in encrypted cookie
-    const tokens = {
+
+    // Store tokens in a signed, httpOnly cookie
+    await setAuthCookie({
       access_token: tokenData.access_token,
       refresh_token: tokenData.refresh_token,
       expires_at: Date.now() + (tokenData.expires_in * 1000),
-    };
-    
-    await setAuthCookie(tokens);
-    
+    });
+
     return NextResponse.json({ success: true });
 
   } catch (error) {
+    const configResponse = authConfigErrorResponse(error);
+    if (configResponse) return configResponse;
     console.error('Authentication error:', error);
     return NextResponse.json({ error: 'Authentication failed' }, { status: 500 });
   }

@@ -305,6 +305,12 @@ export default function GenerativeVisualizer({ audioData, visualDNA, width, heig
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artSystemRef = useRef<GenerativeArtSystem | null>(null);
   const animationRef = useRef<number | undefined>(undefined);
+  // The animation loop is created once; read the latest props through refs
+  // so it does not keep drawing the first frame's audio data.
+  const audioDataRef = useRef(audioData);
+  const visualDNARef = useRef(visualDNA);
+  audioDataRef.current = audioData;
+  visualDNARef.current = visualDNA;
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -313,11 +319,11 @@ export default function GenerativeVisualizer({ audioData, visualDNA, width, heig
     canvas.width = width;
     canvas.height = height;
 
-    artSystemRef.current = new GenerativeArtSystem(canvas, visualDNA);
+    artSystemRef.current = new GenerativeArtSystem(canvas, visualDNARef.current);
 
     const animate = () => {
       if (artSystemRef.current) {
-        artSystemRef.current.render(audioData);
+        artSystemRef.current.render(audioDataRef.current);
       }
       animationRef.current = requestAnimationFrame(animate);
     };

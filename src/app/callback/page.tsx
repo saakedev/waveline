@@ -1,107 +1,80 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useRef, useState, Suspense } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+
+type Status =
+  | { kind: 'working'; message: string }
+  | { kind: 'failed'; message: string };
 
 function CallbackContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [status, setStatus] = useState('Processing...');
+  const [status, setStatus] = useState<Status>({ kind: 'working', message: 'Finishing sign-in...' });
+  const started = useRef(false);
 
   useEffect(() => {
-    const handleCallback = async () => {
-      // Force immediate console log to verify this code is running
-      console.log('🚀 CALLBACK PAGE LOADED - NEW VERSION');
-      console.log('Current URL:', window.location.href);
+    // The authorization code is single-use, so never send it twice
+    // (React may run effects twice in development).
+    if (started.current) return;
+    started.current = true;
 
-      // Remove the alert for production
+    const finishSignIn = async () => {
+      const code = searchParams.get('code');
+      const state = searchParams.get('state');
+      const spotifyError = searchParams.get('error');
 
-      const diagnostic: any = {
-        timestamp: new Date().toISOString(),
-        url: window.location.href,
-        searchParams: window.location.search,
-        code: null,
-        error: null,
-        steps: []
-      };
+      if (spotifyError) {
+        setStatus({
+          kind: 'failed',
+          message: spotifyError === 'access_denied'
+            ? 'Spotify sign-in was cancelled.'
+            : 'Spotify could not complete the sign-in.',
+        });
+        return;
+      }
+
+      if (!code || !state) {
+        setStatus({ kind: 'failed', message: 'This sign-in link is incomplete.' });
+        return;
+      }
 
       try {
-        // Step 1: Parse parameters
-        const code = searchParams.get('code');
-        const error = searchParams.get('error');
-
-        diagnostic.code = code ? code.substring(0, 20) + '...' : null;
-        diagnostic.error = error;
-        diagnostic.steps.push('URL_PARSED');
-
-        console.log('🔍 SPOTIFY AUTH DIAGNOSTIC:', JSON.stringify(diagnostic, null, 2));
-
-        if (error) {
-          diagnostic.steps.push('ERROR_FOUND');
-          setStatus('Authentication failed');
-          setTimeout(() => router.push('/live'), 2000);
-          return;
-        }
-
-        if (!code) {
-          diagnostic.steps.push('NO_CODE');
-          setStatus('No authorization code received');
-          setTimeout(() => router.push('/live'), 2000);
-          return;
-        }
-
-        // Step 2: Exchange code for token
-        setStatus('Exchanging authorization code...');
-        diagnostic.steps.push('TOKEN_EXCHANGE_START');
-
-        const REDIRECT_URI = `${window.location.origin}/callback`;
-
         const response = await fetch('/api/spotify-auth', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code, redirectUri: REDIRECT_URI }),
+          body: JSON.stringify({ code, state }),
         });
+        const body = await response.json().catch(() => null);
 
-        diagnostic.steps.push(`API_RESPONSE_${response.status}`);
-
-        if (response.ok) {
-          const responseData = await response.json();
-          diagnostic.steps.push('API_SUCCESS');
-
-          if (responseData.success) {
-            diagnostic.steps.push('AUTH_SUCCESS');
-            setStatus('Authentication successful! Redirecting...');
-
-            console.log('✅ SPOTIFY AUTH SUCCESS:', JSON.stringify(diagnostic, null, 2));
-            setTimeout(() => router.push('/live'), 1000);
-          } else {
-            diagnostic.steps.push('NO_SUCCESS_FLAG');
-            throw new Error('Authentication response invalid');
-          }
-        } else {
-          const errorData = await response.text();
-          diagnostic.steps.push('API_ERROR');
-          diagnostic.apiError = errorData;
-          throw new Error(`Authentication failed: ${errorData}`);
+        if (response.ok && body?.success) {
+          setStatus({ kind: 'working', message: 'Signed in. Opening the player...' });
+          router.replace('/live');
+          return;
         }
-      } catch (error: any) {
-        diagnostic.steps.push('EXCEPTION');
-        diagnostic.exception = error.message;
-        console.log('❌ SPOTIFY AUTH FAILED:', JSON.stringify(diagnostic, null, 2));
 
-        setStatus('Authentication failed. Redirecting...');
-        setTimeout(() => router.push('/live'), 2000);
+        setStatus({ kind: 'failed', message: body?.error || 'Sign-in failed.' });
+      } catch {
+        setStatus({ kind: 'failed', message: 'Could not reach the server. Check your connection.' });
       }
     };
 
-    handleCallback();
+    finishSignIn();
   }, [searchParams, router]);
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900">
-      <div className="text-center text-white">
-        <div className="w-8 h-8 border-2 border-white/30 border-t-white rounded-full animate-spin mx-auto mb-4"></div>
-        <p>{status}</p>
+      <div className="text-center text-white px-4" role="status" aria-live="polite">
+        {status.kind === 'working' ? (
+          <div className="w-8 h-8 border-2 border-white/30 border-t-white rounded-full animate-spin mx-auto mb-4" aria-hidden="true"></div>
+        ) : null}
+        <p>{status.message}</p>
+        {status.kind === 'failed' ? (
+          <Link href="/live" className="inline-block mt-6 px-5 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20">
+            Try again
+          </Link>
+        ) : null}
       </div>
     </div>
   );

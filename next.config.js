@@ -1,10 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
-  typescript: {
-    ignoreBuildErrors: true,
+  // /visualizer was a duplicate of /live.
+  async redirects() {
+    return [{ source: '/visualizer', destination: '/live', permanent: true }];
   },
   serverExternalPackages: [],
   webpack: (config, { isServer }) => {

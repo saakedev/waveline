@@ -1,8 +1,9 @@
 'use strict';
 
-function createWavelineVisualizer(canvas, levels, source) {
+// `pulse` returns 0..1: 1 on a detected beat, decaying until the next one.
+function createWavelineVisualizer(canvas, levels, source, pulse = () => 0) {
   const ctx = canvas.getContext('2d', { alpha: false });
-  if (!ctx) return { start() {}, stop() {}, setMode() {} };
+  if (!ctx) return { start() {}, stop() {}, setMode() {}, setPaused() {} };
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const tau = Math.PI * 2;
   const cyan = '#00f0ff';
@@ -31,6 +32,12 @@ function createWavelineVisualizer(canvas, levels, source) {
   let hasSignal = false;
   let audible = false;
   let running = false;
+  let paused = false;
+  let visible = true;
+
+  function clampUnit(value) {
+    return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+  }
 
   function frequency(index, idle = 0) {
     return hasSignal ? bins[index % 256] / 255 : idle;
@@ -177,12 +184,14 @@ function createWavelineVisualizer(canvas, levels, source) {
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     clear();
+    if (paused) still();
   }
 
-  function draw(now) {
+  // Paint one frame. A still frame (paused visuals) reads the audio but does not advance motion.
+  function render(now, still = false) {
     const dt = Math.min(40, lastTime ? now - lastTime : 1000 / 60);
     lastTime = now;
-    const step = dt * .06 * (motion.matches ? .5 : 1);
+    const step = still ? 0 : dt * .06 * (motion.matches ? .5 : 1);
     const analyser = source();
     let bass = 0;
     let mid = 0;
@@ -205,17 +214,37 @@ function createWavelineVisualizer(canvas, levels, source) {
       levels.textContent = `Bass ${percent(bass)}% · Mid ${percent(mid)}% · Treble ${percent(treble)}%`;
       nextMeter = now + 120;
     }
-    const energy = hasSignal ? bass : .05 + Math.sin(phase * .8) * .03;
+    // Detected beats push every mode outward for a moment on top of the bass level.
+    const kick = hasSignal && audible ? clampUnit(pulse()) : 0;
+    const energy = hasSignal ? Math.min(1, bass + kick * .35) : .05 + Math.sin(phase * .8) * .03;
     phase += (.02 + energy * .08) * step;
     rotation += (.003 + energy * .02) * step;
     tunnelZ += (4 + energy * 18) * step;
-    ctx.fillStyle = `rgba(5, 7, 10, ${1 - .78 ** step})`;
-    ctx.fillRect(0, 0, width, height);
+    if (still) clear();
+    else {
+      ctx.fillStyle = `rgba(5, 7, 10, ${1 - .78 ** step})`;
+      ctx.fillRect(0, 0, width, height);
+    }
     ctx.save();
     ctx.shadowColor = cyan;
     painters[mode](energy, step);
     ctx.restore();
+  }
+
+  function draw(now) {
+    render(now);
     frame = requestAnimationFrame(draw);
+  }
+
+  function still() {
+    if (!width || !height) return;
+    lastTime = 0;
+    render(performance.now(), true);
+    lastTime = 0;
+  }
+
+  function schedule() {
+    if (running && visible && !paused && !frame) frame = requestAnimationFrame(draw);
   }
 
   function pause() {
@@ -226,8 +255,9 @@ function createWavelineVisualizer(canvas, levels, source) {
 
   const size = new ResizeObserver(resize);
   const visibility = new IntersectionObserver(([entry]) => {
-    if (!running || !entry.isIntersecting) pause();
-    else if (!frame) frame = requestAnimationFrame(draw);
+    visible = entry.isIntersecting;
+    if (!running || !visible) pause();
+    else schedule();
   });
 
   return {
@@ -248,6 +278,18 @@ function createWavelineVisualizer(canvas, levels, source) {
       if (!Object.hasOwn(painters, next)) return;
       mode = next;
       clear();
+      if (paused) still();
     },
+    // Paused visuals hold a still frame of the current mode and audio.
+    setPaused(next) {
+      paused = Boolean(next);
+      if (paused) {
+        // Keep the frame already on screen; a resize or mode change repaints a still one.
+        pause();
+      } else {
+        schedule();
+      }
+    },
+    get paused() { return paused; },
   };
 }

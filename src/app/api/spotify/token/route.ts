@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getAuthCookie, setAuthCookie, refreshSpotifyToken, clearAuthCookie } from '@/lib/auth';
+import { NextResponse } from 'next/server';
+import { authConfigErrorResponse, getAuthCookie, setAuthCookie, refreshSpotifyToken, clearAuthCookie } from '@/lib/auth';
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     let tokens = await getAuthCookie();
     
@@ -47,6 +47,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ access_token: tokens.access_token });
 
   } catch (error) {
+    const configResponse = authConfigErrorResponse(error);
+    if (configResponse) return configResponse;
     console.error('Token endpoint error:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

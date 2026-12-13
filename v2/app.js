@@ -7,14 +7,19 @@ const ui = {
   sourceName: $('source-name'), sourceKind: $('source-kind'), error: $('error'), unavailable: $('unavailable'),
   play: $('play'), volume: $('volume'), mark: $('mark'), follow: $('follow'), save: $('save'),
   demo: $('demo'), browse: $('browse'), file: $('file'), dropZone: $('drop-zone'), announcement: $('announcement'),
-  title: $('cover-title'), treatments: $('treatments'), palettes: $('palettes'),
+  title: $('cover-title'), treatments: $('treatments'), palettes: $('palettes'), formats: $('formats'),
+  exportSize: $('export-size'),
   listener: $('listener'), liveStatus: $('live-status'), liveLevels: $('live-levels'), liveError: $('live-error'),
   liveTrack: $('live-track'), liveTime: $('live-time'), liveSeek: $('live-seek'), livePlay: $('live-play'),
   liveUpload: $('live-upload'), liveDemo: $('live-demo'), mic: $('mic'), playAlong: $('play-along'),
   fullscreen: $('fullscreen'), modes: [...document.querySelectorAll('[data-visual-mode]')],
+  tempo: $('live-tempo'), beatDot: $('beat-dot'), sourceSpotify: $('source-spotify'), sourceNote: $('source-note'),
+  spotify: $('spotify'), visualPause: $('visual-pause'),
 };
 // Use one raster backend for repeated edits and PNG readbacks in the same session.
-const ink = ui.sleeve.getContext('2d', { alpha: false, willReadFrequently: true });
+const sleeveInk = ui.sleeve.getContext('2d', { alpha: false, willReadFrequently: true });
+// Drawing helpers paint on `ink`; large exports point it at an offscreen canvas for one render.
+let ink = sleeveInk;
 const timeline = ui.wave.getContext('2d');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const TAU = Math.PI * 2;
@@ -43,13 +48,35 @@ let lastPrint = '';
 let lastAnalysis;
 let treatment = 'contour';
 let palette = 'cobalt';
+let format = 'square';
+// Every format starts from the same 1200 px artwork. The master re-renders it at 2.5×;
+// the story places it on a 9:16 page.
+const FORMATS = {
+  square: { width: 1200, height: 1200, suffix: '', label: '1200 × 1200 px' },
+  master: { width: 3000, height: 3000, suffix: '-3000', label: '3000 × 3000 px' },
+  story: { width: 1080, height: 1920, suffix: '-story', label: '1080 × 1920 px' },
+};
 let frame = 0;
 let lastPaint = 0;
 let dragDepth = 0;
 let micInput;
 let micIntent = 0;
 let micPending = null;
-const visualizer = createWavelineVisualizer($('visualizer'), ui.liveLevels, () => (voice || micInput) ? analyser : null);
+// Spotify plays in its own embedded player, which the page cannot analyse.
+let spotifySelected = false;
+// Beat and tempo: the analyser below feeds onset detection, and decoded tracks get a
+// whole-track tempo measurement when they load.
+const Beat = window.WavelineBeat;
+let beatAnalyser;
+let beatBins;
+let beatMemory;
+let beatFrame = 0;
+let lastBeatAt = -Infinity;
+let liveTempo = null;
+let nextTempoText = 0;
+const beatTracker = Beat?.createBeatTracker();
+const visualizer = createWavelineVisualizer($('visualizer'), ui.liveLevels, () => (voice || micInput) ? analyser : null,
+  () => (voice || micInput) ? Math.exp(-(performance.now() - lastBeatAt) / 170) : 0);
 
 function clock(ms, precise = false) {
   const minutes = Math.floor(ms / 60000);
@@ -99,6 +126,12 @@ function audioContext() {
     gain = context.createGain();
     gain.gain.value = Number(ui.volume.value) / 100;
     gain.connect(context.destination);
+    // Create the unsmoothed beat analyser first; the display analyser below stays the newest.
+    beatAnalyser = context.createAnalyser();
+    beatAnalyser.fftSize = 1024 * 2 ** Math.max(0, Math.round(Math.log2(context.sampleRate / 48000)));
+    beatAnalyser.smoothingTimeConstant = 0;
+    beatBins = new Float32Array(beatAnalyser.frequencyBinCount);
+    gain.connect(beatAnalyser);
     analyser = context.createAnalyser();
     // Hold the original frequency resolution on high sample-rate audio devices.
     analyser.fftSize = 1024 * 2 ** Math.max(0, Math.round(Math.log2(context.sampleRate / 48000)));
@@ -108,6 +141,7 @@ function audioContext() {
     const sink = context.createGain();
     sink.gain.value = 0;
     analyser.connect(sink);
+    beatAnalyser.connect(sink);
     sink.connect(context.destination);
   }
   return context;
@@ -466,6 +500,16 @@ function printSleeve(ms) {
   displayed = ms;
   if (lastAnalysis?.ms !== ms) lastAnalysis = { ms, window: captureWindow(recording, ms) };
   const analysis = lastAnalysis.window;
+  const { label, style } = paintSleeve(ms, title, analysis);
+
+  ui.proofTime.textContent = label;
+  ui.windowMode.textContent = analysis.silent ? 'Silence in this slice' : '1.6 s of audio';
+  ui.sleeve.setAttribute('aria-label', title + ' · ' + style.name + ' cover at ' + label
+    + (analysis.silent ? '. Silent window.' : '. Artwork drawn from the waveform and spectrum.'));
+}
+
+// Paint the sleeve in 1200 px units on the current `ink` context.
+function paintSleeve(ms, title, analysis) {
   const colors = PRINTS[palette];
   const style = styles[treatment];
   rect(0, 0, SIZE, SIZE, colors[style.background]);
@@ -482,11 +526,49 @@ function printSleeve(ms) {
   ink.textAlign = 'right';
   ink.fillText(info, 1148, 1177);
   ink.textAlign = 'left';
+  return { label, style };
+}
 
-  ui.proofTime.textContent = label;
-  ui.windowMode.textContent = analysis.silent ? 'Silence in this slice' : '1.6 s of audio';
-  ui.sleeve.setAttribute('aria-label', title + ' · ' + style.name + ' cover at ' + label
-    + (analysis.silent ? '. Silent window.' : '. Artwork drawn from the waveform and spectrum.'));
+function exportCanvas(width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
+// Re-render the displayed moment at 3000 px so the artwork stays sharp.
+function renderMaster(ms) {
+  const canvas = exportCanvas(3000, 3000);
+  const context = canvas.getContext('2d', { alpha: false });
+  context.setTransform(3000 / SIZE, 0, 0, 3000 / SIZE, 0, 0);
+  context.imageSmoothingEnabled = false;
+  ink = context;
+  try {
+    paintSleeve(ms, coverTitle(), lastAnalysis?.ms === ms ? lastAnalysis.window : captureWindow(recording, ms));
+  } finally {
+    ink = sleeveInk;
+  }
+  return canvas;
+}
+
+// A 9:16 story page: the sleeve on the palette's dark ink with the moment and tempo below it.
+function renderStory(ms) {
+  const canvas = exportCanvas(1080, 1920);
+  const context = canvas.getContext('2d', { alpha: false });
+  const colors = PRINTS[palette];
+  context.fillStyle = colors.dark;
+  context.fillRect(0, 0, 1080, 1920);
+  context.drawImage(grain, 0, 0, SIZE, SIZE, 0, 0, 1920, 1920);
+  context.drawImage(ui.sleeve, 0, 330, 1080, 1080);
+  context.fillStyle = colors.paper;
+  context.font = '600 30px ' + MONO;
+  const tempo = micInput?.mode === 'solo' ? null : recording?.tempo;
+  context.fillText(clock(ms, true) + (tempo ? ' · ' + Math.round(tempo.bpm) + ' BPM' : ''), 60, 1500);
+  context.textAlign = 'right';
+  context.fillText('WAVELINE', 1020, 1500);
+  context.fillStyle = colors.bright;
+  context.fillRect(60, 1530, 960, 4);
+  return canvas;
 }
 
 
@@ -529,20 +611,100 @@ function setTransport() {
   ui.follow.hidden = marked === null;
   ui.follow.disabled = disabled;
   ui.demo.hidden = !demoBuffer || (!loading && recording?.demo);
-  ui.liveDemo.hidden = ui.demo.hidden;
+  const source = currentSource();
+  for (const [button, name] of [[ui.liveDemo, 'demo'], [ui.liveUpload, 'file'], [ui.mic, 'mic'], [ui.sourceSpotify, 'spotify']]) {
+    button.setAttribute('aria-pressed', String(source === name));
+  }
+  ui.liveDemo.disabled = !demoBuffer;
+  ui.liveUpload.textContent = loading ? 'Opening…' : 'File';
+  ui.sourceNote.hidden = source !== 'spotify';
+  ui.sourceNote.textContent = source === 'spotify'
+    ? 'Spotify plays in its own player, which browsers keep private. Visuals, tempo and covers use Demo, File or Mic.'
+    : '';
   ui.livePlay.textContent = voice ? 'Pause track' : recording?.demo ? 'Play demo' : 'Play track';
   ui.liveStatus.textContent = micPending ? 'Requesting mic…'
     : micInput?.mode === 'along' ? 'Play Along'
     : micInput ? 'Mic active'
     : voice ? 'Audio active'
+    : spotifySelected ? 'Spotify player'
     : 'Standby';
   ui.liveStatus.dataset.active = String(Boolean(voice || micInput));
-  ui.mic.setAttribute('aria-pressed', String(micInput?.mode === 'solo'));
   ui.playAlong.setAttribute('aria-pressed', String(micInput?.mode === 'along'));
-  ui.mic.textContent = micPending === 'solo' ? 'Cancel mic' : micInput?.mode === 'solo' ? 'Stop mic' : 'Mic In';
+  ui.mic.textContent = micPending === 'solo' ? 'Cancel mic' : micInput?.mode === 'solo' ? 'Stop mic' : 'Mic';
   ui.playAlong.textContent = micPending === 'along' ? 'Cancel Play Along' : micInput?.mode === 'along' ? 'Stop Play Along' : 'Play Along';
   ui.proofMode.textContent = marked === null ? 'Live cut' : 'Pinned cut';
   ui.mark.setAttribute('aria-pressed', String(marked !== null));
+  if ((voice || micInput) && beatAnalyser && Beat && !beatFrame) beatFrame = requestAnimationFrame(listenForBeats);
+  showTempo();
+}
+
+// One source drives the listener at a time: the demo, a local file, the mic, or Spotify's own player.
+function currentSource() {
+  if (micPending === 'solo' || micInput?.mode === 'solo') return 'mic';
+  if (spotifySelected) return 'spotify';
+  if (loading) return 'file';
+  if (!recording) return null;
+  return recording.demo ? 'demo' : 'file';
+}
+
+function selectDemo() {
+  spotifySelected = false;
+  if (recording?.demo && !loading) {
+    if (micPending === 'solo' || micInput?.mode === 'solo') stopMic();
+    reportLive();
+    setTransport();
+    return;
+  }
+  useDemo();
+}
+
+function selectSpotify() {
+  stop();
+  if (micPending === 'solo' || micInput?.mode === 'solo') stopMic();
+  spotifySelected = true;
+  reportLive();
+  display(position * 1000);
+  setTransport();
+  ui.spotify.tabIndex = -1;
+  ui.spotify.focus();
+}
+
+function resetBeat() {
+  beatTracker?.reset();
+  beatMemory = undefined;
+  liveTempo = null;
+  lastBeatAt = -Infinity;
+}
+
+function showTempo() {
+  if (!ui.tempo) return;
+  const active = Boolean(voice || micInput);
+  // Mic-only listening has no decoded track, so it uses the live estimate alone.
+  const track = micInput?.mode === 'solo' ? null : recording?.tempo;
+  const tempo = track || (active ? liveTempo : null);
+  const text = tempo ? `${Math.round(tempo.bpm)} BPM` : active ? 'Tempo detecting…' : 'Tempo —';
+  if (ui.tempo.textContent !== text) ui.tempo.textContent = text;
+  ui.tempo.title = track ? 'Measured across the whole track' : tempo ? 'Measured live from the beat' : '';
+  ui.tempo.dataset.state = tempo ? 'steady' : active ? 'detecting' : 'idle';
+}
+
+function listenForBeats(now) {
+  if (!(voice || micInput) || !beatAnalyser) {
+    beatFrame = 0;
+    if (ui.beatDot) ui.beatDot.dataset.beat = 'false';
+    return;
+  }
+  beatAnalyser.getFloatFrequencyData(beatBins);
+  const { flux, memory } = Beat.lowBandFlux(beatBins, context.sampleRate / beatAnalyser.fftSize, beatMemory);
+  beatMemory = memory;
+  if (beatTracker.push(flux, context.currentTime)) lastBeatAt = now;
+  if (ui.beatDot) ui.beatDot.dataset.beat = String(now - lastBeatAt < 110);
+  if (now >= nextTempoText) {
+    liveTempo = beatTracker.tempo(context.currentTime);
+    showTempo();
+    nextTempoText = now + 250;
+  }
+  beatFrame = requestAnimationFrame(listenForBeats);
 }
 
 function playhead() {
@@ -643,6 +805,7 @@ async function toggleMic(mode) {
     return;
   }
   const intent = micIntent;
+  if (mode === 'solo') spotifySelected = false;
   micPending = mode;
   setTransport();
   let stream;
@@ -657,6 +820,8 @@ async function toggleMic(mode) {
     }
     const node = audio.createMediaStreamSource(stream);
     node.connect(analyser);
+    node.connect(beatAnalyser);
+    resetBeat();
     micInput = { mode, stream, node };
     if (mode === 'solo') {
       stop();
@@ -673,9 +838,13 @@ async function toggleMic(mode) {
   } catch (error) {
     stream?.getTracks().forEach(track => track.stop());
     if (intent === micIntent) {
-      reportLive(error.name === 'NotAllowedError'
+      reportLive(error.name === 'NotAllowedError' || error.name === 'SecurityError'
         ? 'Microphone access was denied. Allow it in your browser to try again.'
-        : 'Could not start the microphone. Check your input and try again.');
+        : error.name === 'NotFoundError' || error.name === 'OverconstrainedError'
+          ? 'No microphone was found. Connect one and try again.'
+          : error.name === 'NotReadableError'
+            ? 'The microphone is in use by another app. Close it and try again.'
+            : 'Could not start the microphone. Check your input and try again.');
     }
   } finally {
     if (intent === micIntent) {
@@ -699,6 +868,7 @@ async function togglePlayback() {
     await audio.resume();
     if (intent !== playIntent || loading || !recording) return;
     if (micPending === 'solo' || micInput?.mode === 'solo') stopMic();
+    spotifySelected = false;
     if (Math.round(position * 1000) >= endMs) {
       position = 0;
       display(0);
@@ -736,7 +906,15 @@ function install(buffer, name, demo = false) {
   stop();
   const channels = channelsOf(buffer);
   const title = demo ? DEMO_TITLE : (name.replace(/\.[^.]+$/u, '').trim() || name).slice(0, ui.title.maxLength);
-  recording = { buffer, channels, demo, title, peaks: overview(channels, buffer.length) };
+  let tempo = null;
+  try {
+    tempo = Beat?.analyzeBuffer(channels, buffer.sampleRate) || null;
+  } catch {
+    // Tempo is an extra; the track still plays without it.
+  }
+  recording = { buffer, channels, demo, title, peaks: overview(channels, buffer.length), tempo };
+  spotifySelected = false;
+  resetBeat();
   loading = false;
   endMs = Math.max(1, Math.round(buffer.duration * 1000));
   position = 0;
@@ -768,8 +946,16 @@ async function openFile(file) {
   reportLive();
   setTransport();
   display(position * 1000);
+  let problem = 'decode';
   try {
-    if (!file.size) throw new Error('Empty file');
+    if (file.type && !/^(?:audio|video)\/|^application\/(?:ogg|octet-stream)$/u.test(file.type)) {
+      problem = 'type';
+      throw new Error('Not audio');
+    }
+    if (!file.size) {
+      problem = 'empty';
+      throw new Error('Empty file');
+    }
     const bytes = await file.arrayBuffer();
     if (intent !== loadIntent) return;
     const buffer = await audioContext().decodeAudioData(bytes);
@@ -780,7 +966,11 @@ async function openFile(file) {
     if (intent !== loadIntent) return;
     loading = false;
     ui.sourceKind.textContent = recording ? (recording.demo ? 'Synthesized demo' : 'Local audio') : 'No audio loaded';
-    const message = `Could not open “${file.name}”. Choose a non-empty audio file your browser can play.`;
+    const message = problem === 'type'
+      ? `“${file.name}” is not an audio file. Choose an MP3, WAV, FLAC, OGG or M4A file.`
+      : problem === 'empty'
+        ? `“${file.name}” is empty. Choose an audio file with sound in it.`
+        : `Could not open “${file.name}”. Your browser cannot decode it; try MP3, WAV or M4A.`;
     report(message);
     reportLive(message);
     setTransport();
@@ -808,6 +998,11 @@ ui.palettes.addEventListener('change', event => {
   palette = event.target.value;
   redrawCover();
 });
+ui.formats.addEventListener('change', event => {
+  if (!Object.hasOwn(FORMATS, event.target.value)) return;
+  format = event.target.value;
+  ui.exportSize.textContent = FORMATS[format].label;
+});
 ui.play.addEventListener('click', togglePlayback);
 ui.livePlay.addEventListener('click', togglePlayback);
 for (const slider of [ui.seek, ui.liveSeek]) {
@@ -823,6 +1018,7 @@ ui.mic.addEventListener('click', () => toggleMic('solo'));
 ui.playAlong.addEventListener('click', () => toggleMic('along'));
 function pauseForSpotify() {
   stop();
+  spotifySelected = true;
   display(position * 1000);
   setTransport();
 }
@@ -836,6 +1032,42 @@ for (const button of ui.modes) {
     for (const mode of ui.modes) mode.setAttribute('aria-pressed', String(mode === button));
   });
 }
+
+// Visuals follow the system reduced-motion setting until the listener picks Play or Pause.
+const motionKey = 'waveline.visuals';
+let visualsChoice = null;
+try {
+  const saved = localStorage.getItem(motionKey);
+  if (saved === 'play' || saved === 'pause') visualsChoice = saved;
+} catch {
+  // Storage can be unavailable; the choice then lasts for this visit.
+}
+
+function syncVisuals() {
+  const paused = visualsChoice ? visualsChoice === 'pause' : reducedMotion.matches;
+  visualizer.setPaused(paused);
+  const label = paused ? 'Play visuals' : 'Pause visuals';
+  // The second word hides on narrow listeners; the accessible name stays whole.
+  const wide = document.createElement('span');
+  wide.className = 'wide-label';
+  wide.textContent = ' visuals';
+  ui.visualPause.replaceChildren(paused ? 'Play' : 'Pause', wide);
+  ui.visualPause.setAttribute('aria-label', label);
+  ui.visualPause.title = paused && !visualsChoice ? 'Paused because your device asks for reduced motion' : '';
+  ui.listener.dataset.visuals = paused ? 'paused' : 'playing';
+}
+
+ui.visualPause.addEventListener('click', () => {
+  visualsChoice = ui.visualPause.textContent === 'Play visuals' ? 'play' : 'pause';
+  try {
+    localStorage.setItem(motionKey, visualsChoice);
+  } catch {
+    // Keep the in-memory choice.
+  }
+  syncVisuals();
+  ui.announcement.textContent = visualsChoice === 'play' ? 'Visuals playing.' : 'Visuals paused.';
+});
+reducedMotion.addEventListener('change', syncVisuals);
 
 const theaterSiblings = [document.querySelector('.site-bar'), $('spotify'), $('cover-studio')];
 function syncFullscreen() {
@@ -886,11 +1118,41 @@ ui.follow.addEventListener('click', () => {
   ui.mark.focus();
   ui.announcement.textContent = 'Sleeve follows the playhead.';
 });
+function startDownload(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const download = document.createElement('a');
+  download.href = url;
+  download.download = name;
+  download.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 ui.save.addEventListener('click', () => {
   if (displayed === null) return;
   const label = clock(displayed, true);
   const slug = coverTitle().normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
-  const name = `${slug || 'waveline'}-${treatment}-${palette}-${label.replace(':', 'm').replace('.', 's')}.png`;
+  const size = FORMATS[format];
+  const name = `${slug || 'waveline'}-${treatment}-${palette}-${label.replace(':', 'm').replace('.', 's')}${size.suffix}.png`;
+  if (format !== 'square') {
+    try {
+      // Render now so the file matches the moment shown; encoding can finish afterwards.
+      const canvas = format === 'master' ? renderMaster(displayed) : renderStory(displayed);
+      ui.save.disabled = true;
+      canvas.toBlob(blob => {
+        setTransport();
+        if (!blob) {
+          report('The sleeve could not be saved. Try Save PNG again.');
+          return;
+        }
+        startDownload(blob, name);
+        ui.announcement.textContent = `${size.label} PNG download started for ${label}.`;
+      }, 'image/png');
+    } catch {
+      setTransport();
+      report('The sleeve could not be saved. Try Save PNG again.');
+    }
+    return;
+  }
   try {
     // Encode the displayed pixels synchronously so the filename and image capture one frame.
     const png = ui.sleeve.toDataURL('image/png');
@@ -919,9 +1181,10 @@ ui.demo.addEventListener('click', () => {
   ui.play.focus();
 });
 ui.liveDemo.addEventListener('click', () => {
-  useDemo();
+  selectDemo();
   ui.livePlay.focus();
 });
+ui.sourceSpotify.addEventListener('click', selectSpotify);
 ui.browse.addEventListener('click', () => ui.file.click());
 ui.liveUpload.addEventListener('click', () => ui.file.click());
 ui.file.addEventListener('change', () => {
@@ -968,7 +1231,9 @@ window.addEventListener('pagehide', () => {
   }
   if (context) {
     void context.close().catch(() => {});
-    context = gain = analyser = null;
+    context = gain = analyser = beatAnalyser = null;
+    cancelAnimationFrame(beatFrame);
+    beatFrame = 0;
   }
 });
 window.addEventListener('pageshow', event => {
@@ -978,6 +1243,7 @@ window.addEventListener('pageshow', event => {
   display(position * 1000);
   visualizer.start();
 });
+syncVisuals();
 visualizer.start();
 
 try {
