@@ -11,6 +11,8 @@ const previousRevision = 'e7cc97296e9b978de6b25244faede62428add834';
 const types = {
   'index.html': 'text/html', 'style.css': 'text/css', 'visualizer.js': 'text/javascript',
   'app.js': 'text/javascript', 'spotify.js': 'text/javascript', 'spotify.css': 'text/css',
+  'fonts/big-shoulders-display-latin-wght.woff2': 'font/woff2',
+  'fonts/ibm-plex-mono-latin-400.woff2': 'font/woff2', 'fonts/ibm-plex-mono-latin-500.woff2': 'font/woff2',
 };
 const route = '/lab/waveline/';
 const chrome = process.env.CHROME_PATH

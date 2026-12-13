@@ -15,10 +15,12 @@
 #spotify-player h2 {
   margin: 0;
   color: var(--ink);
-  font-size: .87rem;
+  font: 700 var(--text-lg)/1 var(--font-display);
+  letter-spacing: .02em;
+  text-transform: uppercase;
 }
-#spotify-player .spotify-selection { margin: 2px 0; font-size: .87rem; }
-#spotify-open { display: inline-block; margin-inline-start: .4em; font-size: .8rem; }
+#spotify-player .spotify-selection { margin: 2px 0; font-size: var(--text-sm); }
+#spotify-open { display: inline-block; margin-inline-start: .4em; font-size: var(--text-sm); }
 #spotify-player .spotify-row {
   display: flex;
   flex-wrap: wrap;
@@ -33,7 +35,7 @@
   color: var(--ink);
   border: 1px solid var(--line-strong);
   font: inherit;
-  font-size: .8rem;
+  font-size: var(--text-sm);
 }
 #spotify-link-form { grid-area: link; }
 #spotify-link { flex: 1 1 155px; }
@@ -41,7 +43,7 @@
 #spotify-player .spotify-note {
   margin: 0;
   color: var(--muted);
-  font-size: .8rem;
+  font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
 #spotify-player .spotify-note:empty { display: none; }
@@ -67,7 +69,7 @@
 #spotify-player .spotify-embed[data-size="collection"] iframe { height: 352px; }
 #spotify-session { grid-area: session; display: grid; gap: 5px; }
 #spotify-session > .spotify-row:not(:has(> :not([hidden]))) { display: none; }
-#spotify-setup { font-size: .8rem; }
+#spotify-setup { font-size: var(--text-sm); }
 #spotify-setup summary { cursor: pointer; color: var(--accent); }
 #spotify-setup > :not(summary) { margin-top: 6px; }
 #spotify-setup code, #spotify-setup label { display: block; overflow-wrap: anywhere; }
@@ -78,7 +80,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: .8rem;
+  font-size: var(--text-sm);
 }
 #spotify-volume { width: 84px; accent-color: var(--accent); }
 #spotify-player [hidden] { display: none !important; }
