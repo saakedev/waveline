@@ -12,6 +12,7 @@ const ui = {
   liveTrack: $('live-track'), liveTime: $('live-time'), liveSeek: $('live-seek'), livePlay: $('live-play'),
   liveUpload: $('live-upload'), liveDemo: $('live-demo'), mic: $('mic'), playAlong: $('play-along'),
   fullscreen: $('fullscreen'), modes: [...document.querySelectorAll('[data-visual-mode]')],
+  tempo: $('live-tempo'), beatDot: $('beat-dot'),
 };
 // Use one raster backend for repeated edits and PNG readbacks in the same session.
 const ink = ui.sleeve.getContext('2d', { alpha: false, willReadFrequently: true });
@@ -49,7 +50,19 @@ let dragDepth = 0;
 let micInput;
 let micIntent = 0;
 let micPending = null;
-const visualizer = createWavelineVisualizer($('visualizer'), ui.liveLevels, () => (voice || micInput) ? analyser : null);
+// Beat and tempo: the analyser below feeds onset detection, and decoded tracks get a
+// whole-track tempo measurement when they load.
+const Beat = window.WavelineBeat;
+let beatAnalyser;
+let beatBins;
+let beatMemory;
+let beatFrame = 0;
+let lastBeatAt = -Infinity;
+let liveTempo = null;
+let nextTempoText = 0;
+const beatTracker = Beat?.createBeatTracker();
+const visualizer = createWavelineVisualizer($('visualizer'), ui.liveLevels, () => (voice || micInput) ? analyser : null,
+  () => (voice || micInput) ? Math.exp(-(performance.now() - lastBeatAt) / 170) : 0);
 
 function clock(ms, precise = false) {
   const minutes = Math.floor(ms / 60000);
@@ -99,6 +112,12 @@ function audioContext() {
     gain = context.createGain();
     gain.gain.value = Number(ui.volume.value) / 100;
     gain.connect(context.destination);
+    // Create the unsmoothed beat analyser first; the display analyser below stays the newest.
+    beatAnalyser = context.createAnalyser();
+    beatAnalyser.fftSize = 1024 * 2 ** Math.max(0, Math.round(Math.log2(context.sampleRate / 48000)));
+    beatAnalyser.smoothingTimeConstant = 0;
+    beatBins = new Float32Array(beatAnalyser.frequencyBinCount);
+    gain.connect(beatAnalyser);
     analyser = context.createAnalyser();
     // Hold the original frequency resolution on high sample-rate audio devices.
     analyser.fftSize = 1024 * 2 ** Math.max(0, Math.round(Math.log2(context.sampleRate / 48000)));
@@ -108,6 +127,7 @@ function audioContext() {
     const sink = context.createGain();
     sink.gain.value = 0;
     analyser.connect(sink);
+    beatAnalyser.connect(sink);
     sink.connect(context.destination);
   }
   return context;
@@ -543,6 +563,46 @@ function setTransport() {
   ui.playAlong.textContent = micPending === 'along' ? 'Cancel Play Along' : micInput?.mode === 'along' ? 'Stop Play Along' : 'Play Along';
   ui.proofMode.textContent = marked === null ? 'Live cut' : 'Pinned cut';
   ui.mark.setAttribute('aria-pressed', String(marked !== null));
+  if ((voice || micInput) && beatAnalyser && Beat && !beatFrame) beatFrame = requestAnimationFrame(listenForBeats);
+  showTempo();
+}
+
+function resetBeat() {
+  beatTracker?.reset();
+  beatMemory = undefined;
+  liveTempo = null;
+  lastBeatAt = -Infinity;
+}
+
+function showTempo() {
+  if (!ui.tempo) return;
+  const active = Boolean(voice || micInput);
+  // Mic-only listening has no decoded track, so it uses the live estimate alone.
+  const track = micInput?.mode === 'solo' ? null : recording?.tempo;
+  const tempo = track || (active ? liveTempo : null);
+  const text = tempo ? `${Math.round(tempo.bpm)} BPM` : active ? 'Tempo detecting…' : 'Tempo —';
+  if (ui.tempo.textContent !== text) ui.tempo.textContent = text;
+  ui.tempo.title = track ? 'Measured across the whole track' : tempo ? 'Measured live from the beat' : '';
+  ui.tempo.dataset.state = tempo ? 'steady' : active ? 'detecting' : 'idle';
+}
+
+function listenForBeats(now) {
+  if (!(voice || micInput) || !beatAnalyser) {
+    beatFrame = 0;
+    if (ui.beatDot) ui.beatDot.dataset.beat = 'false';
+    return;
+  }
+  beatAnalyser.getFloatFrequencyData(beatBins);
+  const { flux, memory } = Beat.lowBandFlux(beatBins, context.sampleRate / beatAnalyser.fftSize, beatMemory);
+  beatMemory = memory;
+  if (beatTracker.push(flux, context.currentTime)) lastBeatAt = now;
+  if (ui.beatDot) ui.beatDot.dataset.beat = String(now - lastBeatAt < 110);
+  if (now >= nextTempoText) {
+    liveTempo = beatTracker.tempo(context.currentTime);
+    showTempo();
+    nextTempoText = now + 250;
+  }
+  beatFrame = requestAnimationFrame(listenForBeats);
 }
 
 function playhead() {
@@ -657,6 +717,8 @@ async function toggleMic(mode) {
     }
     const node = audio.createMediaStreamSource(stream);
     node.connect(analyser);
+    node.connect(beatAnalyser);
+    resetBeat();
     micInput = { mode, stream, node };
     if (mode === 'solo') {
       stop();
@@ -736,7 +798,14 @@ function install(buffer, name, demo = false) {
   stop();
   const channels = channelsOf(buffer);
   const title = demo ? DEMO_TITLE : (name.replace(/\.[^.]+$/u, '').trim() || name).slice(0, ui.title.maxLength);
-  recording = { buffer, channels, demo, title, peaks: overview(channels, buffer.length) };
+  let tempo = null;
+  try {
+    tempo = Beat?.analyzeBuffer(channels, buffer.sampleRate) || null;
+  } catch {
+    // Tempo is an extra; the track still plays without it.
+  }
+  recording = { buffer, channels, demo, title, peaks: overview(channels, buffer.length), tempo };
+  resetBeat();
   loading = false;
   endMs = Math.max(1, Math.round(buffer.duration * 1000));
   position = 0;
@@ -968,7 +1037,9 @@ window.addEventListener('pagehide', () => {
   }
   if (context) {
     void context.close().catch(() => {});
-    context = gain = analyser = null;
+    context = gain = analyser = beatAnalyser = null;
+    cancelAnimationFrame(beatFrame);
+    beatFrame = 0;
   }
 });
 window.addEventListener('pageshow', event => {
