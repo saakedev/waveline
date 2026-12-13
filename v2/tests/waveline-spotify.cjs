@@ -87,6 +87,9 @@ test('loads the default embed and validates pasted Spotify URLs', async t => {
   await frame.waitFor({ timeout: 4000 });
   assert.match(await frame.getAttribute('src'), new RegExp('/embed/track/' + track));
   assert.equal(await page.getByRole('button', { name: 'Connect Spotify' }).count(), 0);
+  // Listening needs no developer setup: the client ID field stays behind the Advanced disclosure.
+  assert.equal(await page.getByLabel('Spotify client ID').isVisible(), false);
+  assert.equal(await page.locator('#spotify-advanced').evaluate(details => details.open), false);
   const link = page.getByRole('textbox', { name: 'Spotify link' });
   await link.fill('https://open.spotify.com.evil.invalid/track/' + track);
   await page.getByRole('button', { name: 'Load Spotify link' }).click();
@@ -172,7 +175,7 @@ test('shows the selected track and fallback link while Spotify is unreachable', 
   assert.equal(await page.getByRole('button', { name: 'Connect Spotify' }).count(), 0);
   await page.getByText('Loading Spotify player…').waitFor({ timeout: 1000 });
   assert.equal(await page.locator('#spotify-player iframe').isVisible(), false);
-  await page.getByText('Set up Spotify account control', { exact: true }).click();
+  await page.getByText('Advanced: remote control', { exact: true }).click();
   await page.getByLabel('Spotify client ID').waitFor();
 });
 
@@ -180,7 +183,7 @@ async function authorize(page, entry, redirect, manual = false) {
   await page.route('https://accounts.spotify.com/authorize?**', route => route.fulfill({ body: 'Synthetic authorization' }));
   await page.goto(entry);
   if (manual) {
-    await page.getByText('Set up Spotify account control', { exact: true }).click();
+    await page.getByText('Advanced: remote control', { exact: true }).click();
     await page.getByLabel('Spotify client ID').fill(clientId);
   }
   await page.getByRole('button', { name: 'Connect Spotify' }).click();
@@ -280,6 +283,7 @@ test('uses a stable legacy callback and controls a synthetic active device', asy
   rateLimited = true;
   await page.getByRole('button', { name: 'Next track' }).click();
   await page.getByText(/Spotify is limiting requests/i).waitFor();
+  assert.equal(await page.locator('#spotify-advanced').evaluate(details => details.open), true, 'A session keeps its controls open');
   await page.getByRole('button', { name: 'Disconnect Spotify' }).click();
   await page.getByRole('button', { name: 'Connect Spotify' }).waitFor();
 });
