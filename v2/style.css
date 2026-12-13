@@ -422,3 +422,12 @@ legend { padding: 0 0 8px; }
   #live-tempo { font-size: .6875rem; }
 }
 /* === end features: tempo readout === */
+
+/* === features: source switcher === */
+.source-switch { display: inline-flex; }
+.source-switch button + button { margin-left: -1px; }
+.source-switch button[aria-pressed="true"] { position: relative; z-index: 1; background: var(--accent-wash); }
+.source-note { grid-column: 1 / -1; margin: 7px 0 0; color: var(--muted); font-size: .76rem; }
+#spotify:focus { outline: none; }
+#spotify:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* === end features: source switcher === */

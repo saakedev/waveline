@@ -165,10 +165,15 @@ async function verifyListening(page, context, origin) {
   const fingerprints = [];
   const receivedTrack = wave('Listener test.wav', t => t < 2 ? 0 : .65 * Math.sin(2 * Math.PI * 579 * t)
     + .2 * Math.sin(2 * Math.PI * 4100 * t), 18);
+  const pressed = id => page.locator(id).getAttribute('aria-pressed');
+  assert.equal(await page.getByRole('group', { name: 'Audio source' }).getByRole('button').count(), 4);
+  assert.equal(await pressed('#live-demo'), 'true');
   const chooser = page.waitForEvent('filechooser');
   await page.locator('#live-upload').click();
   await (await chooser).setFiles(receivedTrack);
   await until(page, () => document.querySelector('#live-track').textContent === 'Listener test.wav');
+  assert.equal(await pressed('#live-upload'), 'true');
+  assert.equal(await pressed('#live-demo'), 'false');
   await livePlay.click();
   await until(page, () => Number(document.querySelector('#live-seek').value) > 200);
   assert.equal(await page.locator('#live-levels').textContent(), 'Bass 0% · Mid 0% · Treble 0%');
@@ -219,6 +224,8 @@ async function verifyListening(page, context, origin) {
   });
   assert.equal(await livePlay.textContent(), 'Play track');
   assert.equal(await along.getAttribute('aria-pressed'), 'true');
+  assert.equal(await pressed('#source-spotify'), 'true', 'Spotify playback selects the Spotify source');
+  assert.ok(await page.locator('#source-note').isVisible());
   await along.click();
   await until(page, () => audit.micStreams[0].getTracks().every(track => track.readyState === 'ended'));
 
@@ -249,6 +256,20 @@ async function verifyListening(page, context, origin) {
   await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
   await page.locator('#live-demo').click();
   assert.equal(await livePlay.textContent(), 'Play demo');
+  assert.equal(await pressed('#live-demo'), 'true');
+  await mic.click();
+  await until(page, () => document.querySelector('#mic').ariaPressed === 'true');
+  assert.equal(await pressed('#live-demo'), 'false');
+  await page.locator('#source-spotify').click();
+  assert.equal(await pressed('#source-spotify'), 'true');
+  assert.equal(await mic.getAttribute('aria-pressed'), 'false', 'Choosing Spotify stops the mic');
+  assert.equal(await page.locator('#live-status').textContent(), 'Spotify player');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'spotify');
+  assert.match(await page.locator('#source-note').textContent(), /own player/);
+  await page.locator('#live-demo').click();
+  assert.equal(await pressed('#live-demo'), 'true');
+  assert.equal(await page.locator('#source-note').isVisible(), false);
+  console.log('PASS source switcher: demo, file, mic and Spotify each select one source');
   console.log('PASS six live modes, listening upload and seek, live silence, reduced motion, full screen, Spotify handoff, microphone denial/cancel, Play Along and teardown');
 }
 
@@ -513,10 +534,13 @@ async function main() {
 
     const bad = { name: 'broken.wav', mimeType: 'audio/wav', buffer: Buffer.from('invalid PCM') };
     const empty = { name: 'empty.wav', mimeType: 'audio/wav', buffer: Buffer.alloc(0) };
-    for (const file of [bad, empty]) {
+    const text = { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not audio') };
+    const reasons = { [bad.name]: /cannot decode/, [empty.name]: /is empty/, [text.name]: /not an audio file/ };
+    for (const file of [bad, empty, text]) {
       await page.locator('#file').setInputFiles(file);
       await until(page, name => document.querySelector('#error').textContent.includes(name), file.name);
       assert.equal(await page.locator('#source-name').textContent(), split.name);
+      assert.match(await page.locator('#live-error').textContent(), reasons[file.name]);
       assert.equal(await play.isEnabled(), true);
     }
     await page.evaluate(() => { audit.holdNext = true; });
