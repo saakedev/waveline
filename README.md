@@ -11,7 +11,7 @@ The current app is the static site in [`v2/`](./v2/). The Next.js app at the rep
 - **Play Along.** Mixes your microphone into the visuals while a track plays, so you can play or sing over it.
 - **Cover studio.** Pin a moment from the demo or a local track, pick a print treatment (contour, halftone or type mosaic) and an ink (cobalt, vermilion or acid), type a title, and save it at 1200 × 1200, 3000 × 3000 (re-drawn at full resolution, the size streaming services ask for) or as a 1080 × 1920 story with the moment and tempo.
 - **Spotify, for listening.** Paste a Spotify track, album or playlist link to play it in Spotify's official embed. Starting local audio silences it, and **Switch to Spotify** goes back to the same selection. Spotify audio does not drive the visuals or covers, because browsers do not let a page read another service's audio.
-- **Optional Spotify account control.** Previous, play/pause, next and volume for a signed-in device. It needs your own Spotify developer app's client ID, a Premium account and an active device, so most visitors will only use the embed.
+- **Optional Spotify account control.** Previous, play/pause, next and volume for a signed-in device, tucked under **Advanced: remote control** in the Spotify panel so listening never asks for setup. It needs your own Spotify developer app's client ID (unless the page is configured with one through `data-spotify-client-id`), a Premium account and an active device.
 
 Files work if your browser can decode them, typically MP3, WAV, FLAC, OGG/Opus, M4A/AAC and AIFF.
 
