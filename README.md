@@ -1,20 +1,38 @@
 # Waveline
 
-[Waveline V2](./v2/) has six live visualizers for the built-in demo, local audio, and microphone input. Play Along mixes microphone input into the visuals while you listen. Local audio is processed in your browser. Mark a moment from the demo or a local track and turn it into a 1200 × 1200 PNG record sleeve with a contour, halftone, or mosaic treatment, your choice of ink palette, and a title.
+Waveline is a browser music visualizer and record-sleeve press. Play the built-in demo, a file from your computer or your microphone, watch six visual modes react to it, then pin a moment and save it as a 1200 × 1200 PNG cover.
 
-Paste a Spotify track, album or playlist to open its official player. Starting local audio silences the player. Choose **Switch to Spotify** to return to the same selection. For control of a signed-in Spotify device, expand the account setup panel and register the callback shown there with your Spotify app. Account control needs Premium and an active device. The live visuals and cover export use local audio sources.
+The current app is the static site in [`v2/`](./v2/). The Next.js app at the repository root (`src/`) is the older V1 player, kept for reference (see [Legacy V1](#legacy-v1)).
 
-[Hosted Lab edition](https://saake.dev/lab/waveline/)
+## What works
 
-## V2 quickstart
+- **Live visuals.** Six modes (3D tunnel, kaleidoscope, particles, waveform, spectrum, dither) driven by Web Audio analysis of the demo, a local file or the microphone. Bass, mid and treble levels are shown as you play, and the stage can go full screen.
+- **Play Along.** Mixes your microphone into the visuals while a track plays, so you can play or sing over it.
+- **Cover studio.** Pin a moment from the demo or a local track, pick a print treatment (contour, halftone or type mosaic) and an ink (cobalt, vermilion or acid), type a title, and save a 1200 × 1200 PNG.
+- **Spotify, for listening.** Paste a Spotify track, album or playlist link to play it in Spotify's official embed. Starting local audio silences it, and **Switch to Spotify** goes back to the same selection. Spotify audio does not drive the visuals or covers, because browsers do not let a page read another service's audio.
+- **Optional Spotify account control.** Previous, play/pause, next and volume for a signed-in device. It needs your own Spotify developer app's client ID, a Premium account and an active device, so most visitors will only use the embed.
 
-From the repository root, start the local server and open [http://localhost:8000/](http://localhost:8000/).
+Files work if your browser can decode them, typically MP3, WAV, FLAC, OGG/Opus, M4A/AAC and AIFF.
+
+## Privacy
+
+Your audio stays in your browser. Files you open and microphone input are decoded and analysed on the page with the Web Audio API. The v2 app has no server of its own and sends your audio nowhere. Cover PNGs are drawn on the page and downloaded straight to your device.
+
+The only network traffic is for Spotify features you choose to use: the embed loads from `open.spotify.com`, and account control talks to `accounts.spotify.com` and `api.spotify.com`. Spotify tokens are held in memory for the open tab; the sign-in handshake briefly uses `sessionStorage`.
+
+## Run it locally
+
+V2 is plain HTML, CSS and JavaScript with no build step. From the repository root:
 
 ```sh
 python -m http.server 8000 --directory v2
 ```
 
-Run the regression tests from a Git checkout with full history, Node.js 18 or newer, and installed Google Chrome. Set `CHROME_PATH` to a Chrome or Chromium executable to use a different browser binary.
+Then open <http://localhost:8000/>. Any static file server works. Browsers only allow the microphone on `localhost` or HTTPS.
+
+## Run the tests
+
+The v2 suite drives Google Chrome with Playwright. It needs Node.js 18 or newer, Chrome installed, and a Git checkout with full history, because one test compares cover exports against an earlier commit. Set `CHROME_PATH` to use a different Chrome or Chromium binary.
 
 ```sh
 cd v2/tests
@@ -22,51 +40,20 @@ npm ci
 npm test
 ```
 
-The default suite uses a simulated Spotify service. From the same directory, run `npm run test:spotify-live` for the optional official-embed playback check, which requires internet access.
+The default run uses a simulated Spotify service. It covers the six modes, upload and seek, microphone denial, Play Along, full screen, cover export compatibility, the mobile layout and a strict `default-src 'self'` Content Security Policy. `npm run test:spotify-live` adds an optional check against the real Spotify embed and needs internet access.
 
-## V1 project context
+## Design
 
-Play a track, share its browser tab with audio and watch the frequencies move across a canvas. There’s a simulated signal for trying the patterns in silence.
+The look is a pressing-plant console: one warm dark palette with a single chartreuse signal colour. Cobalt, vermilion and acid are print inks for artwork only. Every colour, size and font is a custom property in the `:root` block of `v2/style.css`.
 
-## What it does
+Type is Big Shoulders Display for the wordmark and headings, IBM Plex Mono for clocks and readouts, and the system sans for everything else. The fonts are self-hosted in `v2/fonts/` under the SIL Open Font License, so the page works under a same-origin CSP. Controls are at least 44 px, and the listener adapts to its own width with container queries.
 
-- Open `/live` to connect Spotify, see the current track and album art, pause or
-  resume playback, skip tracks, and change the volume.
-- Share a browser tab with audio to drive the visualizer. The player also tries
-  microphone input. When capture is unavailable, it generates frequency data
-  and labels the visualization as simulated.
-- Switch between generative particles, a kaleidoscope, plasma, and other Canvas
-  modes. The audio panel shows bass, midrange, treble, and volume.
-- The optional Gemini request uses the track title, artist, and album to suggest
-  a palette, mood, and tempo. Those are estimates. If the request fails, the
-  track-info route returns preset values.
+## Legacy V1
 
-## Stack
+The repository root is a Next.js 15 app from July 2025 that tried to visualize Spotify playback at `/live`. Browsers cannot read Spotify's audio, so it falls back to tab sharing or simulated frequency data. Its optional Gemini call guesses palette and tempo from the track title, not the audio. Its landing page links to an `/upload` route that does not exist. It is kept for reference; new work happens in `v2/`.
 
-Next.js 15 App Router, React 19, TypeScript, and Tailwind CSS. Playback uses
-Spotify's Web Playback SDK and Web API. The browser's Web Audio API supplies
-frequency data for the Canvas renderer.
+To run it, use Node.js 20 or later and create a Spotify developer app with `http://127.0.0.1:3000/callback` as a redirect URI. Set `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `NEXTAUTH_SECRET` (`GEMINI_API_KEY` is optional), then run `npm ci` and `npm run dev` and open <http://127.0.0.1:3000/live>. In-browser playback needs Spotify Premium.
 
-## Run it locally
+## License
 
-1. Use Node.js 20 or later and npm. Create a Spotify developer app and register
-   `http://127.0.0.1:3000/callback` as its redirect URI.
-2. Set `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` for the server. Set
-   `NEXTAUTH_SECRET` to sign the session cookie. Optionally set `GEMINI_API_KEY`
-   for track descriptions and visual settings.
-3. From the repository root, run
-
-   ```sh
-   npm ci
-   npm run dev
-   ```
-
-4. Open `http://127.0.0.1:3000/live`. Use the registered host and port because
-   the callback URL is built from the browser's current origin. In-browser
-   Spotify playback requires a Premium account.
-
-## Status
-
-Last worked on in July 2025. The landing page links to `/upload`, but this version has no upload route. The production build skips
-TypeScript and lint errors. Spotify sign-in, playback, and Gemini availability
-have not been verified against the hosted services. [Hosted player](https://waveline.vercel.app/live).
+See [LICENSE](./LICENSE).

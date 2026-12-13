@@ -103,6 +103,14 @@ svg { width: 1.18em; height: 1.18em; fill: none; stroke: currentColor; stroke-wi
 .back svg { width: 14px; height: 14px; }
 
 .identity b { color: var(--accent); }
+.tagline {
+  max-width: 34ch;
+  padding-left: 14px;
+  margin-left: 3px;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+  font: var(--text-xs)/1.35 var(--font-mono);
+}
 .site-nav { display: flex; align-items: center; gap: clamp(10px, 2vw, 25px); margin-left: auto; }
 .site-nav a { display: flex; align-items: center; min-height: var(--tap); color: var(--ink); font-size: var(--text-sm); text-underline-offset: .24em; white-space: nowrap; }
 .site-nav a:hover { color: var(--accent); }
@@ -227,6 +235,7 @@ body:has(.is-theater) { overflow: hidden; }
   margin-inline: auto;
   padding-top: 25px;
 }
+.studio-heading p { max-width: 60ch; margin-top: 8px; color: var(--muted); font-size: var(--text-sm); }
 .studio-heading h2 { font: 800 var(--text-xl)/1 var(--font-display); letter-spacing: .01em; text-transform: uppercase; }
 #cover-studio { border-top: 1px solid var(--line); background: var(--desk); }
 
@@ -399,6 +408,9 @@ legend { padding: 0 0 8px; }
 .error { color: var(--danger); overflow-wrap: anywhere; font-size: var(--text-sm); margin-top: 9px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+@media (max-width: 1000px) {
+  .tagline { display: none; }
+}
 @media (max-width: 920px) {
   .desk, .studio-heading { width: calc(100% - 48px); }
   .desk { gap: 25px; }
