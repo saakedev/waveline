@@ -528,3 +528,7 @@ legend { padding: 0 0 8px; }
 .format-plate b { font: 600 var(--text-xs)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; }
 .format-plate small { color: var(--muted); font-size: var(--text-xs); }
 /* === end features: export sizes === */
+
+/* === features: clip recording === */
+#record-clip { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* === end features: clip recording === */
