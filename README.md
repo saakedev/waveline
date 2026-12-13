@@ -29,7 +29,7 @@ V2 is plain HTML, CSS and JavaScript with no build step. From the repository roo
 python -m http.server 8000 --directory v2
 ```
 
-Then open <http://localhost:8000/>. Any static file server works. Browsers only allow the microphone on `localhost` or HTTPS.
+Then open <http://127.0.0.1:8000/>. Any static file server works. Browsers only allow the microphone on a local address or HTTPS, and Spotify account control only accepts `127.0.0.1` or HTTPS, not `localhost`.
 
 ## Run the tests
 
@@ -41,7 +41,7 @@ npm ci
 npm test
 ```
 
-The default run uses a simulated Spotify service. It covers the six modes, upload and seek, microphone denial, Play Along, full screen, cover export compatibility, the mobile layout and a strict `default-src 'self'` Content Security Policy. The beat and tempo detector also has browser-free unit tests: `node --test beat.test.cjs` from the same directory. `npm run test:spotify-live` adds an optional check against the real Spotify embed and needs internet access.
+The default run uses a simulated Spotify service. It covers the six modes, upload and seek, microphone denial, Play Along, full screen, cover export compatibility, the mobile layout and a strict `default-src 'self'` Content Security Policy. `npm test` also runs the browser-free unit tests for the beat and tempo detector, which you can run alone with `node --test beat.test.cjs`. `npm run test:spotify-live` adds an optional check against the real Spotify embed and needs internet access.
 
 ## Design
 
