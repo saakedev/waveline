@@ -443,3 +443,15 @@ legend { padding: 0 0 8px; }
 @media (prefers-reduced-motion: reduce) {
   :root { --motion: 290ms; }
 }
+
+/* === features: tempo readout === */
+.tempo-readout { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+#live-tempo { color: var(--muted); font: 500 var(--text-xs)/1.35 var(--font-mono); font-variant-numeric: tabular-nums; }
+#live-tempo[data-state="steady"] { color: var(--accent); }
+.beat-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
+.beat-dot[data-beat="true"] { background: var(--accent); }
+@media (max-width: 600px) {
+  #live-levels { display: none; }
+  #live-tempo { font-size: .6875rem; }
+}
+/* === end features: tempo readout === */

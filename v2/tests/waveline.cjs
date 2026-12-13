@@ -9,7 +9,7 @@ const { chromium } = require('playwright-core');
 const app = path.resolve(__dirname, '..');
 const previousRevision = 'e7cc97296e9b978de6b25244faede62428add834';
 const types = {
-  'index.html': 'text/html', 'style.css': 'text/css', 'visualizer.js': 'text/javascript',
+  'index.html': 'text/html', 'style.css': 'text/css', 'visualizer.js': 'text/javascript', 'beat.js': 'text/javascript',
   'app.js': 'text/javascript', 'spotify.js': 'text/javascript', 'spotify.css': 'text/css',
   'fonts/big-shoulders-display-latin-wght.woff2': 'font/woff2',
   'fonts/ibm-plex-mono-latin-400.woff2': 'font/woff2', 'fonts/ibm-plex-mono-latin-500.woff2': 'font/woff2',
@@ -346,7 +346,7 @@ async function main() {
     assert.ok(desktopPlayer.y + desktopPlayer.height < 720, 'The complete listener fits on desktop entry');
     await page.setViewportSize({ width: 1440, height: 900 });
     assert.deepEqual(await page.locator('script[defer]').evaluateAll(scripts => scripts.map(script => script.getAttribute('src'))),
-      ['./visualizer.js', './app.js', './spotify.js']);
+      ['./beat.js', './visualizer.js', './app.js', './spotify.js']);
     assert.equal(await page.locator('[data-visual-mode]').count(), 6);
     assert.match(await page.locator('link[rel="icon"]').getAttribute('href', { timeout: 300 }), /^data:image\/svg\+xml,/);
     assert.match(await page.locator('#source-name').textContent(), /demo/i);
@@ -388,6 +388,25 @@ async function main() {
     await volume.focus();
     await page.keyboard.press('End');
     console.log('PASS demo plays audible PCM, pauses and responds to keyboard volume');
+
+    // The demo's kick repeats every 0.56 s: 107 BPM, measured from the decoded audio.
+    const tempo = page.locator('#live-tempo');
+    assert.equal(await tempo.textContent(), '107 BPM');
+    const kick = t => {
+      const p = t % .5;
+      return .7 * Math.sin(2 * Math.PI * (50 * p + 3 * (1 - Math.exp(-p * 25)))) * Math.exp(-p * 18);
+    };
+    await load(page, wave('Clicks 120.wav', kick, 12));
+    assert.equal(await tempo.textContent(), '120 BPM');
+    await play.click();
+    await until(page, () => document.querySelector('#beat-dot').dataset.beat === 'true');
+    await pause.click();
+    await load(page, wave('steady.wav', t => .5 * Math.sin(2 * Math.PI * 110 * t)));
+    assert.equal(await tempo.textContent(), 'Tempo —');
+    await play.click();
+    await until(page, () => document.querySelector('#live-tempo').textContent === 'Tempo detecting…');
+    await pause.click();
+    console.log('PASS whole-track tempo, live beat pulses and an honest detecting state without a beat');
 
     const tone = (frequency, level = 0.5) => t => level * Math.sin(2 * Math.PI * frequency * t);
     const low = wave('low.wav', tone(110));
