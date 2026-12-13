@@ -1,6 +1,7 @@
 'use strict';
 
-function createWavelineVisualizer(canvas, levels, source) {
+// `pulse` returns 0..1: 1 on a detected beat, decaying until the next one.
+function createWavelineVisualizer(canvas, levels, source, pulse = () => 0) {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) return { start() {}, stop() {}, setMode() {} };
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -31,6 +32,10 @@ function createWavelineVisualizer(canvas, levels, source) {
   let hasSignal = false;
   let audible = false;
   let running = false;
+
+  function clampUnit(value) {
+    return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+  }
 
   function frequency(index, idle = 0) {
     return hasSignal ? bins[index % 256] / 255 : idle;
@@ -205,7 +210,9 @@ function createWavelineVisualizer(canvas, levels, source) {
       levels.textContent = `Bass ${percent(bass)}% · Mid ${percent(mid)}% · Treble ${percent(treble)}%`;
       nextMeter = now + 120;
     }
-    const energy = hasSignal ? bass : .05 + Math.sin(phase * .8) * .03;
+    // Detected beats push every mode outward for a moment on top of the bass level.
+    const kick = hasSignal && audible ? clampUnit(pulse()) : 0;
+    const energy = hasSignal ? Math.min(1, bass + kick * .35) : .05 + Math.sin(phase * .8) * .03;
     phase += (.02 + energy * .08) * step;
     rotation += (.003 + energy * .02) * step;
     tunnelZ += (4 + energy * 18) * step;
