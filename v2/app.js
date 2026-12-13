@@ -12,7 +12,8 @@ const ui = {
   liveTrack: $('live-track'), liveTime: $('live-time'), liveSeek: $('live-seek'), livePlay: $('live-play'),
   liveUpload: $('live-upload'), liveDemo: $('live-demo'), mic: $('mic'), playAlong: $('play-along'),
   fullscreen: $('fullscreen'), modes: [...document.querySelectorAll('[data-visual-mode]')],
-  tempo: $('live-tempo'), beatDot: $('beat-dot'),
+  tempo: $('live-tempo'), beatDot: $('beat-dot'), sourceSpotify: $('source-spotify'), sourceNote: $('source-note'),
+  spotify: $('spotify'),
 };
 // Use one raster backend for repeated edits and PNG readbacks in the same session.
 const ink = ui.sleeve.getContext('2d', { alpha: false, willReadFrequently: true });
@@ -50,6 +51,8 @@ let dragDepth = 0;
 let micInput;
 let micIntent = 0;
 let micPending = null;
+// Spotify plays in its own embedded player, which the page cannot analyse.
+let spotifySelected = false;
 // Beat and tempo: the analyser below feeds onset detection, and decoded tracks get a
 // whole-track tempo measurement when they load.
 const Beat = window.WavelineBeat;
@@ -549,22 +552,62 @@ function setTransport() {
   ui.follow.hidden = marked === null;
   ui.follow.disabled = disabled;
   ui.demo.hidden = !demoBuffer || (!loading && recording?.demo);
-  ui.liveDemo.hidden = ui.demo.hidden;
+  const source = currentSource();
+  for (const [button, name] of [[ui.liveDemo, 'demo'], [ui.liveUpload, 'file'], [ui.mic, 'mic'], [ui.sourceSpotify, 'spotify']]) {
+    button.setAttribute('aria-pressed', String(source === name));
+  }
+  ui.liveDemo.disabled = !demoBuffer;
+  ui.liveUpload.textContent = loading ? 'Opening…' : 'File';
+  ui.sourceNote.hidden = source !== 'spotify';
+  ui.sourceNote.textContent = source === 'spotify'
+    ? 'Spotify plays in its own player, which browsers keep private. Visuals, tempo and covers use Demo, File or Mic.'
+    : '';
   ui.livePlay.textContent = voice ? 'Pause track' : recording?.demo ? 'Play demo' : 'Play track';
   ui.liveStatus.textContent = micPending ? 'Requesting mic…'
     : micInput?.mode === 'along' ? 'Play Along'
     : micInput ? 'Mic active'
     : voice ? 'Audio active'
+    : spotifySelected ? 'Spotify player'
     : 'Standby';
   ui.liveStatus.dataset.active = String(Boolean(voice || micInput));
-  ui.mic.setAttribute('aria-pressed', String(micInput?.mode === 'solo'));
   ui.playAlong.setAttribute('aria-pressed', String(micInput?.mode === 'along'));
-  ui.mic.textContent = micPending === 'solo' ? 'Cancel mic' : micInput?.mode === 'solo' ? 'Stop mic' : 'Mic In';
+  ui.mic.textContent = micPending === 'solo' ? 'Cancel mic' : micInput?.mode === 'solo' ? 'Stop mic' : 'Mic';
   ui.playAlong.textContent = micPending === 'along' ? 'Cancel Play Along' : micInput?.mode === 'along' ? 'Stop Play Along' : 'Play Along';
   ui.proofMode.textContent = marked === null ? 'Live cut' : 'Pinned cut';
   ui.mark.setAttribute('aria-pressed', String(marked !== null));
   if ((voice || micInput) && beatAnalyser && Beat && !beatFrame) beatFrame = requestAnimationFrame(listenForBeats);
   showTempo();
+}
+
+// One source drives the listener at a time: the demo, a local file, the mic, or Spotify's own player.
+function currentSource() {
+  if (micPending === 'solo' || micInput?.mode === 'solo') return 'mic';
+  if (spotifySelected) return 'spotify';
+  if (loading) return 'file';
+  if (!recording) return null;
+  return recording.demo ? 'demo' : 'file';
+}
+
+function selectDemo() {
+  spotifySelected = false;
+  if (recording?.demo && !loading) {
+    if (micPending === 'solo' || micInput?.mode === 'solo') stopMic();
+    reportLive();
+    setTransport();
+    return;
+  }
+  useDemo();
+}
+
+function selectSpotify() {
+  stop();
+  if (micPending === 'solo' || micInput?.mode === 'solo') stopMic();
+  spotifySelected = true;
+  reportLive();
+  display(position * 1000);
+  setTransport();
+  ui.spotify.tabIndex = -1;
+  ui.spotify.focus();
 }
 
 function resetBeat() {
@@ -703,6 +746,7 @@ async function toggleMic(mode) {
     return;
   }
   const intent = micIntent;
+  if (mode === 'solo') spotifySelected = false;
   micPending = mode;
   setTransport();
   let stream;
@@ -735,9 +779,13 @@ async function toggleMic(mode) {
   } catch (error) {
     stream?.getTracks().forEach(track => track.stop());
     if (intent === micIntent) {
-      reportLive(error.name === 'NotAllowedError'
+      reportLive(error.name === 'NotAllowedError' || error.name === 'SecurityError'
         ? 'Microphone access was denied. Allow it in your browser to try again.'
-        : 'Could not start the microphone. Check your input and try again.');
+        : error.name === 'NotFoundError' || error.name === 'OverconstrainedError'
+          ? 'No microphone was found. Connect one and try again.'
+          : error.name === 'NotReadableError'
+            ? 'The microphone is in use by another app. Close it and try again.'
+            : 'Could not start the microphone. Check your input and try again.');
     }
   } finally {
     if (intent === micIntent) {
@@ -761,6 +809,7 @@ async function togglePlayback() {
     await audio.resume();
     if (intent !== playIntent || loading || !recording) return;
     if (micPending === 'solo' || micInput?.mode === 'solo') stopMic();
+    spotifySelected = false;
     if (Math.round(position * 1000) >= endMs) {
       position = 0;
       display(0);
@@ -805,6 +854,7 @@ function install(buffer, name, demo = false) {
     // Tempo is an extra; the track still plays without it.
   }
   recording = { buffer, channels, demo, title, peaks: overview(channels, buffer.length), tempo };
+  spotifySelected = false;
   resetBeat();
   loading = false;
   endMs = Math.max(1, Math.round(buffer.duration * 1000));
@@ -837,8 +887,16 @@ async function openFile(file) {
   reportLive();
   setTransport();
   display(position * 1000);
+  let problem = 'decode';
   try {
-    if (!file.size) throw new Error('Empty file');
+    if (file.type && !/^(?:audio|video)\/|^application\/(?:ogg|octet-stream)$/u.test(file.type)) {
+      problem = 'type';
+      throw new Error('Not audio');
+    }
+    if (!file.size) {
+      problem = 'empty';
+      throw new Error('Empty file');
+    }
     const bytes = await file.arrayBuffer();
     if (intent !== loadIntent) return;
     const buffer = await audioContext().decodeAudioData(bytes);
@@ -849,7 +907,11 @@ async function openFile(file) {
     if (intent !== loadIntent) return;
     loading = false;
     ui.sourceKind.textContent = recording ? (recording.demo ? 'Synthesized demo' : 'Local audio') : 'No audio loaded';
-    const message = `Could not open “${file.name}”. Choose a non-empty audio file your browser can play.`;
+    const message = problem === 'type'
+      ? `“${file.name}” is not an audio file. Choose an MP3, WAV, FLAC, OGG or M4A file.`
+      : problem === 'empty'
+        ? `“${file.name}” is empty. Choose an audio file with sound in it.`
+        : `Could not open “${file.name}”. Your browser cannot decode it; try MP3, WAV or M4A.`;
     report(message);
     reportLive(message);
     setTransport();
@@ -892,6 +954,7 @@ ui.mic.addEventListener('click', () => toggleMic('solo'));
 ui.playAlong.addEventListener('click', () => toggleMic('along'));
 function pauseForSpotify() {
   stop();
+  spotifySelected = true;
   display(position * 1000);
   setTransport();
 }
@@ -988,9 +1051,10 @@ ui.demo.addEventListener('click', () => {
   ui.play.focus();
 });
 ui.liveDemo.addEventListener('click', () => {
-  useDemo();
+  selectDemo();
   ui.livePlay.focus();
 });
+ui.sourceSpotify.addEventListener('click', selectSpotify);
 ui.browse.addEventListener('click', () => ui.file.click());
 ui.liveUpload.addEventListener('click', () => ui.file.click());
 ui.file.addEventListener('change', () => {

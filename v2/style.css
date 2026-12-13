@@ -499,3 +499,17 @@ legend { padding: 0 0 8px; }
   #live-tempo { font-size: .6875rem; }
 }
 /* === end features: tempo readout === */
+
+/* === features: source switcher === */
+.source-switch { display: inline-flex; }
+.source-switch button + button { margin-left: -1px; }
+.source-switch button[aria-pressed="true"] { position: relative; z-index: 1; background: var(--accent-wash); }
+.source-note { grid-column: 1 / -1; margin: 7px 0 0; color: var(--muted); font-size: var(--text-xs); }
+#spotify:focus { outline: none; }
+#spotify:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* In the narrow two-column action grid the switch takes a full row of four equal segments. */
+@container listener (max-width: 520px) {
+  .source-switch { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .source-switch button { min-width: 0; padding-inline: 4px; }
+}
+/* === end features: source switcher === */
