@@ -58,6 +58,7 @@
   --text-xl: clamp(1.75rem, 1.25rem + 2vw, 2.5rem);
   --text-brand: 2.25rem;
   --tracking-label: .08em;
+  --tap: 44px;
   --motion: 145ms;
   font: 16px/1.45 var(--font-body);
   background: var(--desk);
@@ -70,7 +71,7 @@ button, input { font: inherit; }
 button { cursor: pointer; color: inherit; }
 button:disabled, input:disabled { cursor: default; opacity: .48; }
 button, a { -webkit-tap-highlight-color: transparent; }
-button:focus-visible, a:focus-visible, input:focus-visible,
+button:focus-visible, a:focus-visible, input:focus-visible, summary:focus-visible,
 .timeline:has(input:focus-visible), .choice:has(input:focus-visible) > span {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
@@ -97,13 +98,13 @@ svg { width: 1.18em; height: 1.18em; fill: none; stroke: currentColor; stroke-wi
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
 }
-.back { display: flex; align-items: center; gap: 7px; min-height: 42px; color: var(--ink); font-size: var(--text-sm); text-decoration: none; }
+.back { display: flex; align-items: center; gap: 7px; min-height: var(--tap); color: var(--ink); font-size: var(--text-sm); text-decoration: none; }
 .back:hover { color: var(--accent); }
 .back svg { width: 14px; height: 14px; }
 
 .identity b { color: var(--accent); }
 .site-nav { display: flex; align-items: center; gap: clamp(10px, 2vw, 25px); margin-left: auto; }
-.site-nav a { display: flex; align-items: center; min-height: 42px; color: var(--ink); font-size: var(--text-sm); text-underline-offset: .24em; white-space: nowrap; }
+.site-nav a { display: flex; align-items: center; min-height: var(--tap); color: var(--ink); font-size: var(--text-sm); text-underline-offset: .24em; white-space: nowrap; }
 .site-nav a:hover { color: var(--accent); }
 .waveline { display: flow-root; background: var(--desk); }
 .listening-grid {
@@ -139,6 +140,7 @@ svg { width: 1.18em; height: 1.18em; fill: none; stroke: currentColor; stroke-wi
   background: var(--desk);
 }
 .listener {
+  container: listener / inline-size;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto auto;
   min-width: 0;
@@ -167,7 +169,7 @@ svg { width: 1.18em; height: 1.18em; fill: none; stroke: currentColor; stroke-wi
 #live-status, #live-levels { color: var(--muted); font: var(--text-xs)/1.4 var(--font-mono); font-variant-numeric: tabular-nums; }
 #live-status[data-active="true"] { color: var(--accent); }
 .listener button {
-  min-height: 42px;
+  min-height: var(--tap);
   padding: 6px 11px;
   border: 1px solid var(--line);
   border-radius: 0;
@@ -313,14 +315,14 @@ body:has(.is-theater) { overflow: hidden; }
 }
 .volume { display: flex; flex: 1; min-width: 24px; gap: 5px; align-items: center; color: var(--muted); }
 .volume svg { width: 17px; height: 17px; }
-#volume { width: min(59px, 100%); min-width: 0; height: 32px; margin: 0; accent-color: var(--accent); }
+#volume { width: min(72px, 100%); min-width: 0; height: var(--tap); margin: 0; accent-color: var(--accent); }
 .quiet, .save {
   display: inline-flex;
   justify-content: center;
   align-items: center;
   gap: 7px;
-  min-height: 42px;
-  padding: 0 10px;
+  min-height: var(--tap);
+  padding: 0 12px;
   border: 1px solid transparent;
   background: transparent;
   font-size: var(--text-sm);
@@ -333,8 +335,7 @@ body:has(.is-theater) { overflow: hidden; }
 .save { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .mark svg, .save svg { width: 15px; height: 15px; }
 .mark[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
-.follow { border: 0; padding: 0 2px; min-height: 37px; margin: 5px 0 -7px; color: var(--muted); }
-#demo { min-height: 36px; }
+.follow { border: 0; padding: 0 2px; min-height: var(--tap); margin: 4px 0 -10px; color: var(--muted); }
 
 .edit { margin-top: 24px; }
 .field-label { display: block; }
@@ -374,7 +375,7 @@ legend { padding: 0 0 8px; }
 .choice input:checked + span { border-color: var(--accent); background: var(--accent-wash); color: var(--accent); }
 .choice input:checked + span svg { color: var(--accent); }
 .choice:hover > span { border-color: var(--accent); }
-.swatch { min-height: 41px; grid-template-columns: auto minmax(0, 1fr); gap: 7px; padding-inline: 7px; }
+.swatch { min-height: var(--tap); grid-template-columns: auto minmax(0, 1fr); gap: 7px; padding-inline: 7px; }
 .swatch i { width: 15px; height: 15px; border: 1px solid color-mix(in srgb, var(--ink) 45%, transparent); background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%); }
 .cobalt { --a: var(--art-cobalt); --b: var(--art-cobalt-paper); }
 .vermilion { --a: var(--art-vermilion); --b: var(--art-vermilion-paper); }
@@ -402,8 +403,19 @@ legend { padding: 0 0 8px; }
   .desk, .studio-heading { width: calc(100% - 48px); }
   .desk { gap: 25px; }
 }
-@media (max-width: 1160px) {
-  .listen-controls { grid-template-columns: minmax(0, 1fr); row-gap: 5px; }
+/* The listener sizes itself, so its controls follow its own width rather than the viewport's. */
+@container listener (max-width: 760px) {
+  .listen-controls { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+}
+@container listener (max-width: 640px) {
+  .visual-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container listener (max-width: 520px) {
+  .listen-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .listener button { padding-inline: 8px; }
+}
+@container listener (max-width: 340px) {
+  .visual-modes button { padding-inline: 4px; font-size: var(--text-xs); }
 }
 @media (max-width: 740px) {
   .site-bar { min-height: 54px; padding-inline: 16px; }
@@ -415,8 +427,6 @@ legend { padding: 0 0 8px; }
   .visual-header { padding: 6px; }
   .visual-header-actions { gap: 5px; }
   #live-status, #live-levels { font-size: .6875rem; }
-  .listener button { padding-inline: 8px; }
-  .visual-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .listen-controls { padding-inline: 8px; }
   .studio-heading, .desk { width: min(calc(100% - 30px), 520px); }
   .desk { grid-template-columns: minmax(0, 1fr); gap: 9px; padding-top: 9px; }
@@ -426,6 +436,16 @@ legend { padding: 0 0 8px; }
   .player { margin-top: 10px; gap: 12px; }
   .transport-controls { margin-top: 10px; padding-top: 9px; gap: 6px; }
   .edit { margin-top: 20px; }
+}
+/* On phones the studio transport stays pinned while the title, treatment and palette are edited below it. */
+@media (max-width: 740px) and (min-height: 600px) {
+  .transport {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    box-shadow: 0 12px 20px -14px var(--shadow);
+  }
+  .edit :is(input, label), .drop-zone { scroll-margin-top: 220px; }
 }
 @media (max-width: 355px) {
   .site-bar { gap: 8px; padding-inline: 12px; }
