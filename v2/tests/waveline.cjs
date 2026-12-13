@@ -180,7 +180,7 @@ async function verifyListening(page, context, origin) {
   const listenModes = page.locator('[data-visual-mode]');
   const fingerprints = [];
   const receivedTrack = wave('Listener test.wav', t => t < 2 ? 0 : .65 * Math.sin(2 * Math.PI * 579 * t)
-    + .2 * Math.sin(2 * Math.PI * 4100 * t), 18);
+    + .2 * Math.sin(2 * Math.PI * 4100 * t), 40);
   const pressed = id => page.locator(id).getAttribute('aria-pressed');
   assert.equal(await page.getByRole('group', { name: 'Audio source' }).getByRole('button').count(), 4);
   assert.equal(await pressed('#live-demo'), 'true');
