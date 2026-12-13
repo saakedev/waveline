@@ -54,23 +54,19 @@ export default function AudioSetupGuide({ hasRealAudio, error }: AudioSetupGuide
 
               <div className="space-y-4 text-sm text-gray-300">
                 <div>
-                  <h4 className="text-white font-medium mb-2">Why am I seeing simulated audio?</h4>
-                  <p>The visualizer is currently using simulated audio data instead of analyzing your actual music. This happens when:</p>
-                  <ul className="list-disc list-inside mt-2 space-y-1 text-gray-400">
-                    <li>Spotify Web Playback SDK couldn't connect</li>
-                    <li>Browser doesn't support Web Audio API</li>
-                    <li>Audio permissions were denied</li>
-                  </ul>
+                  <h4 className="text-white font-medium mb-2">Why are the visuals simulated?</h4>
+                  <p>
+                    Browsers do not let websites read Spotify&apos;s audio. Until you share this
+                    tab&apos;s audio, the visuals run on a tempo-based animation, not on the sound.
+                  </p>
                 </div>
 
                 <div>
-                  <h4 className="text-white font-medium mb-2">How to get real audio analysis:</h4>
+                  <h4 className="text-white font-medium mb-2">To make them follow the music:</h4>
                   <ol className="list-decimal list-inside space-y-2 text-gray-400">
-                    <li>Make sure you have <strong className="text-white">Spotify Premium</strong> (required for Web Playback)</li>
-                    <li>Use a <strong className="text-white">supported browser</strong> (Chrome, Firefox, Safari, Edge)</li>
-                    <li>Allow audio permissions when prompted</li>
-                    <li>Play music through this web player (not your Spotify app)</li>
-                    <li>Refresh the page if needed</li>
+                    <li>Use Chrome or Edge on a computer (tab audio sharing is not available elsewhere).</li>
+                    <li>Play the track in this tab (it needs <strong className="text-white">Spotify Premium</strong>).</li>
+                    <li>When the browser asks what to share, pick this tab and turn on &ldquo;Share tab audio&rdquo;.</li>
                   </ol>
                 </div>
 
@@ -81,12 +77,6 @@ export default function AudioSetupGuide({ hasRealAudio, error }: AudioSetupGuide
                   </div>
                 )}
 
-                <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-3">
-                  <h4 className="text-blue-400 font-medium mb-1">Pro Tip:</h4>
-                  <p className="text-blue-300 text-xs">
-                    Even with simulated audio, the visualizations are still reactive to your track's metadata like energy, tempo, and mood!
-                  </p>
-                </div>
               </div>
 
               <div className="flex justify-end gap-3 mt-6">
@@ -94,7 +84,7 @@ export default function AudioSetupGuide({ hasRealAudio, error }: AudioSetupGuide
                   onClick={() => window.location.reload()}
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors"
                 >
-                  Retry Connection
+                  Reload and try again
                 </button>
                 <button
                   onClick={() => setIsOpen(false)}
