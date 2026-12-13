@@ -66,11 +66,15 @@
         </div>
         <div class="listen-actions" role="group" aria-label="Listening controls">
           <button id="live-play" class="live-primary" type="button" disabled>Play demo</button>
-          <button id="live-upload" type="button">Upload track</button>
-          <button id="live-demo" type="button" hidden>Use demo</button>
-          <button id="mic" type="button" aria-pressed="false">Mic In</button>
+          <div class="source-switch" role="group" aria-label="Audio source">
+            <button id="live-demo" type="button" aria-pressed="true">Demo</button>
+            <button id="live-upload" type="button" aria-pressed="false">File</button>
+            <button id="mic" type="button" aria-pressed="false">Mic</button>
+            <button id="source-spotify" type="button" aria-pressed="false" aria-controls="spotify">Spotify</button>
+          </div>
           <button id="play-along" type="button" aria-pressed="false" aria-describedby="play-along-help">Play Along</button>
         </div>
+        <p id="source-note" class="source-note" role="status" hidden></p>
         <input id="file" type="file" accept="audio/*,.wav,.mp3,.flac,.ogg,.opus,.m4a,.aac,.aiff,.aif,.mp4,.webm" hidden>
         <p id="play-along-help">Play Along adds microphone input to the visuals while music plays.</p>
         <p id="live-error" class="error" role="alert" hidden></p>
