@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Play a track or your microphone, watch six live visualizers react, and save any moment as a 1200 × 1200 record sleeve. Audio stays in your browser.">
+  <meta name="description" content="Play a track or your microphone, watch six live visualizers react, and save any moment as a record sleeve: 1200 px, 3000 px for streaming, or a 9:16 story. Audio stays in your browser.">
   <meta name="theme-color" content="#12120f">
   <title>Waveline — Audio visualizer and cover studio</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='3' fill='%23171914'/%3E%3Cpath d='M3 9h4l2.5 8 3-10 3 10L18 9h3' fill='none' stroke='%23e5fa53' stroke-width='1.7' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -96,7 +96,7 @@
     <section id="cover-studio" aria-labelledby="cover-heading">
       <header class="studio-heading">
         <h2 id="cover-heading">Cover studio</h2>
-        <p>Pin a moment, choose a print treatment and ink, and save it as a 1200 × 1200 PNG.</p>
+        <p>Pin a moment, choose a print treatment and ink, and save it as a PNG: 1200 × 1200, a 3000 × 3000 streaming cover, or a 1080 × 1920 story.</p>
       </header>
       <div class="desk">
     <figure class="proof" aria-label="Cover preview">
@@ -112,7 +112,7 @@
       </div>
       <figcaption class="proof-footer">
         <span id="window-mode">1.6 s of audio</span>
-        <span>1200 × 1200 px</span>
+        <span id="export-size">1200 × 1200 px</span>
       </figcaption>
     </figure>
 
@@ -193,6 +193,15 @@
             <label class="choice"><input type="radio" name="palette" value="cobalt" checked><span class="swatch cobalt"><i aria-hidden="true"></i>Cobalt</span></label>
             <label class="choice"><input type="radio" name="palette" value="vermilion"><span class="swatch vermilion"><i aria-hidden="true"></i>Vermilion</span></label>
             <label class="choice"><input type="radio" name="palette" value="acid"><span class="swatch acid"><i aria-hidden="true"></i>Acid</span></label>
+          </div>
+        </fieldset>
+
+        <fieldset id="formats" class="formats">
+          <legend>Export size</legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="format" value="square" checked><span class="plate format-plate"><b>1200 × 1200</b><small>Square</small></span></label>
+            <label class="choice"><input type="radio" name="format" value="master"><span class="plate format-plate"><b>3000 × 3000</b><small>Streaming cover</small></span></label>
+            <label class="choice"><input type="radio" name="format" value="story"><span class="plate format-plate"><b>1080 × 1920</b><small>Story 9:16</small></span></label>
           </div>
         </fieldset>
       </div>
