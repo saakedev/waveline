@@ -485,7 +485,8 @@ legend { padding: 0 0 8px; }
   #live-levels { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root { --motion: 290ms; }
+  /* Reduced motion means no interface animation; the visualizer holds a still frame until the listener presses Play visuals. */
+  :root { --motion: 0ms; }
 }
 
 /* === features: tempo readout === */
@@ -513,3 +514,11 @@ legend { padding: 0 0 8px; }
   .source-switch button { min-width: 0; padding-inline: 4px; }
 }
 /* === end features: source switcher === */
+
+/* === features: visuals pause === */
+#visual-pause { white-space: nowrap; }
+@container listener (max-width: 600px) {
+  .visual-header-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .wide-label { display: none; }
+}
+/* === end features: visuals pause === */

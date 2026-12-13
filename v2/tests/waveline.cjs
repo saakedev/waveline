@@ -193,11 +193,30 @@ async function verifyListening(page, context, origin) {
     fingerprints.push(fingerprint.hash);
   }
   assert.equal(new Set(fingerprints).size, 6);
+  const visualToggle = page.locator('#visual-pause');
+  assert.equal(await visualToggle.textContent(), 'Pause visuals');
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  const first = await visualFingerprint(page);
+  await until(page, () => document.querySelector('#visual-pause').textContent === 'Play visuals');
+  const still = await visualFingerprint(page);
   await page.waitForTimeout(230);
-  assert.notEqual((await visualFingerprint(page)).hash, first.hash, 'Reduced motion still renders movement');
+  assert.equal((await visualFingerprint(page)).hash, still.hash, 'Reduced motion holds a still frame');
+  assert.ok(still.lit > 8, 'The still frame keeps the picture');
+  await page.locator('[data-visual-mode="spectrum"]').click();
+  assert.ok((await visualFingerprint(page)).lit > 8, 'A paused mode change paints a still frame');
+  await visualToggle.click();
+  assert.equal(await visualToggle.textContent(), 'Pause visuals');
+  const moving = await visualFingerprint(page);
+  await page.waitForTimeout(230);
+  assert.notEqual((await visualFingerprint(page)).hash, moving.hash, 'Play visuals animates under reduced motion');
+  await visualToggle.click();
+  assert.equal(await visualToggle.textContent(), 'Play visuals');
+  const held = await visualFingerprint(page);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForTimeout(230);
+  assert.equal((await visualFingerprint(page)).hash, held.hash, 'A chosen pause outlasts the system setting');
+  await visualToggle.click();
+  assert.equal(await page.evaluate(() => localStorage.getItem('waveline.visuals')), 'play');
+  await page.locator('[data-visual-mode="ditherPulse"]').click();
 
   const enter = page.locator('#fullscreen');
   const initialHeight = (await stage.boundingBox()).height;
@@ -583,7 +602,7 @@ async function main() {
     }));
     assert.equal(mobile.width, mobile.viewport);
     assert.ok(mobile.canvas > 280);
-    assert.ok(mobile.transition > 0.2, 'Reduced motion slows transitions');
+    assert.equal(mobile.transition, 0, 'Reduced motion turns off interface transitions');
     await page.setViewportSize({ width: 320, height: 720 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     assert.deepEqual(await page.evaluate(() => audit.violations), []);
