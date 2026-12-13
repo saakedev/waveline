@@ -483,4 +483,9 @@ legend { padding: 0 0 8px; }
 .source-note { grid-column: 1 / -1; margin: 7px 0 0; color: var(--muted); font-size: var(--text-xs); }
 #spotify:focus { outline: none; }
 #spotify:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* In the narrow two-column action grid the switch takes a full row of four equal segments. */
+@container listener (max-width: 520px) {
+  .source-switch { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .source-switch button { min-width: 0; padding-inline: 4px; }
+}
 /* === end features: source switcher === */
