@@ -7,7 +7,8 @@ const ui = {
   sourceName: $('source-name'), sourceKind: $('source-kind'), error: $('error'), unavailable: $('unavailable'),
   play: $('play'), volume: $('volume'), mark: $('mark'), follow: $('follow'), save: $('save'),
   demo: $('demo'), browse: $('browse'), file: $('file'), dropZone: $('drop-zone'), announcement: $('announcement'),
-  title: $('cover-title'), treatments: $('treatments'), palettes: $('palettes'),
+  title: $('cover-title'), treatments: $('treatments'), palettes: $('palettes'), formats: $('formats'),
+  exportSize: $('export-size'),
   listener: $('listener'), liveStatus: $('live-status'), liveLevels: $('live-levels'), liveError: $('live-error'),
   liveTrack: $('live-track'), liveTime: $('live-time'), liveSeek: $('live-seek'), livePlay: $('live-play'),
   liveUpload: $('live-upload'), liveDemo: $('live-demo'), mic: $('mic'), playAlong: $('play-along'),
@@ -16,7 +17,9 @@ const ui = {
   spotify: $('spotify'), visualPause: $('visual-pause'),
 };
 // Use one raster backend for repeated edits and PNG readbacks in the same session.
-const ink = ui.sleeve.getContext('2d', { alpha: false, willReadFrequently: true });
+const sleeveInk = ui.sleeve.getContext('2d', { alpha: false, willReadFrequently: true });
+// Drawing helpers paint on `ink`; large exports point it at an offscreen canvas for one render.
+let ink = sleeveInk;
 const timeline = ui.wave.getContext('2d');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const TAU = Math.PI * 2;
@@ -45,6 +48,14 @@ let lastPrint = '';
 let lastAnalysis;
 let treatment = 'contour';
 let palette = 'cobalt';
+let format = 'square';
+// Every format starts from the same 1200 px artwork. The master re-renders it at 2.5×;
+// the story places it on a 9:16 page.
+const FORMATS = {
+  square: { width: 1200, height: 1200, suffix: '', label: '1200 × 1200 px' },
+  master: { width: 3000, height: 3000, suffix: '-3000', label: '3000 × 3000 px' },
+  story: { width: 1080, height: 1920, suffix: '-story', label: '1080 × 1920 px' },
+};
 let frame = 0;
 let lastPaint = 0;
 let dragDepth = 0;
@@ -489,6 +500,16 @@ function printSleeve(ms) {
   displayed = ms;
   if (lastAnalysis?.ms !== ms) lastAnalysis = { ms, window: captureWindow(recording, ms) };
   const analysis = lastAnalysis.window;
+  const { label, style } = paintSleeve(ms, title, analysis);
+
+  ui.proofTime.textContent = label;
+  ui.windowMode.textContent = analysis.silent ? 'Silence in this slice' : '1.6 s of audio';
+  ui.sleeve.setAttribute('aria-label', title + ' · ' + style.name + ' cover at ' + label
+    + (analysis.silent ? '. Silent window.' : '. Artwork drawn from the waveform and spectrum.'));
+}
+
+// Paint the sleeve in 1200 px units on the current `ink` context.
+function paintSleeve(ms, title, analysis) {
   const colors = PRINTS[palette];
   const style = styles[treatment];
   rect(0, 0, SIZE, SIZE, colors[style.background]);
@@ -505,11 +526,49 @@ function printSleeve(ms) {
   ink.textAlign = 'right';
   ink.fillText(info, 1148, 1177);
   ink.textAlign = 'left';
+  return { label, style };
+}
 
-  ui.proofTime.textContent = label;
-  ui.windowMode.textContent = analysis.silent ? 'Silence in this slice' : '1.6 s of audio';
-  ui.sleeve.setAttribute('aria-label', title + ' · ' + style.name + ' cover at ' + label
-    + (analysis.silent ? '. Silent window.' : '. Artwork drawn from the waveform and spectrum.'));
+function exportCanvas(width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
+// Re-render the displayed moment at 3000 px so the artwork stays sharp.
+function renderMaster(ms) {
+  const canvas = exportCanvas(3000, 3000);
+  const context = canvas.getContext('2d', { alpha: false });
+  context.setTransform(3000 / SIZE, 0, 0, 3000 / SIZE, 0, 0);
+  context.imageSmoothingEnabled = false;
+  ink = context;
+  try {
+    paintSleeve(ms, coverTitle(), lastAnalysis?.ms === ms ? lastAnalysis.window : captureWindow(recording, ms));
+  } finally {
+    ink = sleeveInk;
+  }
+  return canvas;
+}
+
+// A 9:16 story page: the sleeve on the palette's dark ink with the moment and tempo below it.
+function renderStory(ms) {
+  const canvas = exportCanvas(1080, 1920);
+  const context = canvas.getContext('2d', { alpha: false });
+  const colors = PRINTS[palette];
+  context.fillStyle = colors.dark;
+  context.fillRect(0, 0, 1080, 1920);
+  context.drawImage(grain, 0, 0, SIZE, SIZE, 0, 0, 1920, 1920);
+  context.drawImage(ui.sleeve, 0, 330, 1080, 1080);
+  context.fillStyle = colors.paper;
+  context.font = '600 30px ' + MONO;
+  const tempo = micInput?.mode === 'solo' ? null : recording?.tempo;
+  context.fillText(clock(ms, true) + (tempo ? ' · ' + Math.round(tempo.bpm) + ' BPM' : ''), 60, 1500);
+  context.textAlign = 'right';
+  context.fillText('WAVELINE', 1020, 1500);
+  context.fillStyle = colors.bright;
+  context.fillRect(60, 1530, 960, 4);
+  return canvas;
 }
 
 
@@ -939,6 +998,11 @@ ui.palettes.addEventListener('change', event => {
   palette = event.target.value;
   redrawCover();
 });
+ui.formats.addEventListener('change', event => {
+  if (!Object.hasOwn(FORMATS, event.target.value)) return;
+  format = event.target.value;
+  ui.exportSize.textContent = FORMATS[format].label;
+});
 ui.play.addEventListener('click', togglePlayback);
 ui.livePlay.addEventListener('click', togglePlayback);
 for (const slider of [ui.seek, ui.liveSeek]) {
@@ -1048,11 +1112,41 @@ ui.follow.addEventListener('click', () => {
   ui.mark.focus();
   ui.announcement.textContent = 'Sleeve follows the playhead.';
 });
+function startDownload(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const download = document.createElement('a');
+  download.href = url;
+  download.download = name;
+  download.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 ui.save.addEventListener('click', () => {
   if (displayed === null) return;
   const label = clock(displayed, true);
   const slug = coverTitle().normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
-  const name = `${slug || 'waveline'}-${treatment}-${palette}-${label.replace(':', 'm').replace('.', 's')}.png`;
+  const size = FORMATS[format];
+  const name = `${slug || 'waveline'}-${treatment}-${palette}-${label.replace(':', 'm').replace('.', 's')}${size.suffix}.png`;
+  if (format !== 'square') {
+    try {
+      // Render now so the file matches the moment shown; encoding can finish afterwards.
+      const canvas = format === 'master' ? renderMaster(displayed) : renderStory(displayed);
+      ui.save.disabled = true;
+      canvas.toBlob(blob => {
+        setTransport();
+        if (!blob) {
+          report('The sleeve could not be saved. Try Save PNG again.');
+          return;
+        }
+        startDownload(blob, name);
+        ui.announcement.textContent = `${size.label} PNG download started for ${label}.`;
+      }, 'image/png');
+    } catch {
+      setTransport();
+      report('The sleeve could not be saved. Try Save PNG again.');
+    }
+    return;
+  }
   try {
     // Encode the displayed pixels synchronously so the filename and image capture one frame.
     const png = ui.sleeve.toDataURL('image/png');

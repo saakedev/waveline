@@ -439,3 +439,9 @@ legend { padding: 0 0 8px; }
   .visual-header-actions { flex-wrap: wrap; justify-content: flex-end; }
 }
 /* === end features: visuals pause === */
+
+/* === features: export sizes === */
+.format-plate { min-height: 0; grid-template-rows: auto auto; }
+.format-plate b { font: 600 .8rem/1.2 var(--mono); font-variant-numeric: tabular-nums; }
+.format-plate small { color: var(--muted); font-size: .72rem; }
+/* === end features: export sizes === */
