@@ -1,6 +1,6 @@
 # Waveline
 
-Waveline is a browser music visualizer and record-sleeve press. Play the built-in demo, a file from your computer or your microphone, watch six visual modes react to it, then pin a moment and save it as a 1200 × 1200 PNG cover.
+Waveline is a browser music visualizer and record-sleeve press. Play the built-in demo, a file from your computer or your microphone, watch six visual modes react to it, then pin a moment and save it as a PNG cover: 1200 × 1200, a 3000 × 3000 streaming master, or a 1080 × 1920 story.
 
 The current app is the static site in [`v2/`](./v2/). The Next.js app at the repository root (`src/`) is the older V1 player, kept for reference (see [Legacy V1](#legacy-v1)).
 
@@ -9,7 +9,7 @@ The current app is the static site in [`v2/`](./v2/). The Next.js app at the rep
 - **Live visuals.** Six modes (3D tunnel, kaleidoscope, particles, waveform, spectrum, dither) driven by Web Audio analysis of the demo, a local file or the microphone. Bass, mid and treble levels are shown as you play, and the stage can go full screen.
 - **Tempo.** A readout measures the tempo from the audio itself (the whole track for files and the demo, live for the microphone), shows a beat light, says when it is still detecting, and the visuals pulse on the beat.
 - **Play Along.** Mixes your microphone into the visuals while a track plays, so you can play or sing over it.
-- **Cover studio.** Pin a moment from the demo or a local track, pick a print treatment (contour, halftone or type mosaic) and an ink (cobalt, vermilion or acid), type a title, and save a 1200 × 1200 PNG.
+- **Cover studio.** Pin a moment from the demo or a local track, pick a print treatment (contour, halftone or type mosaic) and an ink (cobalt, vermilion or acid), type a title, and save it at 1200 × 1200, 3000 × 3000 (re-drawn at full resolution, the size streaming services ask for) or as a 1080 × 1920 story with the moment and tempo.
 - **Spotify, for listening.** Paste a Spotify track, album or playlist link to play it in Spotify's official embed. Starting local audio silences it, and **Switch to Spotify** goes back to the same selection. Spotify audio does not drive the visuals or covers, because browsers do not let a page read another service's audio.
 - **Optional Spotify account control.** Previous, play/pause, next and volume for a signed-in device. It needs your own Spotify developer app's client ID, a Premium account and an active device, so most visitors will only use the embed.
 
