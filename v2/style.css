@@ -408,7 +408,8 @@ legend { padding: 0 0 8px; }
   #live-levels { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root { --motion: 290ms; }
+  /* Reduced motion means no interface animation; the visualizer holds a still frame until the listener presses Play visuals. */
+  :root { --motion: 0ms; }
 }
 
 /* === features: tempo readout === */
@@ -431,3 +432,10 @@ legend { padding: 0 0 8px; }
 #spotify:focus { outline: none; }
 #spotify:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* === end features: source switcher === */
+
+/* === features: visuals pause === */
+#visual-pause { white-space: nowrap; }
+@media (max-width: 600px) {
+  .visual-header-actions { flex-wrap: wrap; justify-content: flex-end; }
+}
+/* === end features: visuals pause === */
