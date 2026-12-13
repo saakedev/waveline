@@ -30,7 +30,8 @@
 #spotify-player input[type="text"] {
   min-width: 0;
   max-width: 100%;
-  padding: 8px;
+  min-height: var(--tap);
+  padding: 8px 10px;
   background: var(--well);
   color: var(--ink);
   border: 1px solid var(--line-strong);
@@ -39,7 +40,7 @@
 }
 #spotify-link-form { grid-area: link; }
 #spotify-link { flex: 1 1 155px; }
-#spotify-player .quiet { min-height: 36px; border-color: var(--line-strong); color: var(--ink); }
+#spotify-player .quiet { min-height: var(--tap); border-color: var(--line-strong); color: var(--ink); }
 #spotify-player .spotify-note {
   margin: 0;
   color: var(--muted);
@@ -70,7 +71,7 @@
 #spotify-session { grid-area: session; display: grid; gap: 5px; }
 #spotify-session > .spotify-row:not(:has(> :not([hidden]))) { display: none; }
 #spotify-setup { font-size: var(--text-sm); }
-#spotify-setup summary { cursor: pointer; color: var(--accent); }
+#spotify-setup summary { display: flex; align-items: center; min-height: var(--tap); cursor: pointer; color: var(--accent); }
 #spotify-setup > :not(summary) { margin-top: 6px; }
 #spotify-setup code, #spotify-setup label { display: block; overflow-wrap: anywhere; }
 #spotify-now { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
