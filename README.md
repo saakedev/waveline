@@ -50,9 +50,9 @@ Type is Big Shoulders Display for the wordmark and headings, IBM Plex Mono for c
 
 ## Legacy V1
 
-The repository root is a Next.js 15 app from July 2025 that tried to visualize Spotify playback at `/live`. Browsers cannot read Spotify's audio, so it falls back to tab sharing or simulated frequency data. Its optional Gemini call guesses palette and tempo from the track title, not the audio. Its landing page links to an `/upload` route that does not exist. It is kept for reference; new work happens in `v2/`.
+The repository root is a Next.js 15 app from July 2025 that tried to visualize Spotify playback at `/live`. Browsers cannot read Spotify's audio, so it falls back to tab sharing or simulated frequency data. Its optional Gemini call guesses palette and tempo from the track title, not the audio. It is kept for reference; new work happens in `v2/`.
 
-To run it, use Node.js 20 or later and create a Spotify developer app with `http://127.0.0.1:3000/callback` as a redirect URI. Set `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `NEXTAUTH_SECRET` (`GEMINI_API_KEY` is optional), then run `npm ci` and `npm run dev` and open <http://127.0.0.1:3000/live>. In-browser playback needs Spotify Premium.
+To run it, use Node.js 20 or later and create a Spotify developer app with `http://127.0.0.1:3000/callback` as a redirect URI. Copy `.env.example` to `.env.local` and fill in `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` and `NEXTAUTH_SECRET` (`GEMINI_API_KEY` is optional), then run `npm ci` and `npm run dev` and open <http://127.0.0.1:3000/live>. In-browser playback needs Spotify Premium.
 
 ## License
 
