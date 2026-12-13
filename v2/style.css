@@ -421,6 +421,8 @@ legend { padding: 0 0 8px; }
 }
 @container listener (max-width: 640px) {
   .visual-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Status, tempo and full screen fit the stage header; the level meter needs a wider listener. */
+  #live-levels { display: none; }
 }
 @container listener (max-width: 520px) {
   .listen-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }

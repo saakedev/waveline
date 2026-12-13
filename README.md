@@ -7,6 +7,7 @@ The current app is the static site in [`v2/`](./v2/). The Next.js app at the rep
 ## What works
 
 - **Live visuals.** Six modes (3D tunnel, kaleidoscope, particles, waveform, spectrum, dither) driven by Web Audio analysis of the demo, a local file or the microphone. Bass, mid and treble levels are shown as you play, and the stage can go full screen.
+- **Tempo.** A readout measures the tempo from the audio itself (the whole track for files and the demo, live for the microphone), shows a beat light, says when it is still detecting, and the visuals pulse on the beat.
 - **Play Along.** Mixes your microphone into the visuals while a track plays, so you can play or sing over it.
 - **Cover studio.** Pin a moment from the demo or a local track, pick a print treatment (contour, halftone or type mosaic) and an ink (cobalt, vermilion or acid), type a title, and save a 1200 × 1200 PNG.
 - **Spotify, for listening.** Paste a Spotify track, album or playlist link to play it in Spotify's official embed. Starting local audio silences it, and **Switch to Spotify** goes back to the same selection. Spotify audio does not drive the visuals or covers, because browsers do not let a page read another service's audio.
@@ -40,7 +41,7 @@ npm ci
 npm test
 ```
 
-The default run uses a simulated Spotify service. It covers the six modes, upload and seek, microphone denial, Play Along, full screen, cover export compatibility, the mobile layout and a strict `default-src 'self'` Content Security Policy. `npm run test:spotify-live` adds an optional check against the real Spotify embed and needs internet access.
+The default run uses a simulated Spotify service. It covers the six modes, upload and seek, microphone denial, Play Along, full screen, cover export compatibility, the mobile layout and a strict `default-src 'self'` Content Security Policy. The beat and tempo detector also has browser-free unit tests: `node --test beat.test.cjs` from the same directory. `npm run test:spotify-live` adds an optional check against the real Spotify embed and needs internet access.
 
 ## Design
 
