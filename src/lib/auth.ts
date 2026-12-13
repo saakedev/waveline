@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
+import { randomBytes, timingSafeEqual } from 'crypto';
 
 /**
  * Server configuration for Spotify sign-in. Every value comes from the
@@ -66,6 +67,32 @@ function getSpotifyCredentials(): { clientId: string; clientSecret: string } {
 export function spotifyBasicAuthHeader(): string {
   const { clientId, clientSecret } = getSpotifyCredentials();
   return `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`;
+}
+
+/**
+ * The redirect URI sent to Spotify. It is always computed on the server
+ * (never taken from the client) and must be registered in the Spotify
+ * dashboard. SPOTIFY_REDIRECT_URI overrides the default `<origin>/callback`.
+ */
+export function getRedirectUri(request: NextRequest): string {
+  return process.env.SPOTIFY_REDIRECT_URI || `${request.nextUrl.origin}/callback`;
+}
+
+export const OAUTH_STATE_COOKIE = 'spotify-oauth-state';
+
+/** A fresh, unguessable OAuth `state` value. */
+export function createOAuthState(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+/** Constant-time comparison of the returned `state` with the cookie copy. */
+export function oauthStateMatches(expected: string | undefined, received: unknown): boolean {
+  if (!expected || typeof received !== 'string' || received.length === 0) {
+    return false;
+  }
+  const a = Buffer.from(expected);
+  const b = Buffer.from(received);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 export interface SpotifyTokens {
