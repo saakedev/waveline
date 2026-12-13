@@ -69,10 +69,14 @@
 #spotify-player .spotify-embed[data-size="collection"] iframe { height: 352px; }
 #spotify-session { grid-area: session; display: grid; gap: 5px; }
 #spotify-session > .spotify-row:not(:has(> :not([hidden]))) { display: none; }
-#spotify-setup { font-size: var(--text-sm); }
-#spotify-setup summary { cursor: pointer; color: var(--accent); }
-#spotify-setup > :not(summary) { margin-top: 6px; }
+/* === features: Spotify advanced disclosure === */
+.spotify-advanced { font-size: var(--text-sm); }
+.spotify-advanced summary { cursor: pointer; color: var(--muted); min-height: 36px; display: flex; align-items: center; }
+.spotify-advanced summary:hover { color: var(--accent); }
+.spotify-advanced[data-public] > summary { display: none; }
+.spotify-advanced > :not(summary), #spotify-setup > * { margin: 6px 0 0; }
 #spotify-setup code, #spotify-setup label { display: block; overflow-wrap: anywhere; }
+/* === end features: Spotify advanced disclosure === */
 #spotify-now { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
 #spotify-art { flex: none; object-fit: cover; }
 #spotify-track { font-weight: 650; }
