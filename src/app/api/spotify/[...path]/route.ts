@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthCookie, setAuthCookie, refreshSpotifyToken, clearAuthCookie } from '@/lib/auth';
+import { authConfigErrorResponse, getAuthCookie, setAuthCookie, refreshSpotifyToken, clearAuthCookie } from '@/lib/auth';
 
 // Input validation for API paths
 function validateSpotifyPath(path: string): boolean {
@@ -98,6 +98,8 @@ async function handleSpotifyRequest(request: NextRequest, path: string) {
     return NextResponse.json(data, { status: spotifyResponse.status });
 
   } catch (error) {
+    const configResponse = authConfigErrorResponse(error);
+    if (configResponse) return configResponse;
     // Log detailed error server-side for debugging
     console.error('Spotify proxy error:', {
       error: error instanceof Error ? error.message : 'Unknown error',

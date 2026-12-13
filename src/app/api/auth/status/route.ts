@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthCookie } from '@/lib/auth';
+import { authConfigErrorResponse, getAuthCookie } from '@/lib/auth';
 
 export async function GET() {
   try {
@@ -18,6 +18,8 @@ export async function GET() {
     });
 
   } catch (error) {
+    const configResponse = authConfigErrorResponse(error);
+    if (configResponse) return configResponse;
     console.error('Auth status error:', error);
     return NextResponse.json({ authenticated: false });
   }
