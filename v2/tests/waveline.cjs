@@ -90,7 +90,7 @@ function changedArea(first, second) {
   return changed / (first.length / 4);
 }
 
-async function downloadPng(page) {
+async function downloadPng(page, width = 1200, height = width) {
   const event = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save PNG' }).click();
   const download = await event;
@@ -98,9 +98,23 @@ async function downloadPng(page) {
   for await (const chunk of await download.createReadStream()) chunks.push(chunk);
   const png = Buffer.concat(chunks);
   assert.equal(png.subarray(1, 4).toString(), 'PNG');
-  assert.equal(png.readUInt32BE(16), 1200);
-  assert.equal(png.readUInt32BE(20), 1200);
+  assert.equal(png.readUInt32BE(16), width);
+  assert.equal(png.readUInt32BE(20), height);
   return { name: download.suggestedFilename(), png };
+}
+
+// Downsample a PNG's region to 48 × 48 RGBA in the page for coarse comparisons.
+function pngMap(page, png, [x, y, width, height]) {
+  return page.evaluate(async ({ data, box }) => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + data;
+    await image.decode();
+    const small = document.createElement('canvas');
+    small.width = small.height = 48;
+    const pixels = small.getContext('2d');
+    pixels.drawImage(image, ...box, 0, 0, 48, 48);
+    return Array.from(pixels.getImageData(0, 0, 48, 48).data);
+  }, { data: png.toString('base64'), box: [x, y, width, height] });
 }
 
 async function save(page) {
@@ -551,6 +565,23 @@ async function main() {
     await title.fill('Night Signal');
     await sameCover(page, await downloadPng(page), halftonePng);
     console.log(`PASS all three treatments, keyboard selection, palette, custom title and pinned export. Contrasting passages changed ${Math.round(passageDelta * 100)}% of sampled art`);
+
+    const square = await downloadPng(page);
+    const squareMap = await pngMap(page, square.png, [0, 0, 1200, 1200]);
+    await page.getByRole('radio', { name: /3000 × 3000/ }).check();
+    assert.equal(await page.locator('#export-size').textContent(), '3000 × 3000 px');
+    const master = await downloadPng(page, 3000);
+    assert.equal(master.name, 'night-signal-halftone-cobalt-00m06s100-3000.png');
+    const masterDelta = changedArea(squareMap, await pngMap(page, master.png, [0, 0, 3000, 3000]));
+    assert.ok(masterDelta < .04, `The 3000 px master redraws the same artwork (${masterDelta})`);
+    await page.getByRole('radio', { name: /Story 9:16/ }).check();
+    const story = await downloadPng(page, 1080, 1920);
+    assert.equal(story.name, 'night-signal-halftone-cobalt-00m06s100-story.png');
+    const storyDelta = changedArea(squareMap, await pngMap(page, story.png, [0, 330, 1080, 1080]));
+    assert.ok(storyDelta < .04, `The story page carries the sleeve (${storyDelta})`);
+    await page.getByRole('radio', { name: /1200 × 1200/ }).check();
+    assert.equal((await downloadPng(page)).name, square.name);
+    console.log(`PASS 3000 × 3000 master and 1080 × 1920 story exports (art deltas ${masterDelta}, ${storyDelta})`);
     await load(page, split);
 
     const bad = { name: 'broken.wav', mimeType: 'audio/wav', buffer: Buffer.from('invalid PCM') };
