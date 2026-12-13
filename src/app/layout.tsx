@@ -15,13 +15,11 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Waveline - Visual Music Moodboard Generator",
-  description: "Transform your Spotify playlists into beautiful visual moodboards with album art, color palettes, and audio features.",
-  keywords: "spotify, playlist, moodboard, music, visualization, album art",
-  authors: [{ name: "Waveline" }],
+  title: "Waveline: canvas visuals for Spotify",
+  description: "Sign in with Spotify Premium, play a track and watch it as one of six canvas visual modes in your browser.",
   openGraph: {
-    title: "Waveline - Visual Music Moodboard Generator",
-    description: "Transform your Spotify playlists into beautiful visual moodboards",
+    title: "Waveline: canvas visuals for Spotify",
+    description: "Sign in with Spotify Premium, play a track and watch it as one of six canvas visual modes in your browser.",
     type: "website",
   },
 };
