@@ -21,7 +21,7 @@
     <div class="spotify-intro">
       <h2>Spotify</h2>
       <p class="spotify-selection"><strong id="spotify-selection"></strong> <a id="spotify-open" target="_blank" rel="noopener noreferrer">Open in Spotify</a></p>
-      <p class="spotify-note">Use local audio for visuals and covers.</p>
+      <p class="spotify-note">Listen here with Spotify’s own player. Browsers keep its audio private, so visuals, tempo and covers use Demo, File or Mic.</p>
     </div>
     <div class="spotify-player-area">
       <div id="spotify-embed" class="spotify-embed" hidden></div>
@@ -35,19 +35,22 @@
     </form>
     <p id="spotify-embed-status" class="spotify-note" role="status"></p>
     <div id="spotify-session">
-      <details id="spotify-setup">
-        <summary>Set up Spotify account control</summary>
-        <p class="spotify-note">Register this redirect URI exactly in your Spotify Developer Dashboard.</p>
-        <code id="spotify-callback"></code>
-        <label for="spotify-client-id">Spotify client ID</label>
-        <input id="spotify-client-id" type="text" autocomplete="off" spellcheck="false" maxlength="32">
-        <p class="spotify-note">Use your app’s public client ID. Connect controls require Spotify Premium and an active device. Development Mode requires the app owner to have Premium and your account to be on the app’s allowlist.</p>
+      <details id="spotify-advanced" class="spotify-advanced">
+        <summary>Advanced: remote control</summary>
+        <p class="spotify-note">Optional. See and control what plays on your own Spotify devices. Needs Spotify Premium and an active device.</p>
+        <div id="spotify-setup">
+          <p class="spotify-note">This uses a Spotify developer app you register. Add this redirect URI exactly in your Spotify Developer Dashboard:</p>
+          <code id="spotify-callback"></code>
+          <label for="spotify-client-id">Spotify client ID</label>
+          <input id="spotify-client-id" type="text" autocomplete="off" spellcheck="false" maxlength="32">
+          <p class="spotify-note">Use your app’s public client ID. In Development Mode the app owner needs Premium and your account must be on the app’s allowlist.</p>
+        </div>
+        <div class="spotify-row">
+          <button id="spotify-connect" type="button" class="quiet" hidden>Connect Spotify</button>
+          <button id="spotify-refresh" type="button" class="quiet" hidden>Refresh Spotify</button>
+          <button id="spotify-disconnect" type="button" class="quiet" hidden>Disconnect Spotify</button>
+        </div>
       </details>
-      <div class="spotify-row">
-        <button id="spotify-connect" type="button" class="quiet" hidden>Connect Spotify</button>
-        <button id="spotify-refresh" type="button" class="quiet" hidden>Refresh Spotify</button>
-        <button id="spotify-disconnect" type="button" class="quiet" hidden>Disconnect Spotify</button>
-      </div>
       <div id="spotify-now" hidden>
         <img id="spotify-art" width="64" height="64" alt="" referrerpolicy="no-referrer" hidden>
         <div>
@@ -76,6 +79,12 @@
   const connect = $('connect');
   const client = $('client-id');
   const setup = $('setup');
+  const advanced = $('advanced');
+  // A site-configured app needs no developer setup, so its controls show without the disclosure.
+  if (publicId) {
+    advanced.open = true;
+    advanced.dataset.public = '';
+  }
   const status = $('status');
   const track = $('track');
   const art = $('art');
@@ -262,6 +271,7 @@
 
   function showSession() {
     setup.hidden = Boolean(session) || Boolean(publicId);
+    if (session) advanced.open = true;
     $('refresh').hidden = !session;
     $('disconnect').hidden = !session;
     updateConnectButton();
