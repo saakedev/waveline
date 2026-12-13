@@ -627,6 +627,7 @@ async function main() {
       await until(page, name => document.querySelector('#error').textContent.includes(name), file.name);
       assert.equal(await page.locator('#source-name').textContent(), split.name);
       assert.match(await page.locator('#live-error').textContent(), reasons[file.name]);
+      assert.equal(await page.locator('#error').getAttribute('role'), null, 'The error is announced once, by the listener');
       assert.equal(await play.isEnabled(), true);
     }
     await page.evaluate(() => { audit.holdNext = true; });

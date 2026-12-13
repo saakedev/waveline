@@ -771,7 +771,11 @@ function launchVoice(offset) {
   frame = requestAnimationFrame(tick);
 }
 
-function report(message = '') {
+// `announce` is false when the listener already announces the same message, so
+// screen readers hear it once while both panels still show it.
+function report(message = '', announce = true) {
+  if (announce) ui.error.setAttribute('role', 'alert');
+  else ui.error.removeAttribute('role');
   ui.error.textContent = message;
   ui.error.hidden = !message;
 }
@@ -878,8 +882,8 @@ async function togglePlayback() {
   } catch {
     if (intent === playIntent) {
       const message = 'Playback could not start. Press Play to try again.';
-      report(message);
       reportLive(message);
+      report(message, false);
       setTransport();
     }
   }
@@ -971,8 +975,8 @@ async function openFile(file) {
       : problem === 'empty'
         ? `“${file.name}” is empty. Choose an audio file with sound in it.`
         : `Could not open “${file.name}”. Your browser cannot decode it; try MP3, WAV or M4A.`;
-    report(message);
     reportLive(message);
+    report(message, false);
     setTransport();
   }
 }
@@ -1213,8 +1217,8 @@ window.addEventListener('drop', event => {
   dragDepth = 0;
   ui.dropZone.classList.remove('dragging');
   if (event.dataTransfer.files.length > 1) {
-    report('Drop one audio file at a time.');
     reportLive('Drop one audio file at a time.');
+    report('Drop one audio file at a time.', false);
     return;
   }
   openFile(event.dataTransfer.files[0]);
@@ -1360,6 +1364,6 @@ try {
   ui.sourceKind.textContent = 'No audio loaded';
   ui.sourceName.textContent = 'Load a local file';
   ui.unavailable.hidden = false;
-  report('The demo could not open. Try a local audio file.');
   reportLive('The demo could not open. Try a local audio file.');
+  report('The demo could not open. Try a local audio file.', false);
 }
