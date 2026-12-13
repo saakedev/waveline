@@ -539,16 +539,24 @@ export function useSpotifyPlayer() {
 
 
 
-  // Enhanced simulated audio data based on track information
+  // The animation loop is started once and reads the latest playback state
+  // from refs, so play/pause and track changes don't restart the player.
+  const isPlayingRef = useRef(state.isPlaying);
+  const currentTrackRef = useRef(state.currentTrack);
+  isPlayingRef.current = state.isPlaying;
+  currentTrackRef.current = state.currentTrack;
+
+  // Simulated audio data, used only when no tab or microphone audio is shared
   const generateSimulatedAudioData = useCallback(() => {
-    if (state.isPlaying && state.currentTrack) {
+    const currentTrack = currentTrackRef.current;
+    if (isPlayingRef.current && currentTrack) {
       // Generate more realistic audio visualization data based on track info
       const frequencies = new Uint8Array(128);
       const time = Date.now() / 1000;
-      const trackProgress = state.currentTrack.progress_ms / state.currentTrack.duration_ms;
+      const trackProgress = currentTrack.progress_ms / currentTrack.duration_ms;
       
       // Create different patterns based on track name/artist for variety
-      const trackSeed = state.currentTrack.name.length + state.currentTrack.artists.join('').length;
+      const trackSeed = currentTrack.name.length + currentTrack.artists.join('').length;
       const artistVariation = trackSeed % 5;
       
       for (let i = 0; i < frequencies.length; i++) {
@@ -596,13 +604,13 @@ export function useSpotifyPlayer() {
         }
       }));
     }
-  }, [state.isPlaying, state.currentTrack]);
+  }, []);
 
   // Get real-time audio data from Web Audio API or fallback to simulated
   const updateAudioData = useCallback(() => {
     const analyser = sourceRef.current ? analyserRef.current : null;
 
-    if (analyser && state.isPlaying) {
+    if (analyser && isPlayingRef.current) {
       // Use real audio analysis
       const bufferLength = analyser.frequencyBinCount; // 128 frequency bins
       const frequencies = new Uint8Array(bufferLength);
@@ -660,7 +668,7 @@ export function useSpotifyPlayer() {
     }
 
     animationFrameRef.current = requestAnimationFrame(updateAudioData);
-  }, [state.isPlaying, generateSimulatedAudioData]);
+  }, [generateSimulatedAudioData]);
 
   // Control playback - prefer Web Playback SDK, fallback to API
   const togglePlayback = useCallback(async () => {
@@ -801,6 +809,10 @@ export function useSpotifyPlayer() {
       if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
         audioContextRef.current.close();
       }
+      // A closed context can't be reused, so let the next mount build a new one.
+      audioContextRef.current = null;
+      analyserRef.current = null;
+      sourceRef.current = null;
     };
   }, [initializePlayer, initializeAudioContext, fetchCurrentTrack, updateAudioData]);
 

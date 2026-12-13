@@ -140,7 +140,7 @@ export default function MainVisualizer() {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       // Generate audio data
-      const audioData = generateAudioData();
+      const audioData = generateAudioDataRef.current();
 
       // Draw visualization
       // Only draw canvas-based visualizations for non-generative modes
@@ -192,7 +192,7 @@ export default function MainVisualizer() {
     const tempo = Math.max(60, Math.min(200, trackInfo?.tempo || 120));
     const danceability = Math.max(0, Math.min(1, trackInfo?.danceability || 0.7));
 
-    // More reactive beat detection
+    // Pulse at the estimated tempo (simulated; not detected from audio)
     const beatPhase = (time * tempo / 60) % 1;
     const beatIntensity = Math.pow(Math.sin(beatPhase * Math.PI), 3) * energy;
     const subBeat = Math.sin(time * tempo / 15) * 0.3;
@@ -229,6 +229,9 @@ export default function MainVisualizer() {
       return Math.max(0, Math.min(1, isFinite(value) ? Math.abs(value) : 0.3));
     });
   };
+  // The canvas loop starts once per mode, so it reads the newest frame through this ref.
+  const generateAudioDataRef = useRef(generateAudioData);
+  generateAudioDataRef.current = generateAudioData;
 
   // Cool visualization functions
   const drawKaleidoscope = (ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, data: number[]) => {
