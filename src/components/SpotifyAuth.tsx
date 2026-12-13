@@ -104,8 +104,11 @@ export default function SpotifyAuth({ onAuthSuccess }: SpotifyAuthProps) {
             <ul className="mt-2 space-y-1">
               <li>• Currently playing track</li>
               <li>• Playback controls</li>
-              <li>• Audio features for visualization</li>
+              <li>• Your account plan, to check for Premium</li>
             </ul>
+            <p className="mt-3">
+              The visuals follow a tab or microphone you choose to share. Spotify does not send audio to the site.
+            </p>
           </div>
         </div>
       </div>
