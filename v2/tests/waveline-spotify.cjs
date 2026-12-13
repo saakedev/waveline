@@ -60,7 +60,7 @@ async function fixture(t, { real = false, config = '', blockedScript = false, fu
       return route.fulfill({ contentType: 'text/html', body: '<meta http-equiv="refresh" content="0; url=' + target + '">' });
     }
     const asset = url.pathname.slice(1);
-    if (['spotify.js', 'spotify.css', 'style.css', 'app.js', 'visualizer.js'].includes(asset)) {
+    if (['spotify.js', 'spotify.css', 'style.css', 'app.js', 'visualizer.js', 'beat.js'].includes(asset)) {
       return route.fulfill({
         contentType: asset.endsWith('.js') ? 'text/javascript' : 'text/css',
         body: await readFile(path.join(app, asset)),

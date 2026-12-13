@@ -1,33 +1,30 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
+/** True when the Origin header's host is exactly this site's host. */
+function isSameOrigin(origin: string, request: NextRequest): boolean {
+  let originHost: string;
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    return false;
+  }
+  const hosts = [request.headers.get('host'), request.headers.get('x-forwarded-host')];
+  return hosts.some((host) => host !== null && host === originHost);
+}
+
 export function middleware(request: NextRequest) {
-  const response = NextResponse.next();
-  
-  // Add security headers
-  response.headers.set('X-Content-Type-Options', 'nosniff');
-  response.headers.set('X-Frame-Options', 'DENY');
-  response.headers.set('X-XSS-Protection', '1; mode=block');
-  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  
-  // Handle CORS for API routes with more restrictive settings
-  if (request.nextUrl.pathname.startsWith('/api/')) {
-    // Only allow same origin for sensitive API routes
-    if (request.nextUrl.pathname.startsWith('/api/spotify/')) {
-      const origin = request.headers.get('origin');
-      const host = request.headers.get('host');
-      
-      // Only allow requests from same origin for Spotify API
-      if (origin && host && !origin.includes(host)) {
-        return new NextResponse('Forbidden', { status: 403 });
-      }
-    }
-    
-    response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    response.headers.set('Access-Control-Max-Age', '86400');
+  // The API is only for this site's own pages. Browsers send an Origin header
+  // on cross-site requests; reject any that is not an exact match.
+  const origin = request.headers.get('origin');
+  if (origin && !isSameOrigin(origin, request)) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
+  const response = NextResponse.next();
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('X-Frame-Options', 'DENY');
+  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   return response;
 }
 
