@@ -14,7 +14,7 @@ const ui = {
   liveUpload: $('live-upload'), liveDemo: $('live-demo'), mic: $('mic'), playAlong: $('play-along'),
   fullscreen: $('fullscreen'), modes: [...document.querySelectorAll('[data-visual-mode]')],
   tempo: $('live-tempo'), beatDot: $('beat-dot'), sourceSpotify: $('source-spotify'), sourceNote: $('source-note'),
-  spotify: $('spotify'), visualPause: $('visual-pause'),
+  spotify: $('spotify'), visualPause: $('visual-pause'), recordClip: $('record-clip'), clipNote: $('clip-note'),
 };
 // Use one raster backend for repeated edits and PNG readbacks in the same session.
 const sleeveInk = ui.sleeve.getContext('2d', { alpha: false, willReadFrequently: true });
@@ -1214,7 +1214,109 @@ window.addEventListener('drop', event => {
   openFile(event.dataTransfer.files[0]);
 });
 
+// Video clips: the visualizer canvas plus the audio that drives it, recorded in the browser.
+const CLIP_SECONDS = 15;
+const clipType = (() => {
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return '';
+  const types = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+  return types.find(type => MediaRecorder.isTypeSupported?.(type)) || '';
+})();
+let clip = null;
+
+function clipName(type) {
+  const slug = (recording && !(micInput?.mode === 'solo') ? coverTitle() : 'microphone')
+    .normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
+  return `${slug || 'waveline'}-clip.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`;
+}
+
+function showClip() {
+  if (!clipType) {
+    ui.recordClip.disabled = true;
+    ui.clipNote.textContent = 'This browser cannot record video clips. Try a current Chrome, Edge or Firefox.';
+    ui.clipNote.hidden = false;
+    return;
+  }
+  ui.recordClip.title = 'Record up to 15 s of the visuals with their sound';
+  ui.recordClip.setAttribute('aria-pressed', String(Boolean(clip)));
+  ui.recordClip.textContent = clip ? `Stop clip · ${Math.max(0, Math.ceil(clip.left))} s` : 'Record clip';
+}
+
+async function startClip() {
+  const canvas = $('visualizer');
+  const audio = audioContext();
+  const destination = audio.createMediaStreamDestination();
+  gain.connect(destination);
+  const mic = micInput?.node;
+  mic?.connect(destination);
+  // Start the loaded track when nothing is playing, so the clip has sound and motion.
+  if (!voice && !micInput && recording && !loading) await togglePlayback();
+  const video = canvas.captureStream(30);
+  const stream = new MediaStream([...video.getVideoTracks(), ...destination.stream.getAudioTracks()]);
+  const recorder = new MediaRecorder(stream, { mimeType: clipType, videoBitsPerSecond: 6e6 });
+  const chunks = [];
+  const started = performance.now();
+  clip = { recorder, destination, video, mic, left: CLIP_SECONDS, timer: 0, keep: true };
+  recorder.addEventListener('dataavailable', event => {
+    if (event.data.size) chunks.push(event.data);
+  });
+  recorder.addEventListener('stop', () => {
+    const finished = clip;
+    clip = null;
+    clearInterval(finished?.timer);
+    video.getTracks().forEach(track => track.stop());
+    try {
+      gain?.disconnect(destination);
+      finished?.mic?.disconnect(destination);
+    } catch {
+      // The context may already be closed.
+    }
+    showClip();
+    if (!finished?.keep) return;
+    if (!chunks.length) {
+      reportLive('The clip came out empty. Try recording again.');
+      return;
+    }
+    startDownload(new Blob(chunks, { type: chunks[0].type || clipType }), clipName(clipType));
+    ui.announcement.textContent = 'Video clip download started.';
+  });
+  recorder.start(1000);
+  clip.timer = setInterval(() => {
+    if (!clip) return;
+    clip.left = CLIP_SECONDS - (performance.now() - started) / 1000;
+    if (clip.left <= 0) stopClip();
+    else showClip();
+  }, 250);
+  ui.announcement.textContent = visualizer.paused
+    ? 'Recording. Visuals are paused, so the clip holds a still frame.'
+    : `Recording up to ${CLIP_SECONDS} seconds.`;
+  showClip();
+}
+
+function stopClip(keep = true) {
+  if (!clip || clip.recorder.state === 'inactive') return;
+  clip.keep = keep;
+  clip.recorder.stop();
+}
+
+ui.recordClip.addEventListener('click', async () => {
+  if (clip) {
+    stopClip();
+    return;
+  }
+  reportLive();
+  try {
+    await startClip();
+  } catch {
+    clip?.video?.getTracks().forEach(track => track.stop());
+    clip = null;
+    showClip();
+    reportLive('The clip could not start recording. Try again.');
+  }
+});
+showClip();
+
 window.addEventListener('pagehide', () => {
+  stopClip(false);
   visualizer.stop();
   stop();
   stopMic();
