@@ -517,7 +517,8 @@ legend { padding: 0 0 8px; }
 
 /* === features: visuals pause === */
 #visual-pause { white-space: nowrap; }
-@media (max-width: 600px) {
+@container listener (max-width: 600px) {
   .visual-header-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .wide-label { display: none; }
 }
 /* === end features: visuals pause === */

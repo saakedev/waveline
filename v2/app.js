@@ -982,7 +982,13 @@ try {
 function syncVisuals() {
   const paused = visualsChoice ? visualsChoice === 'pause' : reducedMotion.matches;
   visualizer.setPaused(paused);
-  ui.visualPause.textContent = paused ? 'Play visuals' : 'Pause visuals';
+  const label = paused ? 'Play visuals' : 'Pause visuals';
+  // The second word hides on narrow listeners; the accessible name stays whole.
+  const wide = document.createElement('span');
+  wide.className = 'wide-label';
+  wide.textContent = ' visuals';
+  ui.visualPause.replaceChildren(paused ? 'Play' : 'Pause', wide);
+  ui.visualPause.setAttribute('aria-label', label);
   ui.visualPause.title = paused && !visualsChoice ? 'Paused because your device asks for reduced motion' : '';
   ui.listener.dataset.visuals = paused ? 'paused' : 'playing';
 }
