@@ -301,7 +301,8 @@ async function verifyListening(page, context, origin) {
   assert.equal(await page.evaluate(() => audit.localPlays), 2);
   await until(page, () => audit.micStreams[2].getTracks().every(track => track.readyState === 'ended'));
   await mic.click();
-  await until(page, () => document.querySelector('#mic').ariaPressed === 'true');
+  // The track keeps playing until the browser grants the mic, so wait for the mic itself.
+  await until(page, () => document.querySelector('#mic').textContent === 'Stop mic');
   assert.equal(await livePlay.textContent(), 'Play track');
   await page.evaluate(() => dispatchEvent(new Event('pagehide')));
   await until(page, () => audit.analyser.context.state === 'closed'
