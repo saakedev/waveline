@@ -8,13 +8,13 @@ import AudioSetupGuide from './AudioSetupGuide';
 import AudioDebugPanel from './AudioDebugPanel';
 
 interface TrackInfo {
-  energy?: number;
-  valence?: number;
-  tempo?: number;
-  danceability?: number;
-  genre?: string;
-  mood?: string;
-  description?: string;
+  energy?: number | null;
+  valence?: number | null;
+  tempo?: number | null;
+  danceability?: number | null;
+  genre?: string | null;
+  mood?: string | null;
+  description?: string | null;
   visualDNA?: {
     primaryColor: string;
     secondaryColor: string;
@@ -27,6 +27,36 @@ interface TrackInfo {
     brightness: number;
   };
 }
+
+type AnalysisStatus =
+  | { state: 'idle' }
+  | { state: 'loading' }
+  | { state: 'ready' }
+  | { state: 'unavailable'; reason: string };
+
+// Neutral palette for the generative mode when there is no track analysis.
+const DEFAULT_VISUAL_DNA: NonNullable<TrackInfo['visualDNA']> = {
+  primaryColor: '#34d399',
+  secondaryColor: '#60a5fa',
+  accentColor: '#f5f5f4',
+  particleShape: 'circle',
+  particleSpeed: 1,
+  particleSize: 1.5,
+  flowPattern: 'radial',
+  complexity: 5,
+  brightness: 0.8,
+};
+
+const MODES = [
+  { mode: 'generative', label: 'Generative' },
+  { mode: 'kaleidoscope', label: 'Kaleidoscope' },
+  { mode: 'neural', label: 'Network' },
+  { mode: 'plasma', label: 'Plasma' },
+  { mode: 'fractal', label: 'Fractal' },
+  { mode: 'liquid', label: 'Liquid' },
+] as const;
+
+type VisualMode = (typeof MODES)[number]['mode'];
 
 export default function MainVisualizer() {
   const {
@@ -46,7 +76,8 @@ export default function MainVisualizer() {
   } = useSpotifyPlayer();
 
   const [trackInfo, setTrackInfo] = useState<TrackInfo | null>(null);
-  const [visualMode, setVisualMode] = useState<'generative' | 'kaleidoscope' | 'neural' | 'plasma' | 'fractal' | 'liquid'>('generative');
+  const [analysis, setAnalysis] = useState<AnalysisStatus>({ state: 'idle' });
+  const [visualMode, setVisualMode] = useState<VisualMode>('generative');
   const [showSettings, setShowSettings] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -59,25 +90,30 @@ export default function MainVisualizer() {
     }
   }, [currentTrack]);
 
-  // Get track info with AI enhancement
-  const getTrackInfo = async (track: any) => {
+  // Optional Gemini estimate from the title and artist (it never hears the audio).
+  const getTrackInfo = async (track: { name: string; artists: string[] | string; album: string }) => {
+    setTrackInfo(null);
+    setAnalysis({ state: 'loading' });
     try {
-      const aiResponse = await fetch('/api/track-info', {
+      const response = await fetch('/api/track-info', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           trackName: track.name,
-          artists: track.artists.join(', '),
+          artists: Array.isArray(track.artists) ? track.artists.join(', ') : track.artists,
           album: track.album
         }),
       });
+      const body = await response.json().catch(() => null);
 
-      if (aiResponse.ok) {
-        const aiInfo = await aiResponse.json();
-        setTrackInfo(aiInfo);
+      if (response.ok && body?.available) {
+        setTrackInfo(body);
+        setAnalysis({ state: 'ready' });
+      } else {
+        setAnalysis({ state: 'unavailable', reason: body?.reason || 'Track analysis is unavailable right now.' });
       }
-    } catch (error) {
-      console.error('Failed to get track info:', error);
+    } catch {
+      setAnalysis({ state: 'unavailable', reason: 'Track analysis is unavailable right now.' });
     }
   };
   // Removed unused functions that referenced undefined 'player' variable
@@ -480,38 +516,31 @@ export default function MainVisualizer() {
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
       )}
 
-      {/* AI-Powered Generative Visualizer */}
-      {visualMode === 'generative' && trackInfo?.visualDNA && (
+      {/* Generative particle field */}
+      {visualMode === 'generative' && (
         <GenerativeVisualizer
           audioData={audioData}
-          visualDNA={trackInfo.visualDNA}
+          visualDNA={trackInfo?.visualDNA ?? DEFAULT_VISUAL_DNA}
           width={typeof window !== 'undefined' ? window.innerWidth : 1920}
           height={typeof window !== 'undefined' ? window.innerHeight : 1080}
         />
       )}
 
       {/* Simple Controls */}
-      <div className="absolute top-6 left-6 right-6 flex justify-between items-center">
+      <div className="absolute top-16 left-6 right-6 flex flex-wrap gap-2 justify-between items-center">
         {/* Visual Modes */}
         <div className="flex gap-2 bg-black/30 backdrop-blur-md rounded-full p-1">
-          {[
-            { mode: 'generative', icon: '🧬', label: 'AI Visual DNA' },
-            { mode: 'kaleidoscope', icon: '🔮', label: 'Kaleidoscope' },
-            { mode: 'neural', icon: '🧠', label: 'Neural Network' },
-            { mode: 'plasma', icon: '⚡', label: 'Plasma Field' },
-            { mode: 'fractal', icon: '🌿', label: 'Fractal Tree' },
-            { mode: 'liquid', icon: '💧', label: 'Liquid Flow' }
-          ].map(({ mode, icon, label }) => (
+          {MODES.map(({ mode, label }) => (
             <button
               key={mode}
-              onClick={() => setVisualMode(mode as any)}
+              onClick={() => setVisualMode(mode)}
+              aria-pressed={visualMode === mode}
               className={`px-3 py-2 rounded-full text-sm font-medium transition-all ${visualMode === mode
                 ? 'bg-white/20 text-white'
                 : 'text-white/60 hover:text-white hover:bg-white/10'
                 }`}
-              title={label}
             >
-              {icon}
+              {label}
             </button>
           ))}
         </div>
@@ -544,11 +573,11 @@ export default function MainVisualizer() {
           <div className="bg-black/40 backdrop-blur-xl rounded-2xl p-4 border border-white/10">
             <div className="flex items-center gap-4">
               <img
-                src={currentTrack.image || '/placeholder-album.png'}
+                src={currentTrack.image || '/placeholder-album.svg'}
                 alt={currentTrack.album}
                 className="w-12 h-12 rounded-lg"
                 onError={(e) => {
-                  (e.target as HTMLImageElement).src = '/placeholder-album.png';
+                  (e.target as HTMLImageElement).src = '/placeholder-album.svg';
                 }}
               />
               <div className="flex-1 min-w-0">
@@ -624,12 +653,12 @@ export default function MainVisualizer() {
 
       {/* Settings Panel */}
       <AnimatePresence>
-        {showSettings && trackInfo && (
+        {showSettings && (
           <motion.div
             initial={{ opacity: 0, x: 300 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 300 }}
-            className="absolute top-20 right-6 bg-black/40 backdrop-blur-xl rounded-2xl p-4 border border-white/10 w-64"
+            className="absolute top-32 right-6 bg-black/40 backdrop-blur-xl rounded-2xl p-4 border border-white/10 w-64"
           >
             <h3 className="text-white font-semibold mb-3">Track Info</h3>
             <div className="space-y-2 text-sm">
@@ -663,36 +692,51 @@ export default function MainVisualizer() {
                 </>
               )}
 
-              {/* Track Metadata */}
-              {trackInfo?.energy && (
-                <div className="flex justify-between">
-                  <span className="text-gray-300">Energy</span>
-                  <span className="text-orange-400">{Math.round(trackInfo.energy * 100)}%</span>
-                </div>
-              )}
-              {trackInfo?.valence && (
-                <div className="flex justify-between">
-                  <span className="text-gray-300">Mood</span>
-                  <span className="text-green-400">{Math.round(trackInfo.valence * 100)}%</span>
-                </div>
-              )}
-              {trackInfo?.tempo && (
-                <div className="flex justify-between">
-                  <span className="text-gray-300">BPM</span>
-                  <span className="text-blue-400">{Math.round(trackInfo.tempo)}</span>
-                </div>
-              )}
-              {trackInfo?.genre && (
-                <div className="flex justify-between">
-                  <span className="text-gray-300">Genre</span>
-                  <span className="text-purple-400">{trackInfo.genre}</span>
-                </div>
-              )}
-              {trackInfo?.description && (
-                <div className="mt-3 pt-3 border-t border-white/10">
-                  <p className="text-gray-300 text-xs">{trackInfo.description}</p>
-                </div>
-              )}
+              {/* Track analysis: an estimate from the title and artist, never from the audio */}
+              <div className="mt-3 pt-3 border-t border-white/10">
+                <p className="text-white/80 font-medium mb-2">Track analysis</p>
+                {analysis.state === 'loading' && (
+                  <p className="text-gray-400 text-xs">Analysing...</p>
+                )}
+                {analysis.state === 'unavailable' && (
+                  <p className="text-gray-400 text-xs">Analysis unavailable. {analysis.reason}</p>
+                )}
+                {analysis.state === 'idle' && (
+                  <p className="text-gray-400 text-xs">Play a track to analyse it.</p>
+                )}
+                {analysis.state === 'ready' && trackInfo && (
+                  <div className="space-y-2">
+                    {typeof trackInfo.energy === 'number' && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-300">Energy</span>
+                        <span className="text-orange-400">{Math.round(trackInfo.energy * 100)}%</span>
+                      </div>
+                    )}
+                    {typeof trackInfo.valence === 'number' && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-300">Positivity</span>
+                        <span className="text-green-400">{Math.round(trackInfo.valence * 100)}%</span>
+                      </div>
+                    )}
+                    {typeof trackInfo.tempo === 'number' && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-300">BPM (est.)</span>
+                        <span className="text-blue-400">{Math.round(trackInfo.tempo)}</span>
+                      </div>
+                    )}
+                    {trackInfo.genre && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-300">Genre</span>
+                        <span className="text-purple-400">{trackInfo.genre}</span>
+                      </div>
+                    )}
+                    {trackInfo.description && (
+                      <p className="text-gray-300 text-xs">{trackInfo.description}</p>
+                    )}
+                    <p className="text-gray-500 text-xs">Estimated by Gemini from the title and artist, not from the audio.</p>
+                  </div>
+                )}
+              </div>
 
               {/* Error Display */}
               {error && (
