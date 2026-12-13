@@ -13,7 +13,7 @@ const ui = {
   liveUpload: $('live-upload'), liveDemo: $('live-demo'), mic: $('mic'), playAlong: $('play-along'),
   fullscreen: $('fullscreen'), modes: [...document.querySelectorAll('[data-visual-mode]')],
   tempo: $('live-tempo'), beatDot: $('beat-dot'), sourceSpotify: $('source-spotify'), sourceNote: $('source-note'),
-  spotify: $('spotify'),
+  spotify: $('spotify'), visualPause: $('visual-pause'),
 };
 // Use one raster backend for repeated edits and PNG readbacks in the same session.
 const ink = ui.sleeve.getContext('2d', { alpha: false, willReadFrequently: true });
@@ -969,6 +969,36 @@ for (const button of ui.modes) {
   });
 }
 
+// Visuals follow the system reduced-motion setting until the listener picks Play or Pause.
+const motionKey = 'waveline.visuals';
+let visualsChoice = null;
+try {
+  const saved = localStorage.getItem(motionKey);
+  if (saved === 'play' || saved === 'pause') visualsChoice = saved;
+} catch {
+  // Storage can be unavailable; the choice then lasts for this visit.
+}
+
+function syncVisuals() {
+  const paused = visualsChoice ? visualsChoice === 'pause' : reducedMotion.matches;
+  visualizer.setPaused(paused);
+  ui.visualPause.textContent = paused ? 'Play visuals' : 'Pause visuals';
+  ui.visualPause.title = paused && !visualsChoice ? 'Paused because your device asks for reduced motion' : '';
+  ui.listener.dataset.visuals = paused ? 'paused' : 'playing';
+}
+
+ui.visualPause.addEventListener('click', () => {
+  visualsChoice = ui.visualPause.textContent === 'Play visuals' ? 'play' : 'pause';
+  try {
+    localStorage.setItem(motionKey, visualsChoice);
+  } catch {
+    // Keep the in-memory choice.
+  }
+  syncVisuals();
+  ui.announcement.textContent = visualsChoice === 'play' ? 'Visuals playing.' : 'Visuals paused.';
+});
+reducedMotion.addEventListener('change', syncVisuals);
+
 const theaterSiblings = [document.querySelector('.site-bar'), $('spotify'), $('cover-studio')];
 function syncFullscreen() {
   const active = document.fullscreenElement === ui.listener || ui.listener.classList.contains('is-theater');
@@ -1113,6 +1143,7 @@ window.addEventListener('pageshow', event => {
   display(position * 1000);
   visualizer.start();
 });
+syncVisuals();
 visualizer.start();
 
 try {
