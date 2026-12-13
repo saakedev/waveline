@@ -10,6 +10,8 @@
   const MAX_BPM = 190;
   // Below this normalised autocorrelation the pulse is too weak to call a tempo.
   const MIN_CONFIDENCE = 0.3;
+  // How strong the half period must be, relative to the chosen one, to win.
+  const HALF_RATIO = 0.8;
   const LOW_HZ = 30;
   const HIGH_HZ = 160;
 
@@ -74,6 +76,16 @@
       }
     }
     if (best < 0) return null;
+
+    // A steady beat correlates just as well at twice its period, and the prior
+    // can't tell 87 from 174. When the half period is nearly as strong, the
+    // pulse really is there, so take the faster reading.
+    let half = -1;
+    for (let lag = Math.max(minLag, Math.floor(best / 2) - 1); lag <= Math.min(maxLag, Math.ceil(best / 2) + 1); lag++) {
+      if (correlation[lag] < correlation[lag - 1] || correlation[lag] < correlation[lag + 1]) continue;
+      if (half < 0 || correlation[lag] > correlation[half]) half = lag;
+    }
+    if (half > 0 && correlation[half] >= HALF_RATIO * correlation[best]) best = half;
 
     // Confidence is how far the chosen period stands above the typical lag. A real
     // pulse swings between strong peaks and near-zero troughs; ripple and drift

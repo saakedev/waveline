@@ -69,6 +69,13 @@ test('measures the tempo of decoded kick patterns', () => {
   }
 });
 
+test('reads fast music at full tempo, not half', () => {
+  for (const bpm of [160, 174, 180, 186]) {
+    const result = beat.analyzeBuffer([kicks(bpm, 20, 44100)], 44100);
+    assert.ok(result && Math.abs(result.bpm - bpm) <= 1, `${bpm} BPM measured as ${result?.bpm}`);
+  }
+});
+
 test('keeps the beat under noise and at low level', () => {
   const noise = random(3);
   const noisy = beat.analyzeBuffer([kicks(124, 20, 44100, () => .3 * (noise() - .5))], 44100);
@@ -132,6 +139,8 @@ test('live tracker finds onsets and tempo from analyser frames', () => {
   assert.equal(steady.tempo?.bpm, 120);
   const demo = live(kicks(107.14, 14, rate), rate, 14);
   assert.equal(demo.tempo?.bpm, 107);
+  const fast = live(kicks(174, 14, rate), rate, 14);
+  assert.ok(Math.abs(fast.tempo?.bpm - 174) <= 1, `live 174 BPM measured as ${fast.tempo?.bpm}`);
 });
 
 test('live tracker stays on "detecting" without a pulse', () => {
