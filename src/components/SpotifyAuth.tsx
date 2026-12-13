@@ -11,11 +11,6 @@ export default function SpotifyAuth({ onAuthSuccess }: SpotifyAuthProps) {
   const [clientId, setClientId] = useState<string | null>(null);
   const [setupError, setSetupError] = useState<string | null>(null);
 
-  const REDIRECT_URI = typeof window !== 'undefined' 
-    ? `${window.location.origin}/callback`
-    : 'http://localhost:3000/callback';
-  const SCOPES = 'streaming user-read-playback-state user-modify-playback-state user-read-currently-playing user-read-private';
-
   // Get client ID and check auth status
   useEffect(() => {
     const initialize = async () => {
@@ -51,20 +46,12 @@ export default function SpotifyAuth({ onAuthSuccess }: SpotifyAuthProps) {
 
   const handleLogin = () => {
     if (!clientId) {
-      console.error('Spotify Client ID not available');
       return;
     }
 
     setIsAuthenticating(true);
-    
-    const authUrl = `https://accounts.spotify.com/authorize?` +
-      `client_id=${clientId}&` +
-      `response_type=code&` +
-      `redirect_uri=${encodeURIComponent(REDIRECT_URI)}&` +
-      `scope=${encodeURIComponent(SCOPES)}&` +
-      `show_dialog=true`;
-    
-    window.location.href = authUrl;
+    // The server creates the OAuth `state` and redirects to Spotify.
+    window.location.href = '/api/auth/login';
   };
 
   return (
