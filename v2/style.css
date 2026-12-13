@@ -411,12 +411,12 @@ legend { padding: 0 0 8px; }
   :root { --motion: 290ms; }
 }
 
-/* === features: tempo readout (owned by the features work; keep visual tweaks in the palette blocks) === */
+/* === features: tempo readout === */
 .tempo-readout { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-#live-tempo { color: #c1d0e2; font: .72rem/1.4 var(--mono); font-variant-numeric: tabular-nums; }
-#live-tempo[data-state="steady"] { color: var(--signal); }
-.beat-dot { width: 8px; height: 8px; border-radius: 50%; background: #c1d0e240; }
-.beat-dot[data-beat="true"] { background: var(--signal); }
+#live-tempo { color: var(--muted); font: .72rem/1.4 var(--mono); font-variant-numeric: tabular-nums; }
+#live-tempo[data-state="steady"] { color: var(--accent); }
+.beat-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
+.beat-dot[data-beat="true"] { background: var(--accent); }
 @media (max-width: 600px) {
   #live-levels { display: none; }
   #live-tempo { font-size: .6875rem; }
