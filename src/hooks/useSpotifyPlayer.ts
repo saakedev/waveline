@@ -14,7 +14,10 @@ declare global {
 }
 
 interface SpotifyPlayer {
+  // The SDK passes a different payload per event, so listeners stay loosely typed.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   addListener: (event: string, callback: (...args: any[]) => void) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   removeListener: (event: string, callback?: (...args: any[]) => void) => void;
   connect: () => Promise<boolean>;
   disconnect: () => void;
@@ -36,7 +39,7 @@ interface SpotifyPlayer {
 interface SpotifyPlayerState {
   context: {
     uri: string;
-    metadata: any;
+    metadata: unknown;
   };
   disallows: {
     pausing: boolean;
@@ -114,7 +117,7 @@ export function useSpotifyPlayer() {
   const analyserRef = useRef<AnalyserNode | null>(null);
   const animationFrameRef = useRef<number | undefined>(undefined);
   const playerRef = useRef<SpotifyPlayer | null>(null);
-  const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const sdkLoadedRef = useRef<boolean>(false);
   const deviceIdRef = useRef<string | null>(null);
   const audioConnectionAttemptRef = useRef<boolean>(false);
@@ -142,7 +145,7 @@ export function useSpotifyPlayer() {
       if (data && data.item) {
         const track: TrackInfo = {
           name: data.item.name,
-          artists: data.item.artists.map((artist: any) => artist.name),
+          artists: data.item.artists.map((artist: { name: string }) => artist.name),
           album: data.item.album.name,
           image: data.item.album.images[0]?.url,
           duration_ms: data.item.duration_ms,
@@ -199,7 +202,7 @@ export function useSpotifyPlayer() {
   const initializeAudioContext = useCallback(async () => {
     try {
       if (!audioContextRef.current) {
-        audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+        audioContextRef.current = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
         analyserRef.current = audioContextRef.current.createAnalyser();
         analyserRef.current.fftSize = 256; // This gives us 128 frequency bins
         analyserRef.current.smoothingTimeConstant = 0.8;
@@ -297,7 +300,7 @@ export function useSpotifyPlayer() {
               channelCount: 2
             },
             preferCurrentTab: true // Prioritize current tab
-          } as any);
+          } as DisplayMediaStreamOptions);
           
           if (stream.getAudioTracks().length > 0) {
             console.log('✓ Got tab audio stream, connecting to analyser...');
@@ -305,9 +308,9 @@ export function useSpotifyPlayer() {
             // Create audio source from the captured stream
             const source = audioContextRef.current.createMediaStreamSource(stream);
             
-            // Connect: captured audio -> analyser -> speakers
+            // Captured audio -> analyser only. The tab is already playing it, so
+            // routing it to the speakers again would double the sound.
             source.connect(analyserRef.current);
-            analyserRef.current.connect(audioContextRef.current.destination);
             
             sourceRef.current = source;
             
@@ -323,7 +326,7 @@ export function useSpotifyPlayer() {
         console.warn('Tab audio capture failed:', displayError);
         
         // Check if user denied permission
-        if (displayError.name === 'NotAllowedError') {
+        if (displayError instanceof DOMException && displayError.name === 'NotAllowedError') {
           setState(prev => ({ 
             ...prev, 
             error: 'Audio capture permission denied - using simulated visualization' 
@@ -345,8 +348,8 @@ export function useSpotifyPlayer() {
           });
           
           const source = audioContextRef.current.createMediaStreamSource(stream);
+          // Analyse only; sending the mic to the speakers would cause feedback.
           source.connect(analyserRef.current);
-          analyserRef.current.connect(audioContextRef.current.destination);
           
           sourceRef.current = source;
           
@@ -400,7 +403,7 @@ export function useSpotifyPlayer() {
       
       // Step 3: Connect to real audio (this will prompt for tab audio sharing)
       console.log('Connecting to audio stream...');
-      await connectAudioAnalyser(playerRef.current);
+      await connectAudioAnalyser(playerRef.current ?? undefined);
       
       console.log('✅ Audio visualization activated!');
       
@@ -468,7 +471,7 @@ export function useSpotifyPlayer() {
         const track = state.track_window.current_track;
         const trackInfo: TrackInfo = {
           name: track.name,
-          artists: track.artists.map(artist => artist.name),
+          artists: track.artists.map((artist: { name: string }) => artist.name),
           album: track.album.name,
           image: track.album.images[0]?.url,
           duration_ms: track.duration_ms,
@@ -597,15 +600,15 @@ export function useSpotifyPlayer() {
 
   // Get real-time audio data from Web Audio API or fallback to simulated
   const updateAudioData = useCallback(() => {
-    const hasRealAudio = !!sourceRef.current && analyserRef.current;
-    
-    if (hasRealAudio && state.isPlaying) {
+    const analyser = sourceRef.current ? analyserRef.current : null;
+
+    if (analyser && state.isPlaying) {
       // Use real audio analysis
-      const bufferLength = analyserRef.current.frequencyBinCount; // 128 frequency bins
+      const bufferLength = analyser.frequencyBinCount; // 128 frequency bins
       const frequencies = new Uint8Array(bufferLength);
       
       try {
-        analyserRef.current.getByteFrequencyData(frequencies);
+        analyser.getByteFrequencyData(frequencies);
         
         // Calculate audio levels from real frequency data
         const bassEnd = Math.floor(bufferLength * 0.1); // First 10% for bass
@@ -681,7 +684,7 @@ export function useSpotifyPlayer() {
           setState(prev => ({ ...prev, error: 'No active Spotify device found' }));
         }
       }
-    } catch (error) {
+    } catch {
       setState(prev => ({ ...prev, error: 'Playback control unavailable' }));
     }
   }, [state.isPlaying, initializeAudioContext]);

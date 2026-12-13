@@ -527,7 +527,7 @@ export default function MainVisualizer() {
       )}
 
       {/* Simple Controls */}
-      <div className="absolute top-6 left-6 right-6 flex justify-between items-center">
+      <div className="absolute top-16 left-6 right-6 flex flex-wrap gap-2 justify-between items-center">
         {/* Visual Modes */}
         <div className="flex gap-2 bg-black/30 backdrop-blur-md rounded-full p-1">
           {MODES.map(({ mode, label }) => (
@@ -573,11 +573,11 @@ export default function MainVisualizer() {
           <div className="bg-black/40 backdrop-blur-xl rounded-2xl p-4 border border-white/10">
             <div className="flex items-center gap-4">
               <img
-                src={currentTrack.image || '/placeholder-album.png'}
+                src={currentTrack.image || '/placeholder-album.svg'}
                 alt={currentTrack.album}
                 className="w-12 h-12 rounded-lg"
                 onError={(e) => {
-                  (e.target as HTMLImageElement).src = '/placeholder-album.png';
+                  (e.target as HTMLImageElement).src = '/placeholder-album.svg';
                 }}
               />
               <div className="flex-1 min-w-0">
@@ -658,7 +658,7 @@ export default function MainVisualizer() {
             initial={{ opacity: 0, x: 300 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 300 }}
-            className="absolute top-20 right-6 bg-black/40 backdrop-blur-xl rounded-2xl p-4 border border-white/10 w-64"
+            className="absolute top-32 right-6 bg-black/40 backdrop-blur-xl rounded-2xl p-4 border border-white/10 w-64"
           >
             <h3 className="text-white font-semibold mb-3">Track Info</h3>
             <div className="space-y-2 text-sm">
