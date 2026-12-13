@@ -1,8 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { authConfigErrorResponse, getAuthCookie } from '@/lib/auth';
+import { clientIp, rateLimit } from '@/lib/rateLimit';
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
+// Each call spends Gemini quota, so keep it to signed-in listeners and a
+// handful of requests per minute per IP.
+const LIMIT_PER_MINUTE = 10;
+
 export async function POST(request: NextRequest) {
+  const limited = rateLimit(`track-info:${clientIp(request)}`, LIMIT_PER_MINUTE, 60_000);
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: 'Too many requests. Try again in a minute.' },
+      { status: 429, headers: { 'Retry-After': String(limited.retryAfterSeconds) } }
+    );
+  }
+
+  try {
+    if (!(await getAuthCookie())) {
+      return NextResponse.json({ error: 'Sign in with Spotify first' }, { status: 401 });
+    }
+  } catch (error) {
+    return authConfigErrorResponse(error) ?? NextResponse.json({ error: 'Authentication failed' }, { status: 500 });
+  }
+
   try {
     if (!GEMINI_API_KEY) {
       throw new Error('GEMINI_API_KEY not configured');
