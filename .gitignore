@@ -1,0 +1,13 @@
+node_modules/
+dist/
+shots/
+target/
+desktop/gen/
+*.log
+.env*
+.DS_Store
+Thumbs.db
+.impeccable/
+.playwright-mcp/
+/v2/
+/v3/
