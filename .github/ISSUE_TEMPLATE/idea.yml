@@ -1,0 +1,8 @@
+name: An idea
+description: A scene you can see before you, or something that is missing
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes: { label: What should it do?, description: For a scene, what is the one thing you would recognise from across the room, and what does the music do to it? }
+    validations: { required: true }

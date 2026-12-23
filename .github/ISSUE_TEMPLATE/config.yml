@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Open Waveline
+    url: https://studio.saake.dev/waveline/
+    about: Try it in the browser first

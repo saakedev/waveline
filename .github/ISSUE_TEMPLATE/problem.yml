@@ -1,0 +1,21 @@
+name: Something is broken
+description: It stopped, it stutters, it hears nothing, or it looks wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened?, description: What did you do, what did you expect, and what came instead? }
+    validations: { required: true }
+  - type: dropdown
+    id: where
+    attributes: { label: Where?, options: [The Windows app, Chrome, Edge, Firefox, Safari, A phone] }
+    validations: { required: true }
+  - type: input
+    id: sound
+    attributes: { label: What was playing?, placeholder: Spotify in another tab, an MP3 file, a game… }
+  - type: input
+    id: machine
+    attributes: { label: Computer and graphics card, placeholder: Windows 11, RTX 3060 }
+  - type: textarea
+    id: more
+    attributes: { label: Screenshot or recording }
