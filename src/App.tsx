@@ -93,7 +93,6 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <div className="app" data-source={from} data-resting={resting || undefined} data-panel={panel || undefined} data-tv={tv.on || undefined}>
         <canvas ref={canvas} className="stage" aria-hidden="true" />
-        {!works && <p className="no-gl">This browser cannot draw the stage because WebGL 2 is off. The music still plays.</p>}
         <header className="top" data-tauri-drag-region={app ? true : undefined}>
           <a className="brand" href="./" aria-label="Waveline, start"><Mark live /><span>Waveline</span></a>
           <button className="round quiet" type="button" aria-label="Shortcuts" title="Shortcuts (?)" aria-expanded={panel === 'keys'} onClick={() => show('keys')}><Icon name="keys" /></button>
@@ -109,6 +108,7 @@ export function App() {
           <AnimatePresence>{from === 'rest' && <Welcome key="welcome" />}</AnimatePresence>
           <Title />
         </main>
+        {!works && <p className="no-gl">This browser cannot draw the stage because WebGL 2 is off. The music still plays.</p>}
         <Panels />
         <AnimatePresence>{from !== 'rest' && <Deck key="deck" />}</AnimatePresence>
         <Guide />

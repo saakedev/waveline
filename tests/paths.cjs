@@ -43,13 +43,13 @@ let browser;
   const trouble = page => page.locator('.guide .trouble').textContent({ timeout: 5000 }).catch(() => 'nothing shown');
 
   const sharing = [
-    ['cancelled share', () => { navigator.mediaDevices.getDisplayMedia = async () => { throw new DOMException('', 'NotAllowedError'); }; }, /No tab was shared/],
+    ['cancelled share', () => { navigator.mediaDevices.getDisplayMedia = async () => { throw new DOMException('', 'NotAllowedError'); }; }, /Nothing was shared/],
     ['share without sound', () => { navigator.mediaDevices.getDisplayMedia = async () => document.createElement('canvas').getContext('2d').canvas.captureStream(); }, /without its sound/],
     ['share not possible', () => { navigator.mediaDevices.getDisplayMedia = async () => { throw new DOMException('', 'NotReadableError'); }; }, /would not share/],
   ];
-  // node tests/paths.cjs [ways|sizes]; the two can run side by side.
+  // node tests/paths.cjs [ways|files|sizes]; they can run side by side.
   const part = process.argv[2];
-  if (part !== 'sizes') await Promise.all([
+  if (!part || part === 'ways') await Promise.all([
     ...sharing.map(async ([name, before, words]) => {
       const page = await open({}, before);
       await listen(page);
@@ -74,9 +74,21 @@ let browser;
       check('tab goes live', /Live/.test(await page.locator('body').innerText()), await page.locator('body').innerText());
       await page.evaluate(() => window.shared.dispatchEvent(new Event('ended')));
       const said = await trouble(page);
-      check('tab stopped sharing', /stopped sharing/.test(said), said);
+      check('tab stopped sharing', /sharing stopped/.test(said), said);
     })(),
     (async () => {
+      const page = await open();
+      const seen = [];
+      for (let i = 0; i < 7; i++) {
+        await page.keyboard.press('Tab');
+        seen.push(await page.evaluate(() => { const el = document.activeElement; if (el === document.body) return ['', true]; const style = getComputedStyle(el); return [el.getAttribute('aria-label') || el.textContent.trim().slice(0, 20), style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0 || style.boxShadow !== 'none']; }));
+      }
+      check('keyboard focus is always visible', seen.every(([name, ring]) => !name || ring), seen);
+      const names = await page.evaluate(() => [...document.querySelectorAll('button, a, input')].filter(el => !(el.getAttribute('aria-label') || el.textContent.trim() || el.labels?.length || el.type === 'file')).map(el => el.outerHTML.slice(0, 90)));
+      check('every control has a name', names.length === 0, names);
+    })(),
+  ]);
+  if (!part || part === 'files') {
       const page = await open({ reducedMotion: 'reduce' });
       await choose(page, [{ name: 'First song.wav', mimeType: 'audio/wav', buffer: wav() }, { name: 'Second song.wav', mimeType: 'audio/wav', buffer: wav() }]);
       await page.waitForTimeout(2500);
@@ -101,20 +113,8 @@ let browser;
       await page.waitForTimeout(800);
       const said = await page.locator('.notes').innerText().catch(() => '');
       check('a file that is not music is explained', said.length > 5, said);
-    })(),
-    (async () => {
-      const page = await open();
-      const seen = [];
-      for (let i = 0; i < 7; i++) {
-        await page.keyboard.press('Tab');
-        seen.push(await page.evaluate(() => { const el = document.activeElement; if (el === document.body) return ['', true]; const style = getComputedStyle(el); return [el.getAttribute('aria-label') || el.textContent.trim().slice(0, 20), style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0 || style.boxShadow !== 'none']; }));
-      }
-      check('keyboard focus is always visible', seen.every(([name, ring]) => !name || ring), seen);
-      const names = await page.evaluate(() => [...document.querySelectorAll('button, a, input')].filter(el => !(el.getAttribute('aria-label') || el.textContent.trim() || el.labels?.length || el.type === 'file')).map(el => el.outerHTML.slice(0, 90)));
-      check('every control has a name', names.length === 0, names);
-    })(),
-  ]);
-  if (part !== 'ways') for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1024, 640]]) {
+  }
+  if (!part || part === 'sizes') for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1024, 640]]) {
       const page = await open({ viewport: { width, height } });
       const out = () => page.evaluate(() => [...document.querySelectorAll('button, a, h1, input[type=range]')].filter(el => { const b = el.getBoundingClientRect(); return b.width && getComputedStyle(el).visibility !== 'hidden' && (b.right > innerWidth + 1 || b.left < -1 || b.bottom > innerHeight + 1 || b.top < -1); }).map(el => (el.getAttribute('aria-label') || el.textContent).slice(0, 24)));
       const start = await out();

@@ -42,7 +42,7 @@ The app opens its own copy of the page and no website. The page gets one object 
 | --- | --- |
 | `node tests/start.cjs` | that the page opens, draws and plays |
 | `node tests/controls.cjs [spotify\|free\|tab\|songs\|tv\|trip\|skins]` | volume, queue, TV mode, trips, skins, and Spotify against a stand-in |
-| `node tests/paths.cjs [ways\|sizes]` | cancelled and silent shares, files, queue, keyboard, small screens |
+| `node tests/paths.cjs [ways\|files\|sizes]` | cancelled and silent shares, files, queue, keyboard, small screens |
 | `node tests/tab.cjs` | listening to a real second tab, and the clip it saves |
 | `node tests/clip.cjs` | a clip with sound |
 | `node tests/smooth.cjs`, `open.cjs`, `two.cjs` | freezes, how long a scene takes to open, and hours with a second screen |

@@ -30,7 +30,7 @@ a { color: inherit; }
 html[data-lit] .stage { opacity: 1; }
 .top, .welcome { transition: opacity .5s; }
 html:not([data-dressed]) :is(.top, .welcome) { opacity: 0; }
-.no-gl { position: absolute; inset: 40% 0 auto; text-align: center; color: var(--soft); }
+.no-gl { position: absolute; pointer-events: none; inset: 112px 24px auto; text-align: center; text-wrap: balance; color: var(--soft); }
 
 /* The pointer's light on the edge of a control. */
 .lit { position: relative; }
