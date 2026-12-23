@@ -3,10 +3,9 @@
 <p align="center"><strong>See what you’re hearing.</strong><br>Waveline turns the music you are playing into light, for a dark room and a big screen.</p>
 <p align="center">
   <a href="https://studio.saake.dev/waveline/"><strong>Open Waveline</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><strong>Download for Windows</strong></a> &nbsp;·&nbsp;
   <a href="docs/SCENES.md">Make a scene</a>
 </p>
-<p align="center"><a href="https://github.com/saakedev/waveline/actions/workflows/ci.yml"><img src="https://github.com/saakedev/waveline/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="https://github.com/saakedev/waveline/releases/latest"><img src="https://img.shields.io/github/v/release/saakedev/waveline" alt="Latest release"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/saakedev/waveline" alt="MIT License"></a></p>
+<p align="center"><a href="https://github.com/saakedev/waveline/actions/workflows/ci.yml"><img src="https://github.com/saakedev/waveline/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/saakedev/waveline" alt="MIT License"></a></p>
 
 ![A planet of light melting into the next scene as the song breaks open](docs/images/hero.webp)
 
@@ -17,13 +16,12 @@
 
 | | What it hears | What you do |
 | --- | --- | --- |
-| **[Windows app](https://github.com/saakedev/waveline/releases/latest)** | Everything the computer plays: Spotify, YouTube, games, all of it. It shows the song and its cover, and pause and next work. | Press **Listen to this computer** once. After that it listens whenever it opens. |
 | **[In the browser](https://studio.saake.dev/waveline/)**, Chrome or Edge on a computer | One tab, or the whole computer | Press **Listen to a tab** and leave the sound switched on in the window that opens |
 | **Any modern browser**, phones too | Your own files (MP3, WAV, FLAC, OGG, M4A), the microphone or the built-in demos | Open a file, or press **Play a demo** |
 
 No account, no sign-up. The sound stays on your computer: nothing is uploaded, recorded or measured.
 
-The app is not signed yet, so Windows may say it protected your PC. Press **More info**, then **Run anyway**, or [build it yourself](#build-it-yourself).
+**Coming in v1:** a Windows app that hears everything the computer plays, with no tab to share. Waveline is being rebuilt in Rust for it, the app and the page alike. Until then you can [build today’s app yourself](#build-it-yourself).
 
 ## What it does
 
@@ -79,7 +77,7 @@ The app only hears the whole computer on Windows so far. Help with macOS and Lin
 
 ## About Spotify
 
-You don’t need to log in to see Spotify’s music: the app hears it, and so does the page when you share its tab. The page also has a Spotify login that plays your playlists right there. It is limited to a few invited accounts, because Spotify only opens it to everybody after a review.
+You don’t need to log in to see Spotify’s music: play it in a tab and share that tab. The page also has a Spotify login that plays your playlists right there. It is limited to a few invited accounts, because Spotify only opens it to everybody after a review.
 
 Waveline is not affiliated with Spotify, YouTube or anyone else named here.
 
