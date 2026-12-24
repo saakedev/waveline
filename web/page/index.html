@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Waveline: free music visualizer for Windows, Spotify and YouTube</title>
-  <meta name="description" content="See what you’re hearing. A free, open source music visualizer for Windows with native Spotify support. Or try it in your browser with any tab, your own songs or the microphone.">
+  <meta name="description" content="Free, open-source music visualizer for Windows with native Spotify support. Try it online with a song, the microphone or a YouTube tab. No account needed.">
   <link rel="canonical" href="https://wavelineapp.com/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Waveline">
@@ -16,7 +16,21 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="A planet of coloured grains bursting with a song, and the words: See what you’re hearing.">
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Waveline","url":"https://wavelineapp.com/","description":"A free music visualizer in the browser. It turns the sound of a shared tab, your own songs or a microphone into light.","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript and WebGL 2. Listening to another tab needs Chrome or Edge on a computer.","image":"https://wavelineapp.com/share.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Saake","url":"https://saake.dev/"},"sameAs":"https://github.com/saakedev/waveline"}</script>
+  <meta name="twitter:title" content="Waveline | Free music visualizer for Windows and the web">
+  <meta name="twitter:description" content="Play a song and watch a planet of light follow the beat. Try it in your browser or get the Windows app with native Spotify support.">
+  <meta name="twitter:image" content="https://wavelineapp.com/share.jpg">
+  <meta name="twitter:image:alt" content="A planet of glowing grains moving with a song in Waveline.">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {"@type":"WebSite","@id":"https://wavelineapp.com/#website","url":"https://wavelineapp.com/","name":"Waveline","inLanguage":"en","creator":{"@id":"https://saake.dev/#saake"}},
+      {"@type":"Person","@id":"https://saake.dev/#saake","name":"Saake","url":"https://saake.dev/","sameAs":"https://github.com/saakedev"},
+      {"@type":"WebApplication","@id":"https://wavelineapp.com/#browser","name":"Waveline","url":"https://wavelineapp.com/","description":"Visualize a song, a shared browser tab or the microphone on your device.","browserRequirements":"JavaScript and WebGL 2. Sharing a tab needs Chrome or Edge on a computer.","operatingSystem":"Any","applicationCategory":"MultimediaApplication","isAccessibleForFree":true,"offers":{"@type":"Offer","price":0,"priceCurrency":"USD"},"image":"https://wavelineapp.com/share.jpg","sameAs":"https://github.com/saakedev/waveline","author":{"@id":"https://saake.dev/#saake"}},
+      {"@type":"SoftwareApplication","@id":"https://wavelineapp.com/#windows","name":"Waveline for Windows","url":"https://wavelineapp.com/#app","applicationCategory":"MultimediaApplication","operatingSystem":"Windows","description":"A free music visualizer with native Spotify support, a living wallpaper and a floating player.","isAccessibleForFree":true,"downloadUrl":"https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe","releaseNotes":"https://github.com/saakedev/waveline/releases/latest","license":"https://github.com/saakedev/waveline/blob/main/LICENSE","image":"https://wavelineapp.com/share.jpg","offers":{"@type":"Offer","price":0,"priceCurrency":"USD"},"author":{"@id":"https://saake.dev/#saake"}}
+    ]
+  }
+  </script>
   <meta name="theme-color" content="#000000">
   <meta name="color-scheme" content="dark">
   <link rel="icon" href="./mark.svg" type="image/svg+xml">
@@ -31,7 +45,7 @@
   <div id="shade" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   <main id="start">
     <nav id="links" aria-label="Waveline elsewhere">
-      <a class="chip lit star" href="https://github.com/saakedev/waveline" target="_blank" rel="noopener"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.160 19.490c.5.090.680-.220.680-.480v-1.700c-2.780.6-3.370-1.340-3.370-1.340-.450-1.160-1.110-1.470-1.110-1.470-.910-.620.070-.610.070-.610 1 .070 1.530 1.030 1.530 1.030.890 1.530 2.340 1.090 2.910.830.090-.650.350-1.090.630-1.340-2.220-.250-4.560-1.110-4.560-4.940 0-1.090.390-1.980 1.030-2.680-.1-.250-.450-1.270.1-2.650 0 0 .840-.270 2.750 1.030a9.600 9.600 0 0 1 5 0c1.910-1.300 2.750-1.030 2.750-1.030.550 1.380.2 2.400.1 2.650.640.7 1.030 1.590 1.030 2.680 0 3.840-2.340 4.690-4.570 4.940.360.310.680.920.680 1.850v2.750c0 .270.180.580.690.480A10 10 0 0 0 12 2z"/></svg><span class="wide">Star on GitHub</span><b data-stars aria-label="stars" hidden></b></a>
+      <a class="chip lit star" aria-label="Star Waveline on GitHub" href="https://github.com/saakedev/waveline" target="_blank" rel="noopener"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.160 19.490c.5.090.680-.220.680-.480v-1.700c-2.780.6-3.370-1.340-3.370-1.340-.450-1.160-1.110-1.470-1.110-1.470-.910-.620.070-.610.070-.610 1 .070 1.530 1.030 1.530 1.030.890 1.530 2.340 1.090 2.910.830.090-.650.350-1.090.630-1.340-2.220-.250-4.560-1.110-4.560-4.940 0-1.090.390-1.980 1.030-2.680-.1-.250-.450-1.270.1-2.650 0 0 .840-.270 2.750 1.030a9.600 9.600 0 0 1 5 0c1.910-1.300 2.750-1.030 2.750-1.030.550 1.380.2 2.400.1 2.650.640.7 1.030 1.590 1.030 2.680 0 3.840-2.340 4.690-4.570 4.940.360.310.680.920.680 1.850v2.750c0 .270.180.580.690.480A10 10 0 0 0 12 2z"/></svg><span>Star<span class="wide"> on GitHub</span></span><b data-stars aria-label="stars" hidden></b></a>
       <a class="chip lit get windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe">Download<span class="wide">&nbsp;for Windows</span></a>
     </nav>
     <section id="hero" class="hero" data-look="">
@@ -140,6 +154,7 @@
           <button class="chip lit" type="button" data-do="top">Back to the top</button>
         </p>
         <p class="fine"><a href="https://github.com/saakedev/waveline/blob/main/docs/SCENES.md" target="_blank" rel="noopener">Make a scene</a> <a href="https://github.com/saakedev/waveline/issues/new/choose" target="_blank" rel="noopener">Report a problem</a></p>
+        <p class="fine guides">Guides <a href="./spotify-visualizer.html">Spotify</a> <a href="./visualize-music-online.html">Browser audio</a> <a href="./music-wallpaper-windows.html">Wallpaper</a></p>
       </div>
       <footer>
         <a class="saake-credit" href="https://saake.dev/" target="_blank" rel="noopener">Made with care by <strong>Saake</strong><svg aria-hidden="true" focusable="false" viewBox="0 0 600 600" fill="currentColor"><path transform="translate(0 650) scale(1 -1)" d="M186 90 104 148 151 216Q165 236 185 256Q205 276 226 293Q246 311 262 323L259 329Q239 330 213 332Q186 335 159 340Q132 345 110 353L33 381L67 476L144 448Q167 440 191 426Q215 412 237 396Q260 381 275 368L280 372Q275 392 267 418Q260 445 255 473Q250 502 250 527V610H350V527Q350 502 345 473Q340 445 333 418Q326 392 319 372L324 368Q340 381 362 397Q384 412 408 426Q432 440 455 448L533 476L567 381L489 353Q468 345 441 340Q414 335 388 332Q361 330 341 329L338 322Q354 310 374 293Q395 275 415 255Q435 236 448 216L496 148L414 90L365 159Q352 178 340 204Q328 230 318 255Q309 281 303 300H296Q291 281 281 255Q271 230 259 204Q247 178 233 159Z"/></svg></a>

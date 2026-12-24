@@ -160,7 +160,14 @@ html:not([data-windows]):not([data-tabs]) .demo { order: -1; flex-basis: 100%; m
 .desk:not([data-show=player]) .paper, .desk:not([data-show=wallpaper]) .icons, .desk:not([data-show=lights]) .board, .desk:not([data-show=spotify]) .songs-of, .desk:not([data-show=save]) .keep, .desk:is([data-show=save], [data-show=lights]) .bar { opacity: 0; }
 
 /* ---------- Who made it ---------- */
-#start #open { grid-template-rows: 1fr auto; gap: 48px; }
+#start #open { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 48px; }
+#open .guides { display: flex; flex-wrap: wrap; align-items: center; gap: 0 17px; margin-top: 8px; }
+#open .guides a { display: inline-flex; align-items: center; min-height: 40px; margin-right: 0; }
+@media (max-width: 425px) {
+  #open .saake-credit { font-size: clamp(20px, 6.2vw, 25px); }
+  #start #open .big { padding-inline: 17px; font-size: 16px; gap: 8px; max-width: 100%; }
+  #open .big [data-stars] { padding-left: 8px; }
+}
 footer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px 40px; padding-top: 26px; border-top: 1px solid var(--hair); }
 footer p { font-size: 16px; color: var(--soft); } footer p a { color: var(--white); text-underline-offset: 3px; }
 .saake-credit { display: inline-flex; align-items: center; gap: .26em; min-height: 44px; font-size: clamp(25px, 4vw, 60px); font-weight: 480; font-stretch: 112%; letter-spacing: -.04em; line-height: 1.1; white-space: nowrap; text-decoration: none; }
