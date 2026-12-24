@@ -51,7 +51,7 @@ The page is for trying it. The app is the real thing.
 | **Hears** | One tab, shared again every time | Everything your PC plays, or only Spotify |
 | **Starts** | When you open the page | By itself, with Windows, if you like |
 | **On your desktop** | | A living wallpaper, and a small player that floats on top |
-| **Saves** | The next 15 seconds | Also the 30 seconds that just happened. Press <kbd>B</kbd> |
+| **Saves** | The next 15 seconds | Also the 30 seconds that just happened. Press <kbd>B</kbd> once to switch it on, and again whenever something looked great |
 | **When you walk away** | | Your music gets the whole screen |
 | **Keyboard and mouse** | | Glow along, through Windows, Razer Synapse or [OpenRGB](https://openrgb.org) |
 
