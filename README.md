@@ -8,8 +8,8 @@
 </p>
 
 <p align="center">
-  Play anything on your PC and watch it turn into light.<br>
-  Spotify, YouTube, games, all of it. Free, no account, nothing leaves your computer.
+  A music visualizer for Windows with <b>native Spotify support</b>. Press play and watch it turn into light.<br>
+  YouTube, games and everything else too. Free, no account, nothing leaves your computer.
 </p>
 
 <p align="center">
@@ -48,7 +48,8 @@ The page is for trying it. The app is the real thing.
 
 | | In the browser | The app for Windows |
 | --- | --- | --- |
-| **Hears** | One tab, shared again every time | Everything your PC plays, or only Spotify |
+| **Spotify** | Share its tab, again every time | Native. Press play, and only Spotify gets in, with the name of the song |
+| **Everything else** | Your own songs, a tab or the microphone | Whatever your PC plays |
 | **Starts** | When you open the page | By itself, with Windows, if you like |
 | **On your desktop** | | A living wallpaper, and a small player that floats on top |
 | **Saves** | The next 15 seconds | Also the 30 seconds that just happened. Press <kbd>B</kbd> once to switch it on, and again whenever something looked great |
@@ -57,7 +58,7 @@ The page is for trying it. The app is the real thing.
 
 [Download it](https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe), open it, play something. That is all.
 
-The app is not signed yet, so Windows may say it protected your PC. Press **More info**, then **Run anyway**. Everything it does is in this repository, and every release comes with a checksum. Twice a day it asks GitHub for a newer version, and you can switch that off.
+The app is not signed yet, so Windows may say it protected your PC. Press **More info**, then **Run anyway**. Everything it does is in this repository, and every release comes with a checksum. It keeps itself up to date from the releases here, never during a song, and you can switch that off. [What changed](CHANGELOG.md) says what every version brought.
 
 ## It listens to the song
 
@@ -99,3 +100,5 @@ If it made your music look good, **give it a star**. That is how other people fi
 Waveline is not affiliated with Spotify, YouTube or anyone else named here. The page also has a Spotify login for a few invited accounts, because Spotify only opens it to everybody after a review. You don’t need it: share the tab or use the app.
 
 [MIT](LICENSE). [What others made](THIRD-PARTY.md) keeps its own licence. The typeface is [Mona Sans](https://github.com/github/mona-sans), under the SIL Open Font License.
+
+<p align="center"><a href="https://saake.dev/"><img src="docs/images/saake.svg" height="40" alt="Made with care by Saake"></a></p>
