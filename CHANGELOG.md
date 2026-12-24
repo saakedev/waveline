@@ -1,0 +1,45 @@
+# What changed
+
+The numbers say how much is new:
+
+- **1.2.1**, the last number: something was fixed.
+- **1.3**, the middle number: something new to play with.
+- **2.0**, the first number: a whole new Waveline.
+
+The app updates itself. The page has no number, it is always the newest.
+
+## 1.2: Updates by itself
+
+**New**
+
+- Waveline keeps itself up to date. A new version moves in when you close it, open it or have left it alone for a while, and never during a song. You can switch that off in Settings.
+- The planet dances while it waits for your music, and always greets you first.
+- The logo is bigger, and moves all the time.
+
+**Better**
+
+- An update is checked and complete before the old version goes, so a power cut can't leave you without Waveline.
+- Installing over the very first Waveline for Windows clears away the 250 MB it left behind.
+- A new start page, with everything the app does shown live.
+
+## 1.1: The planet is the star
+
+**New**
+
+- Living wallpaper: Waveline behind your icons, moving with whatever plays.
+- Missed something good? Press **B** once to switch it on. From then on **B** saves the 30 seconds that just happened.
+- A small player that floats on top of everything else.
+- Walk away while music plays and it gets the whole screen.
+- Your keyboard and mouse glow along, through Windows, Razer Synapse or OpenRGB.
+- "Feeling spooky?" is a switch now. Off, and nobody comes.
+
+**Better**
+
+- Only the good scenes are left. Sixteen are out until they are good enough.
+- Changing scenes and skins quickly no longer mixes up their colours.
+
+## 1.0: The first one
+
+- 21 scenes and 31 skins that follow the beat, the build-up and the drop.
+- The app hears everything your computer plays, or only one app, such as Spotify.
+- TV mode, and clips of fifteen seconds.

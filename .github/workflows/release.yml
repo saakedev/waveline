@@ -1,10 +1,13 @@
-# A tag like v1 or v1.2.0 builds the app and puts it on the releases page. What the tag says becomes the notes.
+# A new version in Cargo.toml becomes a release by itself: built, tried on a clean Windows, and put on the releases page
+# with what CHANGELOG.md says about it.
 name: Release
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: [Cargo.toml]
 permissions:
   contents: write
+concurrency: release
 jobs:
   windows:
     runs-on: windows-latest
@@ -12,24 +15,42 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+      - name: Is this version out already?
+        id: version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          name=${version%.0}
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          if gh release view "v$name" > /dev/null 2>&1; then
+            echo "Waveline $name is out."
+            exit
+          fi
+          echo "new=yes" >> "$GITHUB_OUTPUT"
+          # From its heading to the next one.
+          awk -v name="$name" '/^## / { on = ($2 == name ":"); if (on) { sub(/^## [^ ]+ /, ""); print > "title.txt"; next } } on' CHANGELOG.md > notes.txt
+          [ -s title.txt ] && [ -s notes.txt ] || { echo "CHANGELOG.md says nothing about $name."; exit 1; }
       - uses: Swatinem/rust-cache@v2
-      - name: The tag and the app agree on the version
+        if: steps.version.outputs.new
+      - name: Build it
+        if: steps.version.outputs.new
         run: |
-          version="v$(cargo pkgid -p waveline | sed 's/.*[#@]//')"
-          [ "$version" = "$GITHUB_REF_NAME" ] || [ "$version" = "$GITHUB_REF_NAME.0" ] || [ "$version" = "$GITHUB_REF_NAME.0.0" ]
-      - run: cargo build --release --locked -p waveline
-        env:
-          # Nothing else has to be installed for it.
-          RUSTFLAGS: -C target-feature=+crt-static
-      - name: Put it on the releases page
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          cargo build --release --locked -p waveline
           # The same file: under this name it installs itself.
           cp target/release/waveline.exe Waveline-Setup.exe
           sha256sum Waveline-Setup.exe > Waveline-Setup.exe.sha256
-          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Waveline $GITHUB_REF_NAME" --notes-from-tag
-          gh release upload "$GITHUB_REF_NAME" Waveline-Setup.exe Waveline-Setup.exe.sha256 --clobber
+        env:
+          # Nothing else has to be installed for it.
+          RUSTFLAGS: -C target-feature=+crt-static
+      - name: Install it, update it and take it off again
+        if: steps.version.outputs.new
+        run: .github/installs.sh Waveline-Setup.exe
+      - name: Put it on the releases page
+        if: steps.version.outputs.new
+        run: |
+          cat .github/ABOUT-A-RELEASE.md >> notes.txt
+          name=${{ steps.version.outputs.name }}
+          gh release create "v$name" --target "$GITHUB_SHA" --title "Waveline $name: $(cat title.txt)" --notes-file notes.txt Waveline-Setup.exe Waveline-Setup.exe.sha256
