@@ -7,31 +7,37 @@ pub struct Skin {
     pub light: &'static str,
     pub texture: &'static str,
     pub trail: &'static str,
+    /// Only for whoever asked to be frightened.
+    pub spooky: bool,
 }
 
 const fn skin(id: &'static str, name: &'static str, light: &'static str, texture: &'static str, trail: &'static str) -> Skin {
-    Skin { id, name, light, texture, trail }
+    Skin { id, name, light, texture, trail, spooky: false }
+}
+
+const fn spooky(id: &'static str, name: &'static str, light: &'static str, texture: &'static str, trail: &'static str) -> Skin {
+    Skin { spooky: true, ..skin(id, name, light, texture, trail) }
 }
 
 pub static SKINS: [Skin; 31] = [
     skin("bare", "Bare", "heat", "clean", "none"),
     skin("meltdown", "Meltdown", "turns", "clean", "melt"),
-    skin("haunted", "Haunted", "silver", "clean", "ghosts"),
+    spooky("haunted", "Haunted", "silver", "clean", "ghosts"),
     skin("acid", "Acid trip", "acid", "clean", "rainbow"),
     skin("temple", "Temple", "gold", "clean", "mandala"),
     skin("wormhole", "Wormhole", "black", "clean", "tunnel"),
-    skin("seance", "Séance", "silver", "film", "smoke"),
+    spooky("seance", "Séance", "silver", "film", "smoke"),
     skin("window", "Rose window", "oil", "mirror", "none"),
     skin("poster", "Blacklight poster", "black", "print", "none"),
-    skin("drowned", "Drowned", "deep", "clean", "smoke"),
+    spooky("drowned", "Drowned", "deep", "clean", "smoke"),
     skin("glasshouse", "Behind glass", "turns", "glass", "none"),
-    skin("autopsy", "Autopsy", "blood", "etch", "none"),
+    spooky("autopsy", "Autopsy", "blood", "etch", "none"),
     skin("drain", "Down the drain", "candy", "clean", "whirl"),
-    skin("curse", "Cursed tape", "infra", "tape", "ghosts"),
+    spooky("curse", "Cursed tape", "infra", "tape", "ghosts"),
     skin("north", "Northern sky", "aurora", "clean", "ghosts"),
     skin("reactor", "Reactor", "venom", "tube", "ghosts"),
-    skin("afterlife", "Afterlife", "ice", "ghost", "none"),
-    skin("slaughter", "Bloodbath", "blood", "clean", "melt"),
+    spooky("afterlife", "Afterlife", "ice", "ghost", "none"),
+    spooky("slaughter", "Bloodbath", "blood", "clean", "melt"),
     skin("stadium", "Stadium", "turns", "wall", "none"),
     skin("runes", "Runes", "gold", "glyph", "none"),
     skin("kaleido", "Kaleidoscope", "acid", "mirror", "tunnel"),
@@ -40,11 +46,11 @@ pub static SKINS: [Skin; 31] = [
     skin("prism", "Broken prism", "ice", "prism", "ghosts"),
     skin("arcade", "Arcade", "venom", "bitmap", "none"),
     skin("pelt", "Pelt", "gold", "fur", "smoke"),
-    skin("infested", "Infested", "venom", "insects", "none"),
+    spooky("infested", "Infested", "venom", "insects", "none"),
     skin("pool", "Black pool", "deep", "water", "smoke"),
     skin("copper", "Beaten copper", "heat", "relief", "none"),
     skin("slick", "Oil slick", "oil", "oil", "rainbow"),
-    skin("tissue", "Living tissue", "infra", "cells", "none"),
+    spooky("tissue", "Living tissue", "infra", "cells", "none"),
 ];
 
 #[cfg(test)]

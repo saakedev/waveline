@@ -16,7 +16,7 @@ use glutin::display::GetGlDisplay;
 use glutin::prelude::*;
 use glutin::surface::{SurfaceAttributesBuilder, WindowSurface};
 use stage::gl::{Gl, Kind, Target};
-use stage::scenes::{Entry, SCENES};
+use stage::scenes::{Entry, RESTING, SCENES};
 use stage::skins::{Skin, SKINS};
 use stage::Engine;
 use std::cell::Cell;
@@ -140,8 +140,8 @@ impl Ask {
         let gl = engine.gl();
         let (mut now, mut bad) = (0.0, vec![]);
         for id in self.scene.split(',') {
-            let entry = SCENES.iter().chain(TORTURE).find(|entry| entry.id == id).ok_or_else(|| format!("there is no {id}"))?;
-            let own = Skin { id: "own light", name: "", light: entry.light, texture: "clean", trail: "none" };
+            let entry = SCENES.iter().chain(&RESTING).chain(TORTURE).find(|entry| entry.id == id).ok_or_else(|| format!("there is no {id}"))?;
+            let own = Skin { id: "own light", name: "", light: entry.light, texture: "clean", trail: "none", spooky: false };
             let skins: Vec<&Skin> = match self.skins.iter().map(String::as_str).collect::<Vec<_>>()[..] {
                 ["own"] => vec![&own],
                 ["worn"] => [&own].into_iter().chain(SKINS.iter().filter(|skin| entry.wears.contains(&skin.id))).collect(),
@@ -229,6 +229,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let every = |list: &[Entry]| list.iter().map(|entry| entry.id).collect::<Vec<_>>().join(",");
     let scene = match scene.as_str() {
         "all" => every(&SCENES),
+        "resting" => every(&RESTING),
         "torture" => every(TORTURE),
         _ => scene,
     };

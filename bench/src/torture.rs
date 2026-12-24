@@ -23,6 +23,7 @@ macro_rules! pictures {
             mood: &[],
             light: "heat",
             wears: &[],
+            spooky: false,
             make: |kit| {
                 let source = concat!(
                     "#version 300 es\nprecision highp float; in vec2 uv; out vec4 color; uniform float time;\nvoid main() { color = vec4(",

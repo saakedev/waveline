@@ -27,8 +27,8 @@ pub struct Settings {
     pub held: bool,
     /// Somebody has read what a dark room full of this can do.
     pub warned: bool,
-    /// Someone may be standing in the dark.
-    pub company: bool,
+    /// The dark side: its scenes and skins, and somebody who may be standing in a dark room.
+    pub spooky: bool,
     /// What the app listened to last: `everything`, or the name of a program.
     pub hears: String,
     /// What only the app has: see [`Own`].
@@ -106,7 +106,7 @@ impl Default for Settings {
             volume: 0.8,
             held: false,
             warned: false,
-            company: true,
+            spooky: false,
             hears: String::new(),
             own: Own::default(),
         }
@@ -123,7 +123,7 @@ impl Settings {
         let word = |name: &str| saved[name].as_str().unwrap_or_default();
         let part = |name: &str, usual: f64| saved[name].as_f64().map_or(usual, |value| value.clamp(0.0, 1.0));
         let yes = |name: &str, usual: bool| saved[name].as_bool().unwrap_or(usual);
-        Self {
+        let mut settings = Self {
             scene: SCENES.iter().map(|scene| scene.id).find(|id| *id == word("scene")).unwrap_or(usual.scene),
             light: lights().iter().map(|light| light.id).chain([COVER]).find(|id| *id == word("light")).unwrap_or(usual.light),
             texture: TEXTURES.iter().map(|texture| texture.id).find(|id| *id == word("texture")).unwrap_or(usual.texture),
@@ -133,17 +133,22 @@ impl Settings {
             volume: part("volume", usual.volume),
             held: yes("held", usual.held),
             warned: yes("warned", usual.warned),
-            company: yes("company", usual.company),
+            spooky: yes("spooky", usual.spooky),
             hears: word("hears").to_string(),
             own: Own::read(&saved["own"]),
+        };
+        // The colours of a scene that is gone do not go to another one.
+        if settings.scene != word("scene") {
+            (settings.light, settings.texture, settings.trail) = (usual.light, usual.texture, usual.trail);
         }
+        settings
     }
 
     pub fn write(&self) -> String {
         json!({
             "scene": self.scene, "light": self.light, "texture": self.texture, "trail": self.trail, "intensity": self.intensity,
             "auto": PACES.iter().find(|(pace, _)| Some(*pace) == self.auto).map_or("", |(_, name)| name),
-            "volume": self.volume, "held": self.held, "warned": self.warned, "company": self.company, "hears": self.hears,
+            "volume": self.volume, "held": self.held, "warned": self.warned, "spooky": self.spooky, "hears": self.hears,
             "own": self.own.write(),
         })
         .to_string()
@@ -219,8 +224,25 @@ impl Show {
     }
 
     pub fn step_scene(&mut self, by: isize) {
-        let at = SCENES.iter().position(|scene| scene.id == self.settings.scene).unwrap_or(0);
-        self.set_scene(SCENES[(at as isize + by).rem_euclid(SCENES.len() as isize) as usize].id);
+        let all: Vec<_> = SCENES.iter().filter(|scene| self.settings.spooky || !scene.spooky).collect();
+        let at = all.iter().position(|scene| scene.id == self.settings.scene).unwrap_or(0);
+        self.set_scene(all[(at as isize + by).rem_euclid(all.len() as isize) as usize].id);
+    }
+
+    /// Lets the dark scenes and skins in, or sends them all away.
+    pub fn set_spooky(&mut self, spooky: bool) {
+        self.settings.spooky = spooky;
+        if !spooky {
+            if self.scene().spooky {
+                self.set_scene(SCENES[0].id);
+            }
+            if self.skin().is_some_and(|skin| skin.spooky) {
+                (self.settings.light, self.settings.texture, self.settings.trail) = (self.scene().light, "clean", "none");
+            }
+        }
+        // It picks from other scenes from now on.
+        self.director = None;
+        self.direct();
     }
 
     /// The skin that is on, if what is on is one.
@@ -234,8 +256,9 @@ impl Show {
     }
 
     pub fn step_skin(&mut self, by: isize) {
-        let at = self.skin().and_then(|worn| SKINS.iter().position(|skin| skin.id == worn.id)).map_or(-1, |at| at as isize);
-        self.wear(&SKINS[(at + by).rem_euclid(SKINS.len() as isize) as usize]);
+        let all: Vec<_> = SKINS.iter().filter(|skin| self.settings.spooky || !skin.spooky).collect();
+        let at = self.skin().and_then(|worn| all.iter().position(|skin| skin.id == worn.id)).map_or(-1, |at| at as isize);
+        self.wear(all[(at + by).rem_euclid(all.len() as isize) as usize]);
     }
 
     /// The light that is on. `cover` falls back to the scene's own while there is no cover.
@@ -298,7 +321,8 @@ impl Show {
             (None, director) => *director = None,
             (Some(pace), Some(director)) => director.set_pace(pace),
             (Some(pace), director) => {
-                let specs = SCENES.iter().map(|scene| Spec { id: scene.id, energy: scene.energy, mood: scene.mood }).collect();
+                let allowed = SCENES.iter().filter(|scene| self.settings.spooky || !scene.spooky);
+                let specs = allowed.map(|scene| Spec { id: scene.id, energy: scene.energy, mood: scene.mood }).collect();
                 *director = Some(Director::new(specs, self.settings.scene, pace));
             }
         }
@@ -309,7 +333,10 @@ impl Show {
         let on = self.skin().map(|skin| skin.id);
         let own = self.scene().wears;
         let wild = (self.chance)() >= 0.72;
-        let fresh: Vec<&Skin> = SKINS.iter().filter(|skin| (wild || own.contains(&skin.id)) && !self.worn.contains(&skin.id) && Some(skin.id) != on).collect();
+        // Whoever asked for the dark side sees it more often than not.
+        let dark = self.settings.spooky && (self.chance)() < 0.6;
+        let fits = |skin: &&Skin| if dark { skin.spooky } else { (wild || own.contains(&skin.id)) && (self.settings.spooky || !skin.spooky) };
+        let fresh: Vec<&Skin> = SKINS.iter().filter(fits).filter(|skin| !self.worn.contains(&skin.id) && Some(skin.id) != on).collect();
         if fresh.is_empty() {
             return;
         }
@@ -362,7 +389,7 @@ impl Show {
         let mut now = Told {
             settings: self.settings.clone(),
             // Somebody else is only ever in the room when it is dark.
-            company: self.settings.company && (self.dark || self.wall),
+            company: self.settings.spooky && (self.dark || self.wall),
             // The desktop is where somebody works, and nobody there has been asked either.
             strobe: self.strobe && !self.calm && !self.settings.own.backdrop,
             cover: self.cover.as_ref().map(|cover| cover.stops),
@@ -410,8 +437,15 @@ mod tests {
 
     #[test]
     fn settings_come_back() {
-        let mut settings =
-            Settings { scene: "cobra", light: "venom", auto: Some(Pace::Quick), volume: 0.3, warned: true, hears: "spotify.exe".into(), ..Settings::default() };
+        let mut settings = Settings {
+            scene: "strings",
+            light: "venom",
+            auto: Some(Pace::Quick),
+            volume: 0.3,
+            warned: true,
+            hears: "spotify.exe".into(),
+            ..Settings::default()
+        };
         assert_eq!(Settings::read(&settings.write()), settings);
         settings.auto = None;
         assert_eq!(Settings::read(&settings.write()), settings);
@@ -428,8 +462,8 @@ mod tests {
     #[test]
     fn a_scene_brings_its_colours_until_it_is_dressed() {
         let mut show = show();
-        show.set_scene("cobra");
-        assert_eq!(show.settings.light, "venom");
+        show.set_scene("crowd");
+        assert_eq!(show.settings.light, "acid");
         show.wear(&SKINS[4]);
         show.set_scene("planet");
         assert_eq!(show.skin().map(|skin| skin.id), Some(SKINS[4].id));
@@ -438,6 +472,7 @@ mod tests {
     #[test]
     fn stepping_comes_round() {
         let mut show = show();
+        show.set_spooky(true);
         for _ in SCENES.iter() {
             show.step_scene(1);
         }
@@ -447,6 +482,23 @@ mod tests {
         show.wear(&SKINS[0]);
         show.step_skin(-1);
         assert_eq!(show.skin().map(|skin| skin.id), Some(SKINS[SKINS.len() - 1].id));
+    }
+
+    #[test]
+    fn nothing_frightens_whoever_did_not_ask_for_it() {
+        let mut show = show();
+        for _ in 0..60 {
+            show.step_scene(1);
+            show.step_skin(1);
+            assert!(!show.scene().spooky && !show.skin().unwrap().spooky);
+            show.dress();
+            assert!(show.skin().is_none_or(|skin| !skin.spooky));
+        }
+        show.set_spooky(true);
+        show.set_scene("stairs");
+        show.wear(SKINS.iter().find(|skin| skin.id == "haunted").unwrap());
+        show.set_spooky(false);
+        assert!(!show.scene().spooky && show.skin().is_none_or(|skin| !skin.spooky));
     }
 
     #[test]

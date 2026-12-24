@@ -7,7 +7,7 @@ use std::sync::mpsc::{channel, Receiver};
 macro_rules! pictures {
     ($folder:literal: $($id:literal)*) => { [$((concat!($folder, "/", $id), include_bytes!(concat!("../../../public/", $folder, "/", $id, ".webp")) as &[u8])),*] };
 }
-static OF_SCENES: [(&str, &[u8]); 21] = pictures!("scenes": "planet" "fever" "skull" "lure" "swarm" "medusa" "throat" "moth" "strings" "cobra" "bloom" "dolls" "crawl" "vessels" "melt" "shadows" "wrath" "mushrooms" "carousel" "stairs" "crowd");
+static OF_SCENES: [(&str, &[u8]); 5] = pictures!("scenes": "planet" "crowd" "strings" "melt" "stairs");
 static OF_SKINS: [(&str, &[u8]); 31] = pictures!("skins": "bare" "meltdown" "haunted" "acid" "temple" "wormhole" "seance" "window" "poster" "drowned" "glasshouse" "autopsy" "drain" "curse" "north" "reactor" "afterlife" "slaughter" "stadium" "runes" "kaleido" "heatcam" "loom" "prism" "arcade" "pelt" "infested" "pool" "copper" "slick" "tissue");
 
 pub fn unpack() -> Receiver<(String, ColorImage)> {
