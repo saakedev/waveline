@@ -1,0 +1,72 @@
+@font-face {
+  font-family: "Mona Sans";
+  src: url("./fonts/MonaSans.ttf") format("truetype");
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+}
+:root { color-scheme: dark; --paper: #fff8ee; --note: #bfbab5; --hair: #322f2c; --accent: #ffbe8b; }
+body { background: #000; margin: 0; color: var(--paper); font: 450 17px/1.56 "Mona Sans", system-ui, sans-serif; }
+body.north { --accent: #88e9da; }
+* { box-sizing: border-box; }
+header, main, footer { width: min(1160px, 90%); margin-inline: auto; }
+header, footer, .actions, .brand, .action, .more { display: flex; align-items: center; }
+header, footer { justify-content: space-between; gap: 20px; }
+header { min-height: 84px; border-bottom: 1px solid var(--hair); }
+a { color: var(--paper); text-underline-offset: .24em; text-decoration-thickness: .06em; }
+a:hover { color: var(--accent); }
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 5px; }
+.brand { gap: 10px; text-decoration: none; font-weight: 680; font-stretch: 110%; letter-spacing: -.045em; font-size: 22px; }
+header > a, footer a { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; }
+.hero { padding-block: clamp(48px, 6.6vw, 92px); display: grid; grid-template-columns: 1.03fr 1fr; align-items: center; gap: 2vw; }
+.label { font-size: 15px; font-weight: 550; color: var(--accent); margin: 0 0 23px; }
+h1, h2, h3, p, figure, ol { margin: 0; }
+h1, h2 { text-wrap: balance; font-stretch: 112%; font-weight: 620; }
+h1 { font-size: clamp(45px, 5.9vw, 84px); letter-spacing: -.06em; line-height: .98; }
+h2 { font-size: clamp(30px, 3.45vw, 48px); letter-spacing: -.046em; line-height: 1.07; }
+h3 { font-size: clamp(20px, 2vw, 25px); line-height: 1.2; letter-spacing: -.028em; font-weight: 590; }
+p { color: var(--note); text-wrap: pretty; }
+strong { color: var(--paper); font-weight: 630; }
+.lede { font-size: clamp(17px, 1.55vw, 21px); line-height: 1.47; margin: 20px 0 25px; max-width: 40ch; }
+.actions { flex-wrap: wrap; gap: 8px 22px; font-size: 15px; }
+.actions a { display: inline-flex; align-items: center; min-height: 44px; }
+.action { padding: 12px 23px; border-radius: 100px; font-weight: 605; color: #100e0b; background: var(--paper); text-decoration: none; gap: 15px; }
+.action:hover { color: #100e0b; background: var(--accent); }
+.action span { font-size: 18px; line-height: 1; }
+.caution { max-width: 48ch; margin-top: 20px; font-size: 13px; color: #aaa49e; }
+figure img { display: block; width: 100%; height: auto; mask-image: radial-gradient(ellipse 66% 67%, #000 54%, transparent 93%); }
+figcaption { text-align: center; font-size: 13px; color: var(--note); margin-top: 10px; }
+section { padding-block: clamp(38px, 5.4vw, 70px); border-top: 1px solid var(--hair); display: grid; grid-template-columns: 4fr 7fr; gap: clamp(30px, 8vw, 108px); scroll-margin-top: 12px; }
+section p + p, section .actions { margin-top: 18px; }
+ol { list-style: none; padding: 0; counter-reset: steps; }
+li { position: relative; padding-left: 51px; counter-increment: steps; }
+li + li { margin-top: 33px; }
+li::before { content: counter(steps, decimal-leading-zero); font-variant-numeric: tabular-nums; color: var(--accent); position: absolute; left: 0; top: 0; font-size: 16px; }
+li p { margin-top: 9px; }
+.more { align-items: flex-start; flex-wrap: wrap; margin-top: 16px; gap: 0 24px; }
+.more a { display: inline-flex; align-items: center; min-height: 44px; }
+footer { flex-wrap: wrap; padding-block: 17px 24px; border-top: 1px solid var(--hair); }
+@media (max-width: 800px) {
+  header { min-height: 69px; }
+  .hero, section { grid-template-columns: minmax(0, 1fr); }
+  .hero { padding-block: 28px 36px; gap: 0; }
+  .hero figure { grid-row: 1; margin: 0 auto 21px; width: min(100%, 400px); }
+  figcaption { display: none; }
+  h1 { font-size: clamp(41px, 10vw, 66px); }
+  .label { font-size: 14px; margin-bottom: 15px; }
+  .lede { margin: 16px 0 20px; }
+  .caution { margin-top: 16px; }
+  section { gap: 22px; }
+  li { padding-left: 36px; }
+  .actions { gap: 5px 18px; }
+  .brand { font-size: 19px; gap: 6px; }
+  .brand img { width: 28px; height: 28px; }
+  header > a, footer a { font-size: 14px; }
+}
+@media (max-width: 380px) {
+  body { font-size: 16px; }
+  h1 { font-size: 38px; }
+  .hero figure { width: 88%; }
+  header, footer { gap: 8px; }
+  .action { padding-inline: 18px; }
+}
