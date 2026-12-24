@@ -7,3 +7,4 @@ target/
 Thumbs.db
 .impeccable/
 .playwright-mcp/
+models/__pycache__/
