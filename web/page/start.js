@@ -1,4 +1,4 @@
-// The one piece of JavaScript written by hand: a browser can't open a Rust program by itself.
+// A browser can't open a Rust program by itself. This and public/count.js are all the JavaScript written by hand.
 
 // What this browser can share decides which buttons there are, and they should be right from the start.
 const page = document.documentElement, is = names => names.test(navigator.userAgent);

@@ -70,3 +70,6 @@ footer { flex-wrap: wrap; padding-block: 17px 24px; border-top: 1px solid var(--
   header, footer { gap: 8px; }
   .action { padding-inline: 18px; }
 }
+button.action { border: 0; font: inherit; font-weight: 605; cursor: pointer; min-height: 44px; }
+.action[hidden] { display: none; }
+.hero.plain { grid-template-columns: minmax(0, 1fr); }

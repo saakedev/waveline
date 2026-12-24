@@ -9,7 +9,7 @@
 
 <p align="center">
   A music visualizer for Windows with <b>native Spotify support</b>. Press play and watch it turn into light.<br>
-  YouTube, games and everything else too. Free, no account, nothing leaves your computer.
+  YouTube, games and everything else too. Free, no account, and the sound never leaves your computer.
 </p>
 
 <p align="center">

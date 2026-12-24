@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What this site counts | Waveline</title>
+  <meta name="description" content="Waveline never sends your music anywhere. This website counts visits and button presses, without cookies, names or IP addresses. Here is all of it.">
+  <link rel="canonical" href="https://wavelineapp.com/privacy.html">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./guide.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./"><img src="./mark.svg" alt="" width="33" height="33">Waveline</a>
+    <a href="https://github.com/saakedev/waveline">View on GitHub</a>
+  </header>
+  <main>
+    <div class="hero plain">
+      <div>
+        <h1>Your music stays with you.</h1>
+        <p class="lede">What you play, share or say into the microphone is turned into light on your own device and never sent anywhere. I do count visits to this website, to know if anybody is here.</p>
+      </div>
+    </div>
+    <section>
+      <h2>What gets counted</h2>
+      <div>
+        <p>Which page was opened, and the site or link that led to it.</p>
+        <p>Which buttons were pressed: the demo, the download, a new look, whether it was a tab, a file or the microphone. Never which song.</p>
+        <p>Roughly how long the picture ran: 1, 5, 15, 30 or 60 minutes.</p>
+        <p>The country, the kind of device and browser, its language and the size of its screen.</p>
+      </div>
+    </section>
+    <section>
+      <h2>What doesn’t</h2>
+      <div>
+        <p>No cookies and no names. Your IP address is used for a moment to tell one visit from another and is not saved with it. The number made from it changes every month, so nobody can be followed for long.</p>
+        <p>The counting runs on my own server with <a href="https://github.com/umami-software/umami" target="_blank" rel="noopener">Umami</a>, which is open source. The numbers aren’t sold or shared. Cloudflare delivers the page to you, as it does for a large part of the web.</p>
+      </div>
+    </section>
+    <section>
+      <h2>Rather not?</h2>
+      <div>
+        <p id="now">If your browser sends “Do Not Track” or “Global Privacy Control”, you are already left out. You can also switch it off here, for this browser.</p>
+        <div class="actions"><button class="action" id="switch" type="button" hidden>Don’t count me</button></div>
+      </div>
+    </section>
+    <section>
+      <h2>The Windows app</h2>
+      <div>
+        <p>There is no counting in the app. Twice a day it asks GitHub whether there is a newer Waveline, and you can switch that off in Settings.</p>
+        <p>Everything here can be checked: <a href="./count.js" target="_blank" rel="noopener">this is the whole script that counts</a>.</p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <a href="./">Waveline</a>
+    <a href="https://saake.dev/">Made by Saake</a>
+  </footer>
+  <script type="module">
+    import { isOut, leave } from './count.js';
+    const button = document.getElementById('switch'), now = document.getElementById('now');
+    const show = () => {
+      const out = isOut();
+      button.hidden = out === 'browser';
+      button.textContent = out ? 'Count me again' : 'Don’t count me';
+      if (out === 'browser') now.textContent = 'Your browser asks not to be tracked, so you are left out.';
+      else now.textContent = out ? 'This browser is left out. Nothing it does here is counted.' : 'If your browser sends “Do Not Track” or “Global Privacy Control”, you are left out by itself. You can also switch it off here, for this browser.';
+    };
+    button.addEventListener('click', () => { leave(!isOut()); show(); });
+    show();
+  </script>
+</body>
+</html>
