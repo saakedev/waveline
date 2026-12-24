@@ -14,6 +14,10 @@ The app updates itself. The page has no number, it is always the newest.
 
 - Feeling spooky? Somebody may now stand in the picture in the normal window too. Rarely, and only if you switched it on.
 
+**Better**
+
+- The planet waits calmly now. Two slow rings, no jumping about before the music starts.
+
 ## 1.2: Updates by itself
 
 **New**
