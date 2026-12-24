@@ -60,6 +60,12 @@ The page is for trying it. The app is the real thing.
 
 The app is not signed yet, so Windows may say it protected your PC. Press **More info**, then **Run anyway**. Everything it does is in this repository, and every release comes with a checksum. It keeps itself up to date from the releases here, never during a song, and you can switch that off. [What changed](CHANGELOG.md) says what every version brought.
 
+### Get started
+
+- [Use Waveline with Spotify](https://wavelineapp.com/spotify-visualizer.html): pick **Only Spotify** on Windows, or share the Web Player tab.
+- [Visualize music in your browser](https://wavelineapp.com/visualize-music-online.html): try a song, a YouTube tab or the microphone.
+- [Set up a music-reactive wallpaper](https://wavelineapp.com/music-wallpaper-windows.html): put the planet behind your Windows desktop icons.
+
 ## It listens to the song
 
 Waveline finds the beat, the tempo, the build-up and the parts of a song, live. It holds its breath before the drop and breaks something open when it lands. Give it your own files and it reads ahead, so it knows the drop is coming before you do.
@@ -93,7 +99,7 @@ cargo run -p page -- --serve            # the page, at http://localhost:5188
 - **Bring it to macOS or Linux.** Hearing the whole computer only works on Windows so far. It is one file: [`app/src/native/ear.rs`](app/src/native/ear.rs).
 - **Found something broken?** [Tell me](https://github.com/saakedev/waveline/issues/new/choose).
 
-If it made your music look good, **give it a star**. That is how other people find it.
+If you like what Waveline does with your music, use **Star** at the top of this repository to save it for later.
 
 ## Small print
 
