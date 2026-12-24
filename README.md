@@ -49,7 +49,7 @@ There is a switch for that. The colours drain, things start to follow you, and o
 | --- | --- |
 | **Spotify** | Yes. The app hears it by itself, with the name of the song. In the browser, share its tab |
 | **YouTube, SoundCloud, Apple Music, games** | Yes. The app hears whatever your PC plays, or just the one app you pick |
-| **rekordbox, Serato, Traktor** | Yes, as long as the sound runs through your PC. If your controller keeps it to itself, pick what your mixer sends back in as the input. It listens; it doesn’t read your decks |
+| **rekordbox** and other DJ software | It should, while it plays through Windows’ own sound. With ASIO, or a controller that keeps the sound to itself, pick what your mixer sends back in. I haven’t tried it on real decks yet: [tell me how it goes](https://github.com/saakedev/waveline/issues/new/choose) |
 | **A turntable, a guitar, a synth** | Yes. Plug it in, press <kbd>O</kbd> and pick it |
 | **A Mac, a phone** | [In the browser](https://wavelineapp.com/), with a song of yours or the microphone. Chrome on a Mac can share a tab too |
 

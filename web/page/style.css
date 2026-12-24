@@ -116,6 +116,7 @@ h1 i { display: inline-block; font-style: normal; transform-origin: 50% 78%; wil
 .answers { display: grid; margin-top: 24px; max-width: 54ch; }
 .answers p { grid-area: 1 / 1; font-size: 18px; line-height: 1.5; color: var(--soft); text-wrap: pretty; opacity: 0; visibility: hidden; transition: opacity .3s; }
 .answers p[data-on] { opacity: 1; visibility: visible; }
+.answers a { color: var(--white); text-underline-offset: 3px; }
 .answers strong { color: var(--white); font-weight: 640; }
 .down { position: absolute; left: 50%; bottom: 10px; width: 44px; height: 44px; margin-left: -22px; display: grid; place-items: center; border-radius: 50%; color: var(--soft); }
 .down:hover { color: var(--white); background: rgb(255 248 238 / .1); }

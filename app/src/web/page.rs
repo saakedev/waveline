@@ -60,6 +60,13 @@ enum Bring {
     Failed,
 }
 
+/// The song that comes with the page: pressed and on its way, or the one in the queue that plays.
+#[derive(Clone, Copy)]
+enum Ours {
+    Coming,
+    Plays(u64),
+}
+
 pub struct Page {
     start: Element,
     desk: Desk,
@@ -90,7 +97,7 @@ pub struct Page {
     /// The words that ask for a song of one's own, since when the one of this page plays, and whether they were there.
     yours: Element,
     since: Option<Instant>,
-    ours: bool,
+    ours: Option<Ours>,
     asked: bool,
     /// Somebody just came back from Spotify's own page.
     back: bool,
@@ -109,23 +116,32 @@ fn every(what: &str) -> Vec<Element> {
     (0..all.length()).filter_map(|at| all.get(at)?.dyn_into().ok()).collect()
 }
 
-/// Whoever is on a phone gets the address over to their computer, any way they like.
-fn send(app: &mut App) {
+/// Whoever is on a phone gets the address over to their computer, any way they like. Has to begin inside the press, and
+/// says only what really happened.
+fn send() {
     const PLACE: &str = "https://wavelineapp.com/";
     let hands = js::window().navigator();
-    let words = find("#start [data-do=send] small");
-    let call =
-        |to: &JsValue, name: &str, with: &JsValue| js::get(to, name).dyn_into::<js_sys::Function>().ok().and_then(|run| run.call1(to, with).ok()).is_some();
+    let ask = |to: &JsValue, name: &str, with: &JsValue| -> Option<js_sys::Promise> {
+        js::get(to, name).dyn_into::<js_sys::Function>().ok()?.call1(to, with).ok()?.dyn_into().ok()
+    };
     let what = js::object([("title", "Waveline".into()), ("text", "The music visualizer for my PC".into()), ("url", PLACE.into())]);
-    if call(&hands, "share", &what) {
-        return;
-    }
-    let copied = call(&js::get(&hands, "clipboard"), "writeText", &PLACE.into());
-    let said = if copied { "Copied. Paste it to yourself." } else { "Open wavelineapp.com on your PC." };
-    words.set_text_content(Some(said));
-    if app.is_on() {
-        app.say(said);
-    }
+    let shared = ask(&hands, "share", &what);
+    let copied = if shared.is_none() { ask(&js::get(&hands, "clipboard"), "writeText", &PLACE.into()) } else { None };
+    spawn_local(async move {
+        let went = |asked: Option<js_sys::Promise>| async { JsFuture::from(asked.ok_or(JsValue::NULL)?).await };
+        if shared.is_some() {
+            match went(shared).await {
+                Ok(_) => return,
+                // They looked at it and chose nothing.
+                Err(why) if js::name_of(&why) == "AbortError" => return,
+                Err(_) => {}
+            }
+        }
+        let said = if went(copied).await.is_ok() { "Copied. Paste it to yourself." } else { "Open wavelineapp.com on your PC." };
+        for place in every("[data-send]") {
+            place.set_text_content(Some(said));
+        }
+    });
 }
 
 /// Without an answer the page just says nothing about it.
@@ -322,7 +338,7 @@ impl Page {
             struck: None,
             yours: find("#yours"),
             since: None,
-            ours: false,
+            ours: None,
             asked: false,
             back: spotify::start(),
         }
@@ -423,12 +439,16 @@ impl Page {
 
     /// Once the song that comes with the page had its moment, it asks for one of theirs. Once, and never over anything else.
     fn offer(&mut self, app: &App) {
-        let plays = self.ours && app.is_own() && app.panel == Panel::None && app.songs.playing();
-        if !app.is_on() {
-            self.since = None;
-        } else if plays && self.since.is_none() {
-            self.since = Some(Instant::now());
+        let song = app.songs.queue.current().map(|track| track.id).filter(|_| app.is_own() && app.songs.playing());
+        if let (Some(Ours::Coming), Some(id)) = (self.ours, song) {
+            (self.ours, self.since) = (Some(Ours::Plays(id)), Some(Instant::now()));
         }
+        // Stopped, or on to another one: whatever plays from then on is theirs.
+        let still = matches!(self.ours, Some(Ours::Plays(id)) if app.is_own() && app.songs.queue.current().is_some_and(|track| track.id == id));
+        if matches!(self.ours, Some(Ours::Plays(_))) && !still {
+            (self.ours, self.since) = (None, None);
+        }
+        let plays = still && song.is_some() && app.panel == Panel::None;
         if plays && !self.asked && self.since.is_some_and(|since| since.elapsed() > YOURS) {
             self.asked = true;
             mark(&self.yours, "data-on", true);
@@ -593,15 +613,16 @@ impl Page {
             }
             return;
         }
-        if self.yours.has_attribute("data-on") {
+        // That one says there what came of it.
+        if self.yours.has_attribute("data-on") && what != "send" {
             self.leave_be();
-            self.ours = false;
+            self.ours = None;
             if what == "files" {
                 return app.choose_instead();
             }
         }
         match what {
-            "send" => send(app),
+            "send" => send(),
             "top" => self.start.set_scroll_top(0),
             "tab" => app.listen(Source::Tab),
             "choose" => {
@@ -609,13 +630,16 @@ impl Page {
                 app.listen(Source::Tab);
             }
             "computer" => app.listen(Source::Everything),
-            "files" => app.choose(false),
+            "files" => {
+                self.ours = None;
+                app.choose(false);
+            }
             "microphone" => app.listen(Source::Microphone),
             "play" if self.song.is_some() => app.play_songs(),
             "play" => match &self.demo {
                 Some(place) if self.brings.get() == Bring::No => {
                     self.brings.set(Bring::Now);
-                    self.ours = true;
+                    self.ours = Some(Ours::Coming);
                     self.last.set_text_content(Some("One moment…"));
                     let (place, brings, to) = (place.clone(), self.brings.clone(), app.await_song());
                     spawn_local(async move {

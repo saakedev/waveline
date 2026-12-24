@@ -12,7 +12,7 @@ The app updates itself. The page has no number, it is always the newest.
 
 **New**
 
-- Listen to anything that is plugged in: a mixer, a turntable, a guitar, or one pair of speakers out of many. Press **O** and pick it. Waveline remembers it, and waits for it when it is unplugged.
+- Listen to anything that is plugged in: a mixer, a turntable, a guitar, or one pair of speakers out of many. Press **O** and pick it. It waits for it when it is unplugged, and goes on with it next time. Only a microphone never opens by itself.
 - On [wavelineapp.com](https://wavelineapp.com/) the planet is an instrument now. Touch it.
 - Feeling spooky? Somebody may now stand in the picture in the normal window too. Rarely, and only if you switched it on.
 

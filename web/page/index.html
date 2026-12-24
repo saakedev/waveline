@@ -57,8 +57,8 @@
       </div>
       <div class="ways">
         <button class="way first lit" type="button" data-do="play" data-song="{song}"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 5.200v13.600c0 .8.900 1.300 1.600.900l10.800-6.800c.6-.4.6-1.300 0-1.700L9.100 4.300c-.7-.4-1.600.1-1.600.9z"/></svg><span><strong dir="auto">Play a song</strong><small>Hear it and see it, right here</small></span></button>
-        <a class="way app lit windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span><strong>Get the Windows app</strong><small>Hears Spotify by itself. Free, 13 MB</small></span></a>
-        <button class="way send lit elsewhere alone" type="button" data-do="send"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.500h16v10.500H4zM9 19.500h6M12 13.500v-5M9.500 10.500L12 8l2.500 2.500"/></svg><span><strong>Send it to my PC</strong><small>The full app is free, for Windows</small></span></button>
+        <a class="way app lit windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span><strong>Get the Windows app</strong><small>Native Spotify support. Free, 13 MB</small></span></a>
+        <button class="way send lit elsewhere alone" type="button" data-do="send"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.500h16v10.500H4zM9 19.500h6M12 13.500v-5M9.500 10.500L12 8l2.500 2.500"/></svg><span><strong>Send it to my PC</strong><small data-send>The full app is free, for Windows</small></span></button>
         <div class="more">
           <span class="or">Or with your music</span>
           <button class="chip lit tabs" type="button" data-do="tab">A tab</button>
@@ -157,7 +157,7 @@
           <p data-about="spotify" data-on><strong>Yes.</strong> The Windows app hears Spotify by itself, and the name of the song comes along. In the browser, play Spotify in another tab and share that tab.</p>
           <p data-about="youtube"><strong>Yes.</strong> Share the tab it plays in, right here. The Windows app hears it without being asked.</p>
           <p data-about="apple-music"><strong>Yes.</strong> The Windows app hears any app that makes a sound. It can listen to just that one, too.</p>
-          <p data-about="rekordbox"><strong>Yes, on Windows,</strong> as long as the sound runs through your PC. If your controller keeps it to itself, pick what your mixer sends back in as the input. Waveline listens to the sound; it doesn’t read your decks.</p>
+          <p data-about="rekordbox"><strong>It should,</strong> while rekordbox plays through Windows’ own sound. With ASIO, or a controller that keeps the sound to itself, pick what your mixer sends back in. I haven’t tried it on real decks yet, so <a href="https://github.com/saakedev/waveline/issues/new/choose" target="_blank" rel="noopener">tell me how it goes</a>.</p>
           <p data-about="vinyl"><strong>Yes.</strong> Plug the record player into your PC and pick that input. Or press Microphone and let it hear the room.</p>
           <p data-about="guitar"><strong>Yes.</strong> Plug it in, pick the input in the Windows app, and play.</p>
           <p data-about="voice"><strong>Yes.</strong> Press Microphone and sing. Nothing is recorded.</p>
@@ -205,7 +205,7 @@
       <button class="chip lit tabs" type="button" data-do="tab">A tab</button>
       <button class="chip lit" type="button" data-do="files">A song file</button>
       <button class="chip lit" type="button" data-do="microphone">Microphone</button>
-      <button class="chip lit elsewhere alone" type="button" data-do="send">Send it to my PC</button>
+      <button class="chip lit elsewhere alone" type="button" data-do="send" data-send>Send it to my PC</button>
       <a class="chip lit get windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe">Get the app</a>
     </p>
   </aside>
