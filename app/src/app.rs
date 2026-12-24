@@ -74,7 +74,8 @@ pub enum Offer {
     Undo,
     /// Open the folder a file is in.
     Show(PathBuf),
-    /// Close, and come back as the newer Waveline.
+    /// Close, and come back as the newer Waveline. A page is always the newest there is.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Renew,
 }
 
