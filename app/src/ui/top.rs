@@ -1,10 +1,10 @@
 //! The top of the window: the mark, the name, and the buttons that move and close it. There is no title bar.
 
-use super::parts::{chip, put, round, warmth};
+use super::parts::{chip, press_on, put, ring, round, size_of, warmth};
 use super::{edge_of, Face};
 use crate::app::{App, Panel, Wish};
 use crate::icons::Icon;
-use crate::theme::{film, mix_light, voice, BODY, SOFT, WHITE};
+use crate::theme::{film, mix_light, voice, BODY, LABEL, SOFT, WHITE};
 use crate::WEB;
 use egui::epaint::{ColorMode, PathStroke, StrokeKind};
 use egui::{pos2, vec2, Align2, Color32, Pos2, Rect, Sense, Shape, Ui, Vec2, ViewportCommand};
@@ -98,8 +98,25 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect) {
         }
         x -= 46.0;
     }
-    if round(ui, pos2(x - 36.0, 38.0), 44.0, Icon::Keys, "Shortcuts", app.panel == Panel::Keys).clicked() {
-        app.open(Panel::Keys);
+    let open = matches!(app.panel, Panel::Settings | Panel::Keys);
+    // Written out where there is room. Beside the start of the page there are other buttons.
+    let pressed = if screen.width() >= 760.0 && (!WEB || app.is_on()) {
+        let words = LABEL.job("Settings", WHITE);
+        let area = Rect::from_min_size(pos2(x - 14.0 - 52.0 - size_of(ui, words).x, 18.0), vec2(size_of(ui, LABEL.job("Settings", WHITE)).x + 52.0, 40.0));
+        let response = press_on(ui, area, "settings", "Settings", open);
+        let warm = warmth(ui, &response).max(if open { 1.0 } else { 0.0 });
+        ui.painter().rect_filled(area, 20.0, film(0.1 * warm));
+        let colour = super::parts::mix(SOFT, WHITE, warm);
+        Icon::Settings.paint(ui.painter(), pos2(area.left() + 22.0, area.center().y), 21.0, colour);
+        put(ui, pos2(area.left() + 38.0, area.center().y), Align2::LEFT_CENTER, LABEL.job("Settings", colour));
+        super::parts::edge(ui, area, 20.0, face.now);
+        ring(ui, &response, 20.0);
+        response.clicked()
+    } else {
+        round(ui, pos2(x - 36.0, 38.0), 44.0, Icon::Settings, "Settings", open).clicked()
+    };
+    if pressed {
+        app.panel = if open { Panel::None } else { Panel::Settings };
     }
 }
 

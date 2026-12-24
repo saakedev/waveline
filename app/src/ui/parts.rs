@@ -168,6 +168,19 @@ pub fn chips(ui: &Ui, area: Rect, all: &[(&str, bool)], now: Color32) -> (Option
     signs(ui, area, &all, now)
 }
 
+/// How many lines [`chips`] would take.
+pub fn lines(ui: &Ui, room: f32, all: &[(&str, bool)]) -> usize {
+    let (mut x, mut lines) = (0.0, 1);
+    for (text, _) in all {
+        let wide = size_of(ui, LABEL.job(text, WHITE)).x + 26.0;
+        if x > 0.0 && x + wide > room {
+            (x, lines) = (0.0, lines + 1);
+        }
+        x += wide + 8.0;
+    }
+    lines
+}
+
 /// The same, with a sign in front of the words of some.
 pub fn signs(ui: &Ui, area: Rect, all: &[(Option<Icon>, &str, bool)], now: Color32) -> (Option<usize>, f32) {
     let (mut at, mut pressed) = (area.min, None);
@@ -185,14 +198,14 @@ pub fn signs(ui: &Ui, area: Rect, all: &[(Option<Icon>, &str, bool)], now: Color
 }
 
 /// One of a few, in one long pill. Says which was pressed and where it begins.
-pub fn choice(ui: &Ui, right: Pos2, all: &[(&str, bool)]) -> (Option<usize>, f32) {
+pub fn choice(ui: &Ui, right: Pos2, name: &str, all: &[(&str, bool)]) -> (Option<usize>, f32) {
     let widths: Vec<f32> = all.iter().map(|(text, _)| size_of(ui, LABEL.job(text, WHITE)).x + 26.0).collect();
     let area = Rect::from_min_size(right - vec2(widths.iter().sum(), 17.0), vec2(widths.iter().sum(), 34.0));
     ui.painter().rect_filled(area, 17.0, film(0.1));
     let (mut x, mut pressed) = (area.left(), None);
     for (i, (text, on)) in all.iter().enumerate() {
         let part = Rect::from_min_size(pos2(x, area.top()), vec2(widths[i], 34.0));
-        let response = press_on(ui, part, ("choice", text), text, *on);
+        let response = press_on(ui, part, ("choice", name, text), &format!("{name}: {text}"), *on);
         if *on {
             ui.painter().rect_filled(part, 17.0, WHITE);
         }

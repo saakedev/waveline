@@ -151,7 +151,11 @@ impl App {
             Do::Spotify => self.listen(Source::App(crate::app::SPOTIFY.into())),
             Do::Scene(1) if self.show.dark => self.show.next_scene(),
             Do::Scene(by) => self.show.step_scene(isize::from(by)),
-            Do::Pick(at) => self.show.set_scene(SCENES[usize::from(at)].id),
+            Do::Pick(at) => {
+                if let Some(scene) = SCENES.get(usize::from(at)) {
+                    self.show.set_scene(scene.id);
+                }
+            }
             Do::Skin(by) => self.show.step_skin(isize::from(by)),
             Do::Dark => {
                 if self.show.dark {

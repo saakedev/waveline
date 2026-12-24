@@ -1,8 +1,8 @@
 //! What opens at the right: the scenes and skins, what to listen to, and the keys.
 
-use super::parts::{chip, chips, choice, heading, press_on, put, rainbow, ring, round, row, signs, slider, text, warmth};
+use super::parts::{chip, chips, choice, heading, press_on, put, rainbow, ring, round, row, signs, size_of, slider, text, warmth};
 use super::Face;
-use crate::app::{App, Ask, Panel, Tab, Wish, SPOTIFY};
+use crate::app::{App, Ask, Panel, Wish, HUB, SPOTIFY};
 use crate::here::ear::{can, ABOUT, REST};
 use crate::icons::Icon;
 use crate::keys::SHORTCUTS;
@@ -63,22 +63,22 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect, aside: f3
     ui.painter().rect_stroke(area, 24.0, Stroke::new(1.0, film(0.15)), StrokeKind::Inside);
     let inside = area.shrink(22.0);
     let top = match app.panel {
-        Panel::Look => tabs(app, ui, inside),
+        Panel::Look | Panel::Mix => tabs(app, ui, inside, &[(Panel::Look, "Scenes"), (Panel::Mix, "Mix")]),
         Panel::Hear => put(ui, inside.min, Align2::LEFT_TOP, HEAD.job("Listen to", WHITE)).bottom(),
         Panel::Queue => put(ui, inside.min, Align2::LEFT_TOP, HEAD.job("Queue", WHITE)).bottom(),
-        _ => put(ui, inside.min, Align2::LEFT_TOP, HEAD.job("Shortcuts", WHITE)).bottom(),
+        _ => tabs(app, ui, inside, &[(Panel::Settings, "Settings"), (Panel::Keys, "Shortcuts")]),
     } + 14.0;
     if round(ui, pos2(area.right() - 34.0, area.top() + 34.0), 44.0, Icon::Close, "Close", false).clicked() {
         app.panel = Panel::None;
     }
     let mut foot = area.bottom() - 10.0;
-    if app.panel == Panel::Look {
+    if matches!(app.panel, Panel::Look | Panel::Mix) {
         foot -= 50.0;
         ui.painter().hline(inside.x_range(), foot, Stroke::new(1.0, film(0.15)));
         let auto = app.show.settings.auto;
         let mut all = vec![("Off", auto.is_none())];
         all.extend(Pace::ALL.map(|(pace, name)| (name, auto == Some(pace))));
-        let (picked, left) = choice(ui, pos2(inside.right(), foot + 28.0), &all);
+        let (picked, left) = choice(ui, pos2(inside.right(), foot + 28.0), "Change by itself", &all);
         let long = ["Change by itself", "By itself"].map(|words| LABEL.job(words, WHITE));
         if let Some(words) = long.into_iter().find(|words| super::parts::size_of(ui, words.clone()).x + 10.0 < left - inside.left()) {
             put(ui, pos2(inside.left(), foot + 28.0), Align2::LEFT_CENTER, words);
@@ -90,39 +90,32 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect, aside: f3
     // Wide enough that the ring around a card is not cut off.
     let list = Rect::from_min_max(pos2(area.left() + 10.0, top), pos2(area.right() - 8.0, foot));
     let mut part = ui.new_child(UiBuilder::new().max_rect(list));
-    ScrollArea::vertical().id_salt((app.panel as u8, app.tab as u8)).auto_shrink(false).show(&mut part, |ui| {
+    ScrollArea::vertical().id_salt(app.panel as u8).auto_shrink(false).show(&mut part, |ui| {
         let left = ui.max_rect().left() + 12.0;
         let from = Rect::from_min_max(pos2(left, ui.max_rect().top() + 4.0), pos2(left + inside.width(), f32::INFINITY));
-        let end = match (app.panel, app.tab) {
-            (Panel::Look, Tab::Scenes) => scenes(face, app, ui, from),
-            (Panel::Look, Tab::Skins) => skins(face, app, ui, from),
-            (Panel::Look, Tab::Mix) => mix(face, app, ui, from),
-            (Panel::Look, Tab::Tv) => tv(face, app, ui, from),
-            (Panel::Look, Tab::Home) => home(face, app, ui, from),
-            (Panel::Hear, _) => hear(face, app, ui, from),
-            (Panel::Queue, _) => queue(face, app, ui, from),
+        let end = match app.panel {
+            Panel::Look => looks(face, app, ui, from),
+            Panel::Mix => mix(face, app, ui, from),
+            Panel::Hear => hear(face, app, ui, from),
+            Panel::Queue => queue(face, app, ui, from),
+            Panel::Settings => settings(face, app, ui, from),
             _ => shortcuts(ui, from),
         };
         ui.allocate_rect(Rect::from_min_max(from.min, pos2(from.right(), end + 12.0)), Sense::hover());
     });
 }
 
-fn tabs(app: &mut App, ui: &Ui, inside: Rect) -> f32 {
+fn tabs(app: &mut App, ui: &Ui, inside: Rect, all: &[(Panel, &str)]) -> f32 {
     let (mut x, mut bottom) = (inside.left(), inside.top());
-    let all = [(Tab::Scenes, "Scenes"), (Tab::Skins, "Skins"), (Tab::Mix, "Mix"), (Tab::Tv, "TV"), (Tab::Home, "PC")];
-    let all = &all[..all.len() - usize::from(WEB)];
-    // Beside them is the way out, and on a narrow phone they make themselves small for it.
-    let long: f32 = all.iter().map(|(_, name)| super::parts::size_of(ui, HEAD.job(name, WHITE)).x).sum();
-    let head = Voice { size: HEAD.size * ((inside.width() - 26.0 - 18.0 * (all.len() - 1) as f32) / long).min(1.0), ..HEAD };
-    for &(tab, name) in all {
-        let size = super::parts::size_of(ui, head.job(name, WHITE));
+    for &(panel, name) in all {
+        let size = size_of(ui, HEAD.job(name, WHITE));
         let area = Rect::from_min_size(pos2(x, inside.top()), size);
-        let response = press_on(ui, area, ("tab", name), name, app.tab == tab);
-        let strength = if app.tab == tab { 1.0 } else { warmth(ui, &response) };
-        put(ui, area.min, Align2::LEFT_TOP, head.job(name, super::parts::mix(FAINT, WHITE, strength)));
+        let response = press_on(ui, area, ("tab", name), name, app.panel == panel);
+        let strength = if app.panel == panel { 1.0 } else { warmth(ui, &response) };
+        put(ui, area.min, Align2::LEFT_TOP, HEAD.job(name, super::parts::mix(FAINT, WHITE, strength)));
         ring(ui, &response, 6.0);
         if response.clicked() {
-            app.tab = tab;
+            app.panel = panel;
         }
         x += size.x + 18.0;
         bottom = area.bottom();
@@ -134,17 +127,16 @@ struct Card<'a> {
     folder: &'a str,
     id: &'static str,
     name: &'a str,
-    key: Option<usize>,
     on: bool,
 }
 
-/// Pictures in two columns. Says which was pressed and where they ended.
-fn cards<'a>(face: &mut Face, ui: &Ui, from: Rect, all: impl Iterator<Item = Card<'a>>) -> (Option<&'static str>, f32) {
+/// Pictures in rows. Says which was pressed and where they ended.
+fn cards<'a>(face: &mut Face, ui: &Ui, from: Rect, row: usize, all: impl Iterator<Item = Card<'a>>) -> (Option<&'static str>, f32) {
     face.pictures.take(ui);
-    let wide = (from.width() - 10.0) / 2.0;
-    let (high, mut pressed, mut end) = ((wide * 9.0 / 16.0).round() + 37.0, None, from.top());
+    let wide = (from.width() - 8.0 * (row - 1) as f32) / row as f32;
+    let (high, mut pressed, mut end) = ((wide * 9.0 / 16.0).round() + 31.0, None, from.top());
     for (i, card) in all.enumerate() {
-        let at = from.min + vec2((i % 2) as f32 * (wide + 10.0), (i / 2) as f32 * (high + 10.0));
+        let at = from.min + vec2((i % row) as f32 * (wide + 8.0), (i / row) as f32 * (high + 8.0));
         let area = Rect::from_min_size(at, vec2(wide, high));
         end = area.bottom();
         if !ui.is_rect_visible(area.expand(80.0)) {
@@ -153,17 +145,13 @@ fn cards<'a>(face: &mut Face, ui: &Ui, from: Rect, all: impl Iterator<Item = Car
         let response = press_on(ui, area, (card.folder, card.id), card.name, card.on);
         let warm = warmth(ui, &response).max(if card.on { 1.0 } else { 0.0 });
         ui.painter().rect_filled(area, 14.0, Color32::BLACK);
-        let picture = Rect::from_min_size(at, vec2(wide, high - 37.0));
+        let picture = Rect::from_min_size(at, vec2(wide, high - 31.0));
         if let Some(texture) = face.pictures.of(card.folder, card.id) {
             let round = egui::CornerRadius { nw: 14, ne: 14, sw: 0, se: 0 };
             egui::Image::new(texture).corner_radius(round).tint(Color32::from_white_alpha(191 + (64.0 * warm) as u8)).paint_at(ui, picture);
         }
-        put(ui, pos2(at.x + 12.0, picture.bottom() + 18.0), Align2::LEFT_CENTER, Voice { weight: 560.0, ..LABEL }.cut(card.name, WHITE, wide - 50.0));
-        if let Some(key) = card.key {
-            let place = Rect::from_center_size(pos2(area.right() - 21.0, picture.bottom() + 18.0), vec2(22.0, 20.0));
-            ui.painter().rect_filled(place, 6.0, film(0.12));
-            put(ui, place.center(), Align2::CENTER_CENTER, voice(12.0, 560.0, 100.0, 0.0).job(&key.to_string(), SOFT));
-        }
+        let name = Voice { weight: 560.0, line: 1.2, ..SMALL }.cut(card.name, WHITE, wide - 12.0);
+        put(ui, pos2(at.x + wide / 2.0, picture.bottom() + 15.0), Align2::CENTER_CENTER, name);
         if card.on {
             ui.painter().rect_stroke(area, 14.0, Stroke::new(2.0, WHITE), StrokeKind::Outside);
         } else {
@@ -178,30 +166,45 @@ fn cards<'a>(face: &mut Face, ui: &Ui, from: Rect, all: impl Iterator<Item = Car
     (pressed, end)
 }
 
-fn scenes(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
+/// Everything somebody needs to change how it looks: what is on, and what it wears.
+fn looks(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
+    let spooky = app.show.settings.spooky;
+    let about = if WEB { "Darker skins, darker scenes." } else { "Darker skins, darker scenes, and somebody may come." };
+    let (pressed, mut y) = switch(ui, from, from.top(), "Feeling spooky?", about, ["No", "Yes"], spooky);
+    if let Some(on) = pressed {
+        app.show.set_spooky(on);
+    }
+    y = heading(ui, pos2(from.left(), y + 22.0), "Scene") + 10.0;
     let now = app.show.settings.scene;
-    let all = SCENES.iter().enumerate().map(|(i, scene)| Card {
-        folder: "scenes",
-        id: scene.id,
-        name: scene.name,
-        key: (i < 9).then_some(i + 1),
-        on: scene.id == now,
-    });
-    let (pressed, end) = cards(face, ui, from, all);
+    let all: Vec<_> = SCENES.iter().filter(|scene| spooky || !scene.spooky || scene.id == now).collect();
+    // No row with one picture left over.
+    let row = if all.len() % 3 == 1 { 4 } else { 3 };
+    let all = all.into_iter().map(|scene| Card { folder: "scenes", id: scene.id, name: scene.name, on: scene.id == now });
+    let (pressed, end) = cards(face, ui, from.with_min_y(y), row, all);
     if let Some(id) = pressed {
         app.show.set_scene(id);
     }
-    end
-}
-
-fn skins(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
+    y = heading(ui, pos2(from.left(), end + 22.0), "Skin") + 10.0;
     let worn = app.show.skin().map(|skin| skin.id);
-    let all = SKINS.iter().map(|skin| Card { folder: "skins", id: skin.id, name: skin.name, key: None, on: worn == Some(skin.id) });
-    let (pressed, end) = cards(face, ui, from, all);
+    // The dark ones come first for whoever asked for them.
+    let (dark, light): (Vec<_>, Vec<_>) = SKINS.iter().filter(|skin| spooky || !skin.spooky || worn == Some(skin.id)).partition(|skin| skin.spooky);
+    let all = dark.into_iter().chain(light).map(|skin| Card { folder: "skins", id: skin.id, name: skin.name, on: worn == Some(skin.id) });
+    let (pressed, end) = cards(face, ui, from.with_min_y(y), 3, all);
     if let Some(skin) = SKINS.iter().find(|skin| Some(skin.id) == pressed) {
         app.show.wear(skin);
     }
     end
+}
+
+/// Something that is one way or the other: its name, what it means, and the two beside it. Says what was chosen, and
+/// where it ended.
+fn switch(ui: &Ui, from: Rect, y: f32, name: &str, about: &str, ways: [&str; 2], on: bool) -> (Option<bool>, f32) {
+    let (pressed, left) = choice(ui, pos2(from.right(), y + 17.0), name, &[(ways[0], !on), (ways[1], on)]);
+    let words = Voice { size: 15.0, weight: 600.0, ..BODY }.wrapped(name, WHITE, left - from.left() - 12.0);
+    let high = size_of(ui, words.clone()).y;
+    put(ui, pos2(from.left(), y + (34.0 - high).max(0.0) / 2.0), Align2::LEFT_TOP, words);
+    let end = text(ui, pos2(from.left(), y + high.max(34.0) + 1.0), from.width(), SMALL, SOFT, about);
+    (pressed.map(|at| at == 1).filter(|new| *new != on), end)
 }
 
 fn mix(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
@@ -260,149 +263,149 @@ fn mix(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
         .max(y + 36.0)
 }
 
-fn tv(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
-    let (left, room) = (from.left(), from.width());
-    let small = Voice { line: 1.45, ..voice(14.0, 420.0, 100.0, 0.0) };
-    let part = |y: f32, name: &str, about: &str| text(ui, pos2(left, heading(ui, pos2(left, y), name) + 4.0), room, small, SOFT, about) + 12.0;
-    let mut y = part(from.top(), "TV mode", "Only the picture, over the whole screen. Scenes and skins change with the music.");
-    let wall = app.show.wall;
-    let ways = [(Some(Icon::Tv), "Start TV mode", false), (Some(Icon::Out), if wall { "Close the other window" } else { "Show on another screen" }, wall)];
-    let (pressed, end) = signs(ui, Rect::from_min_max(pos2(left, y), from.max), &ways, face.now);
-    match pressed {
-        Some(0) => app.go_dark(None),
-        Some(_) => app.toggle_wall(),
-        None => {}
+/// What Waveline does, on the computer it is installed on and on other screens.
+fn settings(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
+    let (left, mut y) = (from.left(), from.top());
+    if !WEB {
+        y = home(face, app, ui, from) + 26.0;
     }
-    y = part(end + 26.0, "Take a trip", "TV mode with a beginning and an end. It starts so gently you won’t notice, goes a long way out and brings you back.");
+    let wall = app.show.wall;
+    let (pressed, end) = switch(ui, from, y, "Another screen", "A second window with only the picture, for a TV or a projector.", ["Off", "Show"], wall);
+    if pressed.is_some() {
+        app.toggle_wall();
+    }
+    y = text(
+        ui,
+        pos2(left, heading(ui, pos2(left, end + 26.0), "Take a trip") + 4.0),
+        from.width(),
+        SMALL,
+        SOFT,
+        "TV mode with a beginning and an end. It starts gently, goes a long way out and brings you back.",
+    ) + 12.0;
     let names = TRIPS.map(|minutes| format!("{minutes} minutes"));
     let names: Vec<_> = names.iter().map(|name| (name.as_str(), false)).collect();
     let (pressed, end) = chips(ui, Rect::from_min_max(pos2(left, y), from.max), &names, face.now);
     if let Some(at) = pressed {
         app.go_dark(Some(TRIPS[at]));
     }
-    y = part(end + 26.0, "Someone in the dark", "In TV mode, or on another screen, somebody may be standing in the picture.");
-    let company = app.show.settings.company;
-    let (pressed, end) = chips(ui, Rect::from_min_max(pos2(left, y), from.max), &[("Let them in", company), ("Keep them out", !company)], face.now);
-    if let Some(at) = pressed {
-        app.show.settings.company = at == 0;
+    y = heading(ui, pos2(left, end + 26.0), concat!("Waveline ", env!("CARGO_PKG_VERSION")));
+    y = text(ui, pos2(left, y + 4.0), from.width(), SMALL, SOFT, "Free and open source. A star on GitHub helps other people find it.") + 12.0;
+    let ways = [(Some(Icon::Star), "Star it on GitHub", false), (None, "Report a problem", false)];
+    let (pressed, end) = signs(ui, Rect::from_min_max(pos2(left, y), from.max), &ways, face.now);
+    match pressed {
+        Some(0) => crate::here::open(HUB),
+        Some(_) => crate::here::open(&format!("{HUB}/issues/new/choose")),
+        None => {}
     }
     end
 }
 
-/// What it does on the computer it is installed on.
+/// What only an installed Waveline can do.
 fn home(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
-    let (left, room) = (from.left(), from.width());
-    let small = Voice { line: 1.45, ..voice(14.0, 420.0, 100.0, 0.0) };
-    let part = |y: f32, name: &str, about: &str| text(ui, pos2(left, heading(ui, pos2(left, y), name) + 4.0), room, small, SOFT, about) + 12.0;
-    let choose = |y: f32, all: &[(&str, bool)]| chips(ui, Rect::from_min_max(pos2(left, y), from.max), all, face.now);
+    let left = from.left();
     let own = app.show.settings.own.clone();
+    let usual = ["Off", "On"];
 
-    let mut y =
-        part(from.top(), "Living wallpaper", "The picture moves behind your desktop icons, on every screen. It rests under windows and while you play a game.");
-    let (pressed, end) = choose(y, &[("On the desktop", own.backdrop), ("Off", !own.backdrop)]);
-    if pressed.is_some_and(|at| (at == 0) != own.backdrop) {
+    let starts = app.home.starts;
+    let (pressed, end) =
+        switch(ui, from, from.top(), "Start with Windows", "It waits next to the clock and listens to what you listened to last.", usual, starts);
+    if let Some(on) = pressed {
+        app.wishes.push(Wish::Starts(on));
+    }
+
+    let about = if app.home.keys[0] {
+        "Closing the window leaves the music on, next to the clock. Ctrl Alt W opens and hides it from any app."
+    } else {
+        "Closing the window leaves the music on, next to the clock. The icon there opens it again."
+    };
+    let (pressed, end) = switch(ui, from, end + 24.0, "Keep going when closed", about, usual, own.stays);
+    if let Some(on) = pressed {
+        app.show.settings.own.stays = on;
+    }
+
+    let about = "The picture moves behind your desktop icons, on every screen. It rests under windows and games.";
+    let (pressed, end) = switch(ui, from, end + 24.0, "Living wallpaper", about, usual, own.backdrop);
+    if pressed.is_some() {
         app.toggle_backdrop();
     }
 
-    y = part(
-        end + 26.0,
-        "When you walk away",
-        "Music gets the whole screen once nobody has touched anything for a while. Move the mouse and everything is as you left it.",
-    );
-    let names = AWAY.map(|minutes| format!("After {minutes} min"));
+    let y = text(
+        ui,
+        pos2(left, heading(ui, pos2(left, end + 24.0), "Full screen when you walk away") + 4.0),
+        from.width(),
+        SMALL,
+        SOFT,
+        "After so many minutes without anybody. Move the mouse and everything is as you left it.",
+    ) + 10.0;
+    let names = AWAY.map(|minutes| format!("{minutes} minutes"));
     let mut all = vec![("Never", own.away.is_none())];
     all.extend(names.iter().zip(AWAY).map(|(name, minutes)| (name.as_str(), own.away == Some(minutes))));
-    let (pressed, end) = choose(y, &all);
+    let (pressed, end) = chips(ui, Rect::from_min_max(pos2(left, y), from.max), &all, face.now);
     if let Some(at) = pressed {
         app.set_away(at.checked_sub(1).map(|at| AWAY[at]));
     }
 
-    y = part(end + 26.0, "Small player", "Stays on top of everything, wherever you put it. Double-click it to go back.");
-    if choose(y, &[("Open the small player", false)]).0.is_some() {
+    let small = app.home.small;
+    let about = "Stays on top of everything, wherever you put it. Double-click it to go back.";
+    let (pressed, end) = switch(ui, from, end + 26.0, "Small player", about, ["Off", "Open"], small);
+    if pressed.is_some() {
         app.wishes.push(Wish::Small);
     }
 
-    y = part(
-        y + 36.0 + 26.0,
-        "The last 30 seconds",
-        if app.home.keys[1] {
-            "Something looked great? Press B, or Ctrl Alt B in any app, and it is a video."
-        } else {
-            "Something looked great? Press B and it is a video."
-        },
-    );
-    let (pressed, mut end) = choose(y, &[("Remember them", own.before), ("Don’t", !own.before)]);
-    if let Some(at) = pressed {
-        app.show.settings.own.before = at == 0;
+    let about = if app.home.keys[1] {
+        "Something looked great? Press B, or Ctrl Alt B in any app, and it is a video."
+    } else {
+        "Something looked great? Press B and it is a video."
+    };
+    let (pressed, mut end) = switch(ui, from, end + 24.0, "Remember the last 30 seconds", about, usual, own.before);
+    if let Some(on) = pressed {
+        app.show.settings.own.before = on;
     }
     if app.home.kept.is_some_and(|kept| kept > 1.0) {
-        let (pressed, below) = signs(ui, Rect::from_min_max(pos2(left, end + 8.0), from.max), &[(Some(Icon::Clip), "Save them now", false)], face.now);
+        let (pressed, below) = signs(ui, Rect::from_min_max(pos2(left, end + 10.0), from.max), &[(Some(Icon::Clip), "Save them now", false)], face.now);
         if pressed.is_some() {
             app.wishes.push(Wish::Before);
         }
         end = below;
     }
 
-    y = part(end + 26.0, "Shape of your videos", "Clips and the last 30 seconds, as large as Reels, Shorts and TikTok want them.");
-    let (pressed, end) = choose(y, &[("Wide", !own.tall), ("Tall, for phones", own.tall)]);
-    if let Some(at) = pressed.filter(|_| app.clip.is_none()) {
-        app.show.settings.own.tall = at == 1;
+    let (pressed, end) = switch(ui, from, end + 24.0, "Shape of videos", "Tall is what Reels, Shorts and TikTok want.", ["Wide", "Tall"], own.tall);
+    if let Some(on) = pressed.filter(|_| app.clip.is_none()) {
+        app.show.settings.own.tall = on;
     }
 
-    y = part(end + 26.0, "Keyboard and mouse lights", "They glow in the colours of the scene and move with the music, softly.");
-    let (pressed, mut end) = choose(y, &[("Glow along", own.lamps), ("Leave them", !own.lamps)]);
-    if let Some(at) = pressed {
-        app.show.settings.own.lamps = at == 0;
-    }
-    if own.lamps {
-        let words = if !app.is_on() {
-            "They start with the music.".to_string()
-        } else if app.home.lamps.is_empty() {
-            "No lights found yet. Waveline finds what Windows lists under Dynamic Lighting, and what Razer Synapse or OpenRGB looks after while it is open."
-                .to_string()
-        } else {
-            format!("Glowing now: {}.", app.home.lamps.join(", "))
-        };
-        end = text(ui, pos2(left, end + 10.0), room, SMALL, FAINT, &words);
-    }
-
-    y = part(end + 26.0, "Close button", "Next to the clock Waveline keeps playing, and one press brings it back.");
-    let (pressed, end) = choose(y, &[("Closes Waveline", !own.stays), ("Moves it next to the clock", own.stays)]);
-    if let Some(at) = pressed {
-        app.show.settings.own.stays = at == 1;
-    }
-    let words =
-        if app.home.keys[0] { "Ctrl Alt W opens and hides it from any app." } else { "Another app already uses Ctrl Alt W, so only the icon opens it." };
-    let end = text(ui, pos2(left, end + 10.0), room, SMALL, FAINT, words);
-
-    y = part(end + 26.0, "Start with Windows", "It waits next to the clock and listens to what you listened to last.");
-    let starts = app.home.starts;
-    let (pressed, mut end) = choose(y, &[("Start with Windows", starts), ("Only when I open it", !starts)]);
-    if let Some(at) = pressed.filter(|at| (*at == 0) != starts) {
-        app.wishes.push(Wish::Starts(at == 0));
+    let words = if !own.lamps {
+        "They glow in the colours of the scene and move with the music, softly.".to_string()
+    } else if !app.is_on() {
+        "They start with the music.".to_string()
+    } else if app.home.lamps.is_empty() {
+        "No lights found yet. Waveline finds what Windows lists under Dynamic Lighting, and what Razer Synapse or OpenRGB looks after while it is open."
+            .to_string()
+    } else {
+        format!("Glowing now: {}.", app.home.lamps.join(", "))
+    };
+    let (pressed, mut end) = switch(ui, from, end + 24.0, "Keyboard and mouse lights", &words, usual, own.lamps);
+    if let Some(on) = pressed {
+        app.show.settings.own.lamps = on;
     }
 
     if app.home.updates {
-        y = part(
-            end + 26.0,
-            "Updates",
-            "Twice a day Waveline asks GitHub whether there is a newer version, and gets it ready. It only moves in when you say so.",
-        );
-        let (pressed, below) = choose(y, &[("Look for updates", own.newer), ("Don’t look", !own.newer)]);
-        if let Some(at) = pressed {
-            app.show.settings.own.newer = at == 0;
+        let about = "Twice a day Waveline asks GitHub for a newer version. It only moves in when you say so.";
+        let (pressed, below) = switch(ui, from, end + 24.0, "Look for updates", about, usual, own.newer);
+        if let Some(on) = pressed {
+            app.show.settings.own.newer = on;
         }
         end = below;
         if let Some(version) = app.home.newer.clone() {
             let name = format!("Restart as Waveline {version}");
-            let (pressed, below) = choose(end + 8.0, &[(&name, false)]);
+            let (pressed, below) = chips(ui, Rect::from_min_max(pos2(left, end + 10.0), from.max), &[(&name, true)], face.now);
             if pressed.is_some() {
                 app.wishes.push(Wish::Renew);
             }
             end = below;
         }
     }
-    text(ui, pos2(left, end + 16.0), room, SMALL, FAINT, concat!("Waveline ", env!("CARGO_PKG_VERSION")))
+    end
 }
 
 fn hear(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {

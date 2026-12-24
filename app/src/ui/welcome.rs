@@ -1,12 +1,13 @@
 //! The start: one line about what this is, and the ways to begin.
 
 use super::edge_of;
-use super::parts::{edge, glow, press, put, ring, row, shade, text, warmth};
+use super::parts::{chips, edge, glow, lines, press, put, ring, row, shade, text, warmth};
 use crate::app::{App, Panel, SPOTIFY};
 use crate::icons::Icon;
 use crate::sound::Source;
-use crate::theme::{voice, BODY, FAINT, INK, SMALL, SOFT, WHITE};
-use egui::{pos2, vec2, Align2, Color32, Rect, Ui};
+use crate::theme::{film, voice, BODY, FAINT, INK, SMALL, SOFT, WHITE};
+use egui::epaint::StrokeKind;
+use egui::{pos2, vec2, Align2, Color32, Rect, Stroke, Ui};
 use studio::queue::Kind;
 
 pub fn show(app: &mut App, ui: &Ui, screen: Rect, now: Color32) {
@@ -24,30 +25,29 @@ pub fn show(app: &mut App, ui: &Ui, screen: Rect, now: Color32) {
     // From the bottom up.
     let fine = put(ui, pos2(right - wide + 16.0, foot), Align2::LEFT_BOTTOM, SMALL.wrapped("The sound never leaves this computer.", FAINT, wide - 32.0));
     // Songs from an earlier visit are still in the queue.
-    let last = app.songs.queue.current().filter(|track| matches!(track.kind, Kind::File(_))).map(|track| format!("Play “{}”", track.title));
-    let ways: [(Icon, &str, &str); 5] = [
-        (Icon::Play, last.as_deref().unwrap_or("Play a demo"), ""),
-        (Icon::File, "Open your music", ""),
-        (Icon::Mic, "Use the microphone", ""),
-        (Icon::App, "Another app", ""),
-        (Icon::Loud, "Only Spotify", "Calls, games and videos stay out of it"),
-    ];
-    let mut y = fine.top() - 10.0;
-    for (icon, name, about) in ways {
-        let high = if about.is_empty() { 50.0 } else { 58.0 };
-        let area = Rect::from_min_size(pos2(right - wide, y - high), vec2(wide, high));
-        if row(ui, area, icon, name, about, false, now).clicked() {
-            match icon {
-                Icon::Mic => app.listen(Source::Microphone),
-                Icon::App => app.open(Panel::Hear),
-                Icon::File => app.choose(false),
-                Icon::Play if last.is_some() => app.play_songs(),
-                Icon::Play => app.play_demo(),
-                _ => app.listen(Source::App(SPOTIFY.into())),
-            }
-        }
-        y -= high + 2.0;
+    let last = app.songs.queue.current().filter(|track| matches!(track.kind, Kind::File(_))).map(|track| {
+        let short: String = track.title.chars().take(22).collect();
+        format!("Play “{}{}”", short.trim_end(), if track.title.chars().count() > 22 { "…" } else { "" })
+    });
+    let ways = [last.as_deref().unwrap_or("Play a demo"), "Open your music", "Something else"];
+    let ways = ways.map(|name| (name, false));
+    let rows = Rect::from_min_size(pos2(right - wide, 0.0), vec2(wide, f32::INFINITY));
+    let high = lines(ui, wide, &ways) as f32 * 44.0 - 8.0;
+    let top = fine.top() - 14.0 - high;
+    match chips(ui, rows.with_min_y(top), &ways, now).0 {
+        Some(0) if last.is_some() => app.play_songs(),
+        Some(0) => app.play_demo(),
+        Some(1) => app.choose(false),
+        Some(_) => app.open(Panel::Hear),
+        None => {}
     }
+    let spotify = Rect::from_min_size(pos2(right - wide, top - 10.0 - 64.0), vec2(wide, 64.0));
+    ui.painter().rect_filled(spotify, 18.0, Color32::from_rgba_unmultiplied(24, 22, 21, 209));
+    ui.painter().rect_stroke(spotify, 18.0, Stroke::new(1.0, film(0.15)), StrokeKind::Inside);
+    if row(ui, spotify, Icon::App, "Only Spotify", "Calls, games and videos stay out of it", false, now).clicked() {
+        app.listen(Source::App(SPOTIFY.into()));
+    }
+    let y = spotify.top() - 4.0;
     let first = Rect::from_min_size(pos2(right - wide, y - 6.0 - 78.0), vec2(wide, 78.0));
     let response = press(ui, first, "first", "Listen to this computer");
     let warm = warmth(ui, &response);

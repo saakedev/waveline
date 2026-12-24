@@ -17,8 +17,8 @@ pub enum Icon {
     Loud,
     Mute,
     Mic,
-    File,
-    Keys,
+    Settings,
+    Star,
     Add,
     Tv,
     Clip,
@@ -45,8 +45,8 @@ impl Icon {
             Self::Loud => "M5 9.5v5h3.2L13 18.5v-13L8.2 9.5zM16.5 9a4.5 4.5 0 0 1 0 6",
             Self::Mute => "M5 9.5v5h3.2L13 18.5v-13L8.2 9.5zM16.5 10l4 4m0-4-4 4",
             Self::Mic => "M12 4a2.7 2.7 0 0 1 2.7 2.7v4.6a2.7 2.7 0 0 1-5.4 0V6.7A2.7 2.7 0 0 1 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V20.5",
-            Self::File => "M9 17.5V6l10-2v11.5M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z",
-            Self::Keys => "M8.7 9.2a3.3 3.3 0 1 1 5 2.8c-1.1.7-1.7 1.3-1.7 2.6M12 18v.2",
+            Self::Settings => "M4 8h9M17 8h3M4 16h3M11 16h9M17 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM11 16a2 2 0 1 1-4 0 2 2 0 0 1 4 0z",
+            Self::Star => "M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.200-4.1 5.8-.8z",
             Self::Add => "M12 5v14M5 12h14",
             Self::Tv => "M4.5 6h15a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM8.5 20.5h7",
             Self::Clip => "M18.5 12a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM13.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z",
@@ -238,9 +238,10 @@ mod tests {
     #[test]
     fn every_sign_stays_on_its_field() {
         use Icon::*;
-        for icon in
-            [Play, Pause, Next, Back, Stop, Close, Full, Queue, Look, Loud, Mute, Mic, File, Keys, Add, Tv, Minimize, Maximize, Out, App, Clip, Shuffle, Repeat]
-        {
+        for icon in [
+            Play, Pause, Next, Back, Stop, Close, Full, Queue, Look, Loud, Mute, Mic, Settings, Star, Add, Tv, Minimize, Maximize, Out, App, Clip, Shuffle,
+            Repeat,
+        ] {
             let all = lines(icon.path());
             assert!(!all.is_empty() && all.iter().all(|(line, _)| line.len() > 1), "{icon:?}");
             assert!(all.iter().flat_map(|(line, _)| line).flatten().all(|at| (0.0..=24.0).contains(at)), "{icon:?}: {all:?}");

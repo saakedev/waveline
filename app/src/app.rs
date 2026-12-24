@@ -21,30 +21,25 @@ use studio::show::Show;
 use web_time::{Duration, Instant};
 
 pub const SPOTIFY: &str = "spotify.exe";
+/// Where the code lives, and where a star is given.
+pub const HUB: &str = "https://github.com/saakedev/waveline";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Panel {
     #[default]
     None,
+    /// The scenes and skins.
     Look,
+    /// Light, trails and textures one by one.
+    Mix,
     /// What is listened to.
     Hear,
     Queue,
+    Settings,
     Keys,
     /// Choosing something from Spotify, which only the page can play itself.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     Music,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Tab {
-    #[default]
-    Scenes,
-    Skins,
-    Mix,
-    Tv,
-    /// What Waveline does on the computer it is installed on.
-    Home,
 }
 
 /// A question that has to be answered before anything else.
@@ -163,7 +158,6 @@ pub struct App {
     pub frame: Frame,
     pub stops: Stops,
     pub panel: Panel,
-    pub tab: Tab,
     pub ask: Option<Ask>,
     pub note: Option<Note>,
     pub wishes: Vec<Wish>,
@@ -206,7 +200,6 @@ impl App {
             frame: Frame::default(),
             stops: [[1.0; 3]; 5],
             panel: Panel::None,
-            tab: Tab::Scenes,
             ask: None,
             note: None,
             wishes: vec![],
