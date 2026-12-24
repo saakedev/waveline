@@ -1,0 +1,605 @@
+//! The window: opens it, hands the stage a place to draw, and passes on what somebody does.
+
+use super::clip::{self, Clip};
+use super::store::Store;
+use super::told::Told;
+use crate::app::{App, Clipping, Wish};
+use crate::ui::Face;
+use egui_winit::accesskit_winit as access;
+use glow::HasContext;
+use glutin::config::{Config, ConfigTemplateBuilder, GlConfig};
+use glutin::context::{ContextApi, ContextAttributesBuilder, NotCurrentGlContext, PossiblyCurrentContext, PossiblyCurrentGlContext, Version};
+use glutin::display::{GetGlDisplay, GlDisplay};
+use glutin::surface::{GlSurface, Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface};
+use stage::gl::{Gl, Kind, Target};
+use stage::Engine;
+use std::error::Error;
+use std::num::NonZeroU32;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use studio::pace::Pace;
+use winit::application::ApplicationHandler;
+use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
+use winit::event::{ElementState, KeyEvent, MouseButton, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::keyboard::{Key, NamedKey};
+use winit::raw_window_handle::HasWindowHandle;
+use winit::window::{CursorIcon, Fullscreen, ResizeDirection, Window, WindowId};
+
+/// How close to the edge of the window the pointer takes hold of it, in points.
+const GRIP: f64 = 6.0;
+
+pub fn run() -> Result<(), Box<dyn Error>> {
+    let events = EventLoop::<access::Event>::with_user_event().build()?;
+    events.set_control_flow(ControlFlow::Poll);
+    let mut shell = Shell { open: None, failed: None, reader: events.create_proxy() };
+    events.run_app(&mut shell)?;
+    shell.failed.map_or(Ok(()), Err)
+}
+
+/// Says why it could not start, in a box of its own, because there is no window to say it in.
+#[cfg(windows)]
+pub fn excuse(words: &str) {
+    use windows::core::HSTRING;
+    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+    eprintln!("{words}");
+    // SAFETY: both strings outlive the call.
+    unsafe { MessageBoxW(None, &HSTRING::from(words), &HSTRING::from("Waveline"), MB_OK | MB_ICONERROR) };
+}
+
+#[cfg(not(windows))]
+pub fn excuse(words: &str) {
+    eprintln!("{words}");
+}
+
+/// Another window with nothing but the picture and the name of the song, for a TV.
+struct Wall {
+    glow: egui_glow::EguiGlow,
+    surface: Surface<WindowSurface>,
+    window: Window,
+}
+
+struct Shell {
+    open: Option<Open>,
+    failed: Option<Box<dyn Error>>,
+    /// Where a screen reader sends what it wants.
+    reader: EventLoopProxy<access::Event>,
+}
+
+/// Everything there is once the window is open. What draws goes before what it draws with.
+struct Open {
+    app: App,
+    face: Face,
+    engine: Engine,
+    wall: Option<Wall>,
+    /// Where the picture is made when it doesn't go straight into the window: for a TV as well, or not quite as sharp.
+    picture: Option<Target>,
+    pace: Pace,
+    clip: Option<Clip>,
+    pads: crate::pad::Pads,
+    /// The other window is wanted, or not any more.
+    wanted: Option<bool>,
+    glow: egui_glow::EguiGlow,
+    surface: Surface<WindowSurface>,
+    context: PossiblyCurrentContext,
+    config: Config,
+    window: Window,
+    began: Instant,
+    last: Instant,
+    pointer: PhysicalPosition<f64>,
+    grip: Option<ResizeDirection>,
+    shown: bool,
+    closing: bool,
+    #[cfg(feature = "rehearsal")]
+    script: super::rehearsal::Script,
+}
+
+impl ApplicationHandler<access::Event> for Shell {
+    fn resumed(&mut self, events: &ActiveEventLoop) {
+        if self.open.is_none() {
+            match Open::new(events, &self.reader) {
+                Ok(open) => self.open = Some(open),
+                Err(error) => {
+                    self.failed = Some(error);
+                    events.exit();
+                }
+            }
+        }
+    }
+
+    fn window_event(&mut self, events: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        let Some(open) = &mut self.open else { return };
+        if open.window.id() == id {
+            open.on(event);
+        } else {
+            open.on_wall(&event);
+        }
+        if open.closing {
+            open.window.set_visible(false);
+            // Fifteen seconds somebody waited for are not thrown away.
+            if let Some(clip) = open.clip.take() {
+                clip.wait();
+            }
+            open.app.close();
+            events.exit();
+        }
+    }
+
+    /// A screen reader wants to know what is here, or presses something.
+    fn user_event(&mut self, _: &ActiveEventLoop, event: access::Event) {
+        let Some(open) = self.open.as_mut().filter(|open| open.window.id() == event.window_id) else { return };
+        match event.window_event {
+            access::WindowEvent::InitialTreeRequested => {
+                open.glow.egui_ctx.enable_accesskit();
+                open.face.read = true;
+            }
+            access::WindowEvent::ActionRequested(wish) => open.glow.egui_winit.on_accesskit_action_request(wish),
+            access::WindowEvent::AccessibilityDeactivated => {
+                open.glow.egui_ctx.disable_accesskit();
+                open.face.read = false;
+            }
+        }
+    }
+
+    fn about_to_wait(&mut self, events: &ActiveEventLoop) {
+        if let Some(open) = &mut self.open {
+            open.build(events);
+        }
+        match &mut self.open {
+            // A window nobody can see yet is never asked to draw.
+            Some(open) if !open.shown => open.draw(),
+            Some(open) => open.window.request_redraw(),
+            None => {}
+        }
+    }
+}
+
+impl Open {
+    fn new(events: &ActiveEventLoop, reader: &EventLoopProxy<access::Event>) -> Result<Self, Box<dyn Error>> {
+        // A test may ask for another size, such as 800x600.
+        let asked = std::env::var("WAVELINE_TEST_SIZE").ok().filter(|_| cfg!(feature = "rehearsal"));
+        let asked = asked.and_then(|size| size.split_once('x').and_then(|(x, y)| Some(LogicalSize::new(x.parse().ok()?, y.parse().ok()?))));
+        let size = asked.unwrap_or(LogicalSize::new(1440.0, 900.0));
+        let looks = Window::default_attributes()
+            .with_title("Waveline")
+            .with_inner_size(size)
+            .with_min_inner_size(LogicalSize::new(380.0, 480.0))
+            .with_decorations(false)
+            .with_window_icon(Some(icon()?))
+            // It comes up with its first picture, not as an empty box.
+            .with_visible(false);
+        #[cfg(windows)]
+        let looks = {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            looks.with_undecorated_shadow(true).with_drag_and_drop(true)
+        };
+        let template = ConfigTemplateBuilder::new().with_alpha_size(0).with_depth_size(0).with_stencil_size(0);
+        let (window, config) = glutin_winit::DisplayBuilder::new()
+            .with_window_attributes(Some(looks))
+            .build(events, template, |all| all.min_by_key(|config| (!config.hardware_accelerated(), config.num_samples())).expect("a picture format"))?;
+        let window = window.ok_or("no window")?;
+        middle(&window);
+        let handle = window.window_handle()?.as_raw();
+        let display = config.display();
+        let wish = ContextAttributesBuilder::new().with_context_api(ContextApi::Gles(Some(Version::new(3, 0)))).build(Some(handle));
+        let size = window.inner_size();
+        // SAFETY: the window is kept with the context and the surface, and dropped after both.
+        let (surface, context, load) = unsafe {
+            let surface = display
+                .create_window_surface(&config, &SurfaceAttributesBuilder::<WindowSurface>::new().build(handle, whole(size.width), whole(size.height)))?;
+            let context = display.create_context(&config, &wish)?.make_current(&surface)?;
+            let load = || glow::Context::from_loader_function_cstr(|name| display.get_proc_address(name));
+            (surface, context, [load(), load()])
+        };
+        let _ = surface.set_swap_interval(&context, SwapInterval::Wait(NonZeroU32::MIN));
+        let [stage, controls] = load;
+        let given = std::env::args_os().skip(1).map(PathBuf::from).filter(|place| place.exists()).collect();
+        let mut app = App::new(Store::new(), given);
+        #[cfg(windows)]
+        if let winit::raw_window_handle::RawWindowHandle::Win32(window) = window.window_handle()?.as_raw() {
+            // A test must not take the music keys away from somebody who is listening, unless that is the test.
+            if !cfg!(feature = "rehearsal") || std::env::var_os("WAVELINE_TEST_KEYS").is_some() {
+                match Told::new(window.hwnd.get()) {
+                    Ok(told) => app.told = Some(told),
+                    Err(error) => eprintln!("the keys for music do not work: {error}"),
+                }
+            }
+        }
+        let mut engine = Engine::new(stage, app.reader(), Box::new(crate::app::chance(0x9e37_79b9_7f4a_7c15)));
+        engine.set_size(f64::from(size.width), f64::from(size.height));
+        let mut glow = egui_glow::EguiGlow::new(events, Arc::new(controls), None, None, true);
+        glow.egui_winit.init_accesskit(events, &window, reader.clone());
+        #[cfg(feature = "rehearsal")]
+        super::rehearsal::Reader::follow(&glow.egui_ctx);
+        crate::theme::fonts(&glow.egui_ctx);
+        let face = Face::new();
+        let now = Instant::now();
+        Ok(Self {
+            app,
+            face,
+            engine,
+            wall: None,
+            picture: None,
+            pace: Pace::default(),
+            clip: None,
+            pads: crate::pad::Pads::new(),
+            wanted: None,
+            glow,
+            surface,
+            context,
+            config,
+            window,
+            began: now,
+            last: now,
+            pointer: PhysicalPosition::default(),
+            grip: None,
+            shown: false,
+            closing: false,
+            #[cfg(feature = "rehearsal")]
+            script: super::rehearsal::Script::new(),
+        })
+    }
+
+    fn on(&mut self, event: WindowEvent) {
+        match &event {
+            WindowEvent::RedrawRequested => return self.draw(),
+            WindowEvent::CloseRequested => self.closing = true,
+            WindowEvent::Resized(PhysicalSize { width, height }) => {
+                if let (Some(width), Some(height)) = (NonZeroU32::new(*width), NonZeroU32::new(*height)) {
+                    self.surface.resize(&self.context, width, height);
+                    self.fit();
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                self.pointer = *position;
+                self.grip = self.grip();
+                if let Some(grip) = self.grip {
+                    self.window.set_cursor(CursorIcon::from(grip));
+                }
+            }
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } => {
+                if let Some(grip) = self.grip {
+                    let _ = self.window.drag_resize_window(grip);
+                    return;
+                }
+            }
+            _ => {}
+        }
+        let _ = self.glow.on_window_event(&self.window, &event);
+    }
+
+    /// The size of the window, or of the TV when there is one.
+    fn place(&self) -> [f64; 2] {
+        let size = self.wall.as_ref().map_or(&self.window, |wall| &wall.window).inner_size();
+        [size.width.max(1), size.height.max(1)].map(f64::from)
+    }
+
+    /// The picture is made in that size, or in a smaller one that the graphics card can keep up with.
+    fn fit(&mut self) {
+        let place = self.place();
+        let size = self.pace.size(place);
+        self.picture = (self.wall.is_some() || size != place).then(|| Target::new(&self.engine.gl(), size[0], size[1], Kind::Plain));
+        self.engine.screen = self.picture.as_ref().map(|picture| picture.fbo);
+        self.engine.set_size(size[0], size[1]);
+    }
+
+    /// Opens or closes the other window. Only possible between two pictures.
+    fn build(&mut self, events: &ActiveEventLoop) {
+        match self.wanted.take() {
+            Some(true) if self.wall.is_none() => match self.hang(events) {
+                Ok((wall, elsewhere)) => {
+                    self.wall = Some(wall);
+                    self.app.say(if elsewhere {
+                        "On the other screen now. Everything else stays here."
+                    } else {
+                        "Drag that window to your TV, then press F in it to fill the screen."
+                    });
+                }
+                Err(_) => self.app.say("The other window could not be opened."),
+            },
+            Some(false) => {
+                if let Some(mut wall) = self.wall.take() {
+                    // What it drew with has to go while there is still a place to draw.
+                    let _ = self.context.make_current(&wall.surface);
+                    wall.glow.destroy();
+                }
+            }
+            _ => return,
+        }
+        // Two windows can't both wait for their screens: the TV sets the pace.
+        let pace = if self.wall.is_some() { SwapInterval::DontWait } else { SwapInterval::Wait(NonZeroU32::MIN) };
+        let _ = self.context.make_current(&self.surface);
+        let _ = self.surface.set_swap_interval(&self.context, pace);
+        self.app.show.wall = self.wall.is_some();
+        self.fit();
+    }
+
+    fn hang(&mut self, events: &ActiveEventLoop) -> Result<(Wall, bool), Box<dyn Error>> {
+        let here = self.window.current_monitor();
+        let other = events.available_monitors().find(|monitor| Some(monitor) != here.as_ref());
+        let elsewhere = other.is_some();
+        let looks = Window::default_attributes()
+            .with_title("Waveline on another screen")
+            .with_inner_size(LogicalSize::new(960.0, 540.0))
+            .with_window_icon(Some(icon()?))
+            .with_fullscreen(other.map(|monitor| Fullscreen::Borderless(Some(monitor))));
+        let window = events.create_window(looks)?;
+        let handle = window.window_handle()?.as_raw();
+        let size = window.inner_size();
+        let display = self.config.display();
+        // SAFETY: the window is kept with the surface and dropped after it.
+        let surface = unsafe {
+            display
+                .create_window_surface(&self.config, &SurfaceAttributesBuilder::<WindowSurface>::new().build(handle, whole(size.width), whole(size.height)))?
+        };
+        self.context.make_current(&surface)?;
+        let _ = surface.set_swap_interval(&self.context, SwapInterval::Wait(NonZeroU32::MIN));
+        // SAFETY: the names come from the display the context belongs to.
+        let gl = unsafe { glow::Context::from_loader_function_cstr(|name| display.get_proc_address(name)) };
+        let glow = egui_glow::EguiGlow::new(events, Arc::new(gl), None, None, true);
+        crate::theme::fonts(&glow.egui_ctx);
+        Ok((Wall { glow, surface, window }, elsewhere))
+    }
+
+    fn on_wall(&mut self, event: &WindowEvent) {
+        let Some(wall) = &mut self.wall else { return };
+        match event {
+            WindowEvent::CloseRequested => self.wanted = Some(false),
+            WindowEvent::Resized(PhysicalSize { width, height }) => {
+                if let (Some(width), Some(height)) = (NonZeroU32::new(*width), NonZeroU32::new(*height)) {
+                    wall.surface.resize(&self.context, width, height);
+                    self.fit();
+                }
+            }
+            WindowEvent::KeyboardInput { event: KeyEvent { logical_key: key, state: ElementState::Pressed, repeat: false, .. }, .. } => {
+                let full = wall.window.fullscreen().is_some();
+                match key {
+                    Key::Named(NamedKey::Escape) if !full => self.wanted = Some(false),
+                    Key::Named(NamedKey::Escape) => wall.window.set_fullscreen(None),
+                    Key::Character(letter) if letter.eq_ignore_ascii_case("f") => {
+                        wall.window.set_fullscreen((!full).then_some(Fullscreen::Borderless(None)));
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Starts a video, or ends the one that is being made.
+    fn clip(&mut self) {
+        if let Some(clip) = &mut self.clip {
+            return clip.finish();
+        }
+        let size = self.place();
+        // Only a song of one's own is heard in it.
+        let sound = self.app.is_own().then(|| self.app.songs.player.record());
+        let made = clip::place(&self.app.clip_title())
+            .ok_or_else(|| "there is no folder for videos".to_string())
+            .and_then(|place| Clip::new(self.engine.gl(), size, sound, place).map_err(|error| error.to_string()));
+        match made {
+            Ok(clip) => {
+                self.clip = Some(clip);
+                self.app.show.calm = true;
+                if self.app.show.strobe {
+                    self.app.say("The strobe rests while a clip is made.");
+                }
+            }
+            Err(why) => self.app.clipped(Err(why), false),
+        }
+    }
+
+    /// Gives the video the picture there is, if there is one.
+    fn film(&mut self, picture: Option<(Option<glow::Framebuffer>, [i32; 2])>, now: Instant) {
+        let Some(clip) = &mut self.clip else { return };
+        match picture {
+            Some((from, size)) => clip.take(from, size, now),
+            None if clip.left(now) == Some(0.0) => clip.finish(),
+            None => {}
+        }
+        self.app.clip = Some(clip.left(now).map_or(Clipping::Saving, Clipping::Left));
+        if let Some(done) = clip.done() {
+            let silent = clip.silent;
+            (self.clip, self.app.clip, self.app.show.calm) = (None, None, false);
+            self.app.clipped(done.map(Some), silent);
+        }
+    }
+
+    /// The same picture in the other window, with the name of a song as it begins.
+    fn draw_wall(&mut self) {
+        let Some(wall) = &mut self.wall else { return };
+        if self.context.make_current(&wall.surface).is_err() {
+            return;
+        }
+        let size = <[u32; 2]>::from(wall.window.inner_size());
+        if let Some(picture) = &self.picture {
+            lay(&self.engine.gl(), picture, size.map(|side| side as i32));
+        }
+        let app = &self.app;
+        wall.glow.run(&wall.window, |ui| {
+            let screen = ui.max_rect();
+            crate::ui::title(app, ui, screen, true);
+        });
+        wall.glow.paint(&wall.window);
+        #[cfg(feature = "rehearsal")]
+        self.script.wall(wall.glow.painter.gl(), size);
+        wall.window.set_cursor_visible(wall.window.fullscreen().is_none());
+        let _ = wall.surface.swap_buffers(&self.context);
+        let _ = self.context.make_current(&self.surface);
+    }
+
+    /// Which side of the window the pointer has hold of. The system only does this for windows with a frame.
+    fn grip(&self) -> Option<ResizeDirection> {
+        use ResizeDirection as To;
+        if self.window.is_maximized() || self.window.fullscreen().is_some() {
+            return None;
+        }
+        let size = self.window.inner_size();
+        let near = GRIP * self.window.scale_factor();
+        let (x, y) = (self.pointer.x, self.pointer.y);
+        let (left, right) = (x < near, x > f64::from(size.width) - near);
+        let (top, bottom) = (y < near, y > f64::from(size.height) - near);
+        match (left, right, top, bottom) {
+            (true, _, true, _) => Some(To::NorthWest),
+            (_, true, true, _) => Some(To::NorthEast),
+            (true, _, _, true) => Some(To::SouthWest),
+            (_, true, _, true) => Some(To::SouthEast),
+            (true, ..) => Some(To::West),
+            (_, true, ..) => Some(To::East),
+            (_, _, true, _) => Some(To::North),
+            (_, _, _, true) => Some(To::South),
+            _ => None,
+        }
+    }
+
+    fn draw(&mut self) {
+        let size = self.window.inner_size();
+        // Out of sight there is nothing to draw, and no screen to wait for either.
+        let hidden = self.window.is_minimized() == Some(true) || size.width == 0 || size.height == 0;
+        if hidden && self.wall.is_none() {
+            std::thread::sleep(Duration::from_millis(50));
+            self.last = Instant::now();
+            // The music and the queue go on.
+            self.app.tend();
+            self.film(None, self.last);
+            return;
+        }
+        let now = Instant::now();
+        let (at, took) = ((now - self.began).as_secs_f64() * 1000.0, (now - self.last).as_secs_f64());
+        let dt = if self.app.show.settings.held { 0.0 } else { took.min(0.1) };
+        self.last = now;
+        // A scene that is still being made ready says nothing about how quick the computer is, and nothing in a clip
+        // changes its size.
+        if self.clip.is_none() && self.app.is_on() && self.app.show.settled() && self.pace.push(at, took * 1000.0) {
+            self.fit();
+        }
+        self.engine.step(at, dt);
+        self.app.update(&mut self.engine);
+        let from = match &self.picture {
+            Some(picture) => (Some(picture.fbo), [picture.width, picture.height]),
+            None => (None, [size.width as i32, size.height as i32]),
+        };
+        self.film(Some(from), now);
+        self.draw_wall();
+        if hidden {
+            return;
+        }
+        if let Some(picture) = &self.picture {
+            lay(&self.engine.gl(), picture, [size.width as i32, size.height as i32]);
+        }
+
+        #[cfg(feature = "rehearsal")]
+        self.script.play(self.glow.egui_winit.egui_input_mut());
+        // A controller in the hands of somebody who plays a game is not a remote control.
+        let mine = self.window.has_focus() || self.wall.as_ref().is_some_and(|wall| wall.window.has_focus());
+        for what in self.pads.pressed(mine) {
+            self.app.run(what);
+        }
+        let input = self.glow.egui_winit.egui_input();
+        self.app.dropping = !input.hovered_files.is_empty();
+        let places: Vec<_> = input.dropped_files.iter().map(|file| file.path().to_path_buf()).collect();
+        if !places.is_empty() {
+            self.app.dropped(places);
+        }
+        let (app, face) = (&mut self.app, &mut self.face);
+        self.glow.run(&self.window, |ui| face.show(app, ui));
+        self.glow.paint(&self.window);
+        for wish in std::mem::take(&mut self.app.wishes) {
+            let full = self.window.fullscreen().is_some();
+            let to = match wish {
+                Wish::FullScreen(to) => to,
+                Wish::ToggleFullScreen => !full,
+                Wish::Wall(open) => {
+                    self.wanted = Some(open);
+                    continue;
+                }
+                // The app hears Spotify itself.
+                Wish::Music => continue,
+                Wish::Clip => {
+                    self.clip();
+                    continue;
+                }
+            };
+            if to != full {
+                self.window.set_fullscreen(to.then_some(Fullscreen::Borderless(None)));
+            }
+        }
+        if let Some(grip) = self.grip {
+            self.window.set_cursor(CursorIcon::from(grip));
+        }
+        self.window.set_cursor_visible(!self.face.sleeps());
+        awake(self.app.show.dark || self.app.show.wall);
+        #[cfg(feature = "rehearsal")]
+        {
+            let wrong = unsafe { self.glow.painter.gl().get_error() };
+            self.closing |= self.script.after(self.glow.painter.gl(), size.into(), wrong);
+        }
+        self.closing |= self.glow.egui_ctx.input(|input| input.viewport().close_requested());
+        let _ = self.surface.swap_buffers(&self.context);
+        if !self.shown {
+            self.shown = true;
+            self.window.set_visible(true);
+        }
+    }
+}
+
+/// Shows a finished picture in the window that is drawn to.
+fn lay(gl: &Gl, picture: &Target, size: [i32; 2]) {
+    cover(gl, Some(picture.fbo), [picture.width, picture.height], None, size);
+    // SAFETY: a number for the context that is current.
+    unsafe { gl.viewport(0, 0, size[0], size[1]) };
+}
+
+/// Copies a picture so that it fills another place; what is too much is cut off evenly.
+pub fn cover(gl: &Gl, from: Option<glow::Framebuffer>, [wide, high]: [i32; 2], to: Option<glow::Framebuffer>, [width, height]: [i32; 2]) {
+    let scale = (f64::from(width) / f64::from(wide)).max(f64::from(height) / f64::from(high));
+    let (across, up) = ((f64::from(width) / scale).round() as i32, (f64::from(height) / scale).round() as i32);
+    let (left, low) = ((wide - across) / 2, (high - up) / 2);
+    // SAFETY: plain copying from one place of this context to another.
+    unsafe {
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, from);
+        gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, to);
+        gl.disable(glow::SCISSOR_TEST);
+        gl.blit_framebuffer(left, low, left + across, low + up, 0, 0, width, height, glow::COLOR_BUFFER_BIT, glow::LINEAR);
+        gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+    }
+}
+
+fn whole(value: u32) -> NonZeroU32 {
+    NonZeroU32::new(value).unwrap_or(NonZeroU32::MIN)
+}
+
+fn icon() -> Result<winit::window::Icon, Box<dyn Error>> {
+    let icon = image::load_from_memory(include_bytes!("../../icons/icon.png"))?.to_rgba8();
+    let (width, height) = icon.dimensions();
+    Ok(winit::window::Icon::from_rgba(icon.into_raw(), width, height)?)
+}
+
+/// No larger than the screen it opens on, and in the middle of it.
+fn middle(window: &Window) {
+    let Some(screen) = window.current_monitor().or_else(|| window.primary_monitor()) else { return };
+    let (room, size) = (screen.size(), window.outer_size());
+    let fits = PhysicalSize::new(size.width.min(room.width * 9 / 10), size.height.min(room.height * 17 / 20));
+    if fits != size {
+        let _ = window.request_inner_size(fits);
+    }
+    let (x, y) = ((room.width - fits.width.min(room.width)) / 2, (room.height - fits.height.min(room.height)) / 2);
+    window.set_outer_position(PhysicalPosition::new(screen.position().x + x as i32, screen.position().y + y as i32));
+}
+
+/// Nobody touches the computer while they watch, so it must not go to sleep over it.
+#[cfg(windows)]
+fn awake(dark: bool) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED};
+    static WAS: AtomicBool = AtomicBool::new(false);
+    if WAS.swap(dark, Ordering::Relaxed) != dark {
+        let what = if dark { ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS };
+        // SAFETY: only tells Windows what this thread needs.
+        unsafe { SetThreadExecutionState(what) };
+    }
+}
+
+#[cfg(not(windows))]
+fn awake(_: bool) {}

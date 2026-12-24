@@ -1,0 +1,81 @@
+//! What stands out in the music right now. A finished mix fills every band most of the time, so its spectrum is nearly
+//! flat and nearly still; pictures that follow it alone look asleep. This listens for what rises above the rest of the
+//! sound and above the last second or two.
+
+use crate::frame::{ease, Frame};
+
+const BANDS: usize = 64;
+const NEAR: usize = 6;
+const PARTS: [(usize, usize); 3] = [(0, 15), (20, 42), (46, 64)];
+
+#[derive(Clone, Copy, Default)]
+struct Part {
+    usual: f64,
+    best: f64,
+}
+
+pub struct Ear {
+    usual: [f32; BANDS],
+    parts: [Part; 3],
+    slow: f64,
+    awake: bool,
+}
+
+impl Ear {
+    pub fn new() -> Self {
+        Self { usual: [0.0; BANDS], parts: [Part::default(); 3], slow: 0.0, awake: false }
+    }
+
+    pub fn reset(&mut self) {
+        self.awake = false;
+    }
+
+    /// Fills `lift`, `hits` and `calm`, all 0 to 1.
+    pub fn update(&mut self, frame: &mut Frame, dt: f64) {
+        if !self.awake {
+            self.usual = frame.spectrum;
+            self.slow = frame.level;
+        }
+        let heard = |i: usize| f64::from(frame.spectrum[i]);
+        let mut sum: f64 = (0..NEAR).map(heard).sum();
+        let mut count = NEAR as f64;
+        for i in 0..BANDS {
+            if i + NEAR < BANDS {
+                sum += heard(i + NEAR);
+                count += 1.0;
+            }
+            if i > NEAR {
+                sum -= heard(i - NEAR - 1);
+                count -= 1.0;
+            }
+            let value = heard(i);
+            let usual = f64::from(self.usual[i]);
+            let over_others = (value - sum / count).max(0.0);
+            let over_usual = (value - usual).max(0.0);
+            frame.lift[i] = (value * 0.22 + over_others * 1.9 + over_usual * 1.7).clamp(0.0, 1.0) as f32;
+            self.usual[i] = (usual + (value - usual) * ease(dt, 1.2)) as f32;
+        }
+        let mut hits = [0.0; 3];
+        for (n, (from, to)) in PARTS.into_iter().enumerate() {
+            let part = &mut self.parts[n];
+            let mut value: f64 = (from..to).map(|i| heard(i) / (to - from) as f64).sum();
+            if n == 0 {
+                value = value * 0.4 + frame.level * 0.6;
+            }
+            if !self.awake {
+                part.usual = value;
+            }
+            let rise = (value - part.usual).max(0.0);
+            part.usual += (value - part.usual) * ease(dt, if value > part.usual { 0.16 } else { 0.09 });
+            // The strongest hits of the last few seconds set the scale, so soft drums count too.
+            part.best = rise.max(part.best * (-dt / 3.5).exp()).max(0.035);
+            hits[n] = (rise / part.best).clamp(0.0, 1.0);
+        }
+        frame.hits.low = (hits[0] * (frame.level * 2.0).clamp(0.0, 1.0)).max(frame.kick);
+        frame.hits.mid = hits[1];
+        frame.hits.high = hits[2];
+        self.awake = true;
+        self.slow += (frame.level - self.slow) * ease(dt, if frame.level > self.slow { 0.5 } else { 1.4 });
+        frame.calm = (1.0 - self.slow * 1.7).clamp(0.0, 1.0);
+    }
+}

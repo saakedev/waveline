@@ -1,0 +1,73 @@
+//! Shows the finished page on this computer, and to nobody else.
+
+use std::error::Error;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Component, Path, PathBuf};
+use std::process::Command;
+use std::thread::spawn;
+
+pub fn serve(folder: &Path) -> Result<(), Box<dyn Error>> {
+    let door = TcpListener::bind(("127.0.0.1", 5188))?;
+    println!("http://localhost:5188");
+    stand(&door, folder);
+    Ok(())
+}
+
+/// Opens the page in Chrome, where nobody sees or hears it, and looks whether a picture was drawn.
+pub fn check(folder: &Path) -> Result<(), Box<dyn Error>> {
+    let door = TcpListener::bind(("127.0.0.1", 0))?;
+    let address = format!("http://{}/", door.local_addr()?);
+    let folder = folder.to_path_buf();
+    spawn(move || stand(&door, &folder));
+    let chrome = std::env::var("CHROME").unwrap_or_else(|_| "google-chrome".into());
+    let own = std::env::temp_dir().join(format!("waveline-check-{}", std::process::id()));
+    let said = Command::new(chrome)
+        .args(["--headless=new", "--mute-audio", "--no-first-run", "--no-sandbox", "--enable-unsafe-swiftshader", "--timeout=90000"])
+        .args([format!("--user-data-dir={}", own.display()), "--virtual-time-budget=60000".into(), "--dump-dom".into(), address])
+        .output();
+    let _ = std::fs::remove_dir_all(own);
+    let said = said?;
+    let page = String::from_utf8_lossy(&said.stdout);
+    if !page.contains("data-lit") {
+        return Err(format!("the page drew nothing\n{}", String::from_utf8_lossy(&said.stderr)).into());
+    }
+    println!("the page draws");
+    Ok(())
+}
+
+fn stand(door: &TcpListener, folder: &Path) {
+    for guest in door.incoming().flatten() {
+        let folder = folder.to_path_buf();
+        spawn(move || {
+            // Whoever hangs up in the middle has gone somewhere else.
+            let _ = answer(&guest, &folder);
+        });
+    }
+}
+
+fn answer(mut guest: &TcpStream, folder: &Path) -> std::io::Result<()> {
+    let mut lines = BufReader::new(guest).lines();
+    let first = lines.next().unwrap_or_else(|| Ok(String::new()))?;
+    while lines.next().transpose()?.is_some_and(|line| !line.is_empty()) {}
+    let asked = first.split(' ').nth(1).unwrap_or("/");
+    let asked = Path::new(asked.split('?').next().unwrap_or_default().trim_start_matches('/'));
+    // Nothing outside of the folder is anybody's business.
+    let inside = asked.components().all(|part| matches!(part, Component::Normal(_)));
+    let file: PathBuf = if asked.as_os_str().is_empty() { folder.join("index.html") } else { folder.join(asked) };
+    let Some(body) = std::fs::read(&file).ok().filter(|_| inside) else {
+        return guest.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+    };
+    let kind = match file.extension().and_then(|ending| ending.to_str()) {
+        Some("html") => "text/html; charset=utf-8",
+        Some("js") => "text/javascript",
+        Some("wasm") => "application/wasm",
+        Some("svg") => "image/svg+xml",
+        Some("webp") => "image/webp",
+        Some("jpg") => "image/jpeg",
+        Some("ttf") => "font/ttf",
+        _ => "application/octet-stream",
+    };
+    write!(guest, "HTTP/1.1 200 OK\r\ncontent-type: {kind}\r\ncontent-length: {}\r\ncache-control: no-store\r\nconnection: close\r\n\r\n", body.len())?;
+    guest.write_all(&body)
+}

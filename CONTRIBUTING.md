@@ -4,13 +4,15 @@ Thank you for wanting to. Small fixes can go straight to a pull request. For som
 
 ## Get going
 
+Waveline is Rust, and so is everything that builds it. Install [Rust](https://rustup.rs); on Windows also the Visual Studio C++ build tools.
+
 ```sh
-npm install
-npm run dev     # http://localhost:5188
-npm test        # needs no browser
+cargo run --release -p waveline            # the app
+cargo run -p page -- --quick --serve       # the page, at http://localhost:5188
+cargo test -p studio -p stage -p waveline  # everything that needs no screen
 ```
 
-`npm run app` opens the Windows app; it needs [Rust](https://rustup.rs) and the Visual Studio C++ build tools. [How it works](docs/HOW-IT-WORKS.md) shows where everything lives and lists the checks.
+[How it works](docs/HOW-IT-WORKS.md) shows where everything lives and lists the checks.
 
 ## A new scene
 
@@ -18,8 +20,8 @@ Read [Make a scene](docs/SCENES.md). One file, one thing you can name, true blac
 
 ## Before you open a pull request
 
-- `npm run build` and `npm test` pass. For the app also `cargo fmt --check` and `cargo clippy` in `desktop/`.
+- The tests pass, and so do `cargo fmt --check` and `cargo clippy --all-targets`.
 - You used it: in Chrome or Edge, and in the app if you changed that.
-- **Anything new in the picture passes `tools/flash.mjs`.** Never weaken the flash limiter, and never describe Waveline as safe for people with photosensitive epilepsy.
+- **Anything new in the picture passes the flash test (`bench --flash`).** Never weaken the flash limiter, and never describe Waveline as safe for people with photosensitive epilepsy.
 - The words in the interface stay short and plain.
 - Nothing leaves the computer: no analytics, no trackers, no keys in the code.

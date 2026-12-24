@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "vite",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "",
+  "outputDirectory": "public",
   "redirects": [
     { "source": "/(.*)", "has": [{ "type": "host", "value": "waveline.vercel.app" }], "destination": "https://studio.saake.dev/waveline/", "permanent": false }
   ]

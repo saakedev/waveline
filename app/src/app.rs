@@ -1,0 +1,572 @@
+//! Everything there is to know while Waveline is open, apart from how it looks.
+
+use crate::here::choose::choose;
+use crate::here::crew::Place;
+use crate::here::desk::Desk;
+use crate::here::ear::{Ear, Players, ASKS};
+use crate::here::store::Store;
+use crate::here::told::Told;
+use crate::playing::{Cover, Press, Song};
+use crate::songs::Songs;
+use crate::sound::{Player, Source, State, Trouble, RATE};
+use stage::lights::Stops;
+use stage::{Engine, Frame};
+use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, PoisonError};
+use studio::hearing::Hearing;
+use studio::show::Show;
+use web_time::{Duration, Instant};
+
+pub const SPOTIFY: &str = "spotify.exe";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Panel {
+    #[default]
+    None,
+    Look,
+    /// What is listened to.
+    Hear,
+    Queue,
+    Keys,
+    /// Choosing something from Spotify, which only the page can play itself.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    Music,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    #[default]
+    Scenes,
+    Skins,
+    Mix,
+    Tv,
+}
+
+/// A question that has to be answered before anything else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    /// Before the picture goes to another screen.
+    Wall,
+    /// Before a dark room is filled with this for the first time: TV mode, or a trip of so many minutes.
+    Dark(Option<u32>),
+    Strobe,
+}
+
+pub struct Note {
+    pub text: String,
+    pub until: Instant,
+    pub offer: Option<Offer>,
+}
+
+/// What can be done about a message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Offer {
+    /// Put the last song that was taken out back.
+    Undo,
+    /// Open the folder a file is in.
+    Show(PathBuf),
+}
+
+/// A video of the picture that is being made.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Clipping {
+    /// So many seconds are still to come.
+    Left(f64),
+    Saving,
+}
+
+/// What is on, and what can be done about it from here.
+pub struct On {
+    pub title: String,
+    pub detail: String,
+    pub cover: Option<Arc<Cover>>,
+    /// Only for something that has a name.
+    pub song: Option<Song>,
+}
+
+/// Called with the window, for what only the window can do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wish {
+    FullScreen(bool),
+    ToggleFullScreen,
+    /// Another window with only the picture, for a TV.
+    Wall(bool),
+    /// Starts a video of the picture, or ends it early.
+    Clip,
+    /// What Spotify has, on the page.
+    Music,
+}
+
+pub struct App {
+    pub show: Show,
+    pub ear: Ear,
+    pub songs: Songs,
+    /// What is on is one of `songs`, not something that is listened to.
+    own: bool,
+    /// Seconds until the song breaks open, for the stage.
+    ahead: Rc<Cell<f64>>,
+    rate: f64,
+    chosen: (Sender<Vec<Place>>, Receiver<Vec<Place>>),
+    /// Whether the songs that are being chosen are played at once.
+    plays: bool,
+    /// Files are held over the window.
+    pub dropping: bool,
+    /// How loud it was before it was silenced.
+    loud: f64,
+    desk: Desk,
+    /// What Windows shows of the songs here. The window makes it.
+    pub told: Option<Told>,
+    store: Store,
+    live: Rc<Cell<bool>>,
+    hearing: Rc<RefCell<Hearing>>,
+    /// The last picture's music and colours, for whatever moves with it.
+    pub frame: Frame,
+    pub stops: Stops,
+    pub panel: Panel,
+    pub tab: Tab,
+    pub ask: Option<Ask>,
+    pub note: Option<Note>,
+    pub wishes: Vec<Wish>,
+    pub clip: Option<Clipping>,
+    /// How long it has been silent, in seconds.
+    pub silent: f64,
+    /// Why something could not be listened to, until somebody has been told.
+    pub trouble: Option<(Source, Trouble)>,
+    players: Players,
+    song: Option<Song>,
+    cover: String,
+    /// The song whose name is up in large letters, and since when.
+    pub title: Option<(Song, Instant)>,
+    titled: String,
+}
+
+impl App {
+    /// `given` are songs somebody opened Waveline with.
+    pub fn new(store: Store, given: Vec<Place>) -> Self {
+        let show = Show::new(store.settings(), Box::new(chance(seed())));
+        let ear = Ear::new();
+        let songs = Songs::new(ear.share(), store.paper("queue.json"), Box::new(chance(seed())));
+        let mut app = Self {
+            show,
+            songs,
+            own: false,
+            ahead: Rc::new(Cell::new(f64::INFINITY)),
+            rate: f64::from(RATE),
+            chosen: channel(),
+            told: None,
+            plays: false,
+            dropping: false,
+            loud: 0.7,
+            ear,
+            desk: Desk::new(),
+            store,
+            live: Rc::default(),
+            hearing: Rc::new(RefCell::new(Hearing::new(f64::from(RATE)))),
+            frame: Frame::default(),
+            stops: [[1.0; 3]; 5],
+            panel: Panel::None,
+            tab: Tab::Scenes,
+            ask: None,
+            note: None,
+            wishes: vec![],
+            clip: None,
+            silent: 0.0,
+            trouble: None,
+            players: Players::default(),
+            song: None,
+            cover: String::new(),
+            title: None,
+            titled: String::new(),
+        };
+        // Those come before anything it did last time.
+        if !given.is_empty() {
+            app.songs.add(given, true);
+            return app;
+        }
+        // Somebody who opened it to see the music has already said so once.
+        match app.show.settings.hears.clone().as_str() {
+            "" => {}
+            // Where somebody is asked first, that must not happen out of nowhere.
+            _ if ASKS => {}
+            "everything" => app.listen(Source::Everything),
+            program => app.listen(Source::App(program.to_string())),
+        }
+        app
+    }
+
+    /// What the stage asks before every picture: what is heard, and whether anything is.
+    pub fn reader(&self) -> impl FnMut(&mut Frame, f64) -> bool + 'static {
+        let (live, hearing, tail, ahead) = (self.live.clone(), self.hearing.clone(), self.ear.share(), self.ahead.clone());
+        move |frame, now| {
+            if live.get() {
+                let tail = tail.lock().unwrap_or_else(PoisonError::into_inner).clone();
+                hearing.borrow_mut().read(&tail, frame, now);
+            }
+            frame.ahead = ahead.get();
+            live.get()
+        }
+    }
+
+    pub fn tempo(&self) -> Option<f64> {
+        // A song that was read to its end knows better than anybody who listens to it.
+        let known = self.songs.shape().filter(|_| self.own).and_then(|shape| shape.tempo);
+        known.or_else(|| self.hearing.borrow().tempo()).map(|tempo| tempo.bpm)
+    }
+
+    pub fn is_on(&self) -> bool {
+        self.live.get()
+    }
+
+    /// Whether one of the songs here is on.
+    pub fn is_own(&self) -> bool {
+        self.own && self.live.get()
+    }
+
+    /// One of the songs here is what is on from now on.
+    pub fn turn_to_songs(&mut self) {
+        if !self.is_own() {
+            self.ear.stop();
+            self.hearing.borrow_mut().forget();
+            self.show.settings.hears.clear();
+            (self.own, self.song, self.silent) = (true, None, 0.0);
+            self.live.set(true);
+        }
+    }
+
+    pub fn play_demo(&mut self) {
+        self.turn_to_songs();
+        self.songs.play_demo(studio::demo::DEMOS[0].id);
+    }
+
+    /// Plays a song of the queue, or stops and goes on with it when it is the one that is on.
+    pub fn pick(&mut self, id: u64) {
+        if self.is_own() && self.songs.queue.current().is_some_and(|track| track.id == id) {
+            return self.songs.toggle();
+        }
+        self.turn_to_songs();
+        self.songs.pick(id);
+    }
+
+    pub fn play_songs(&mut self) {
+        self.turn_to_songs();
+        self.songs.play();
+    }
+
+    /// Asks for files, or for a folder. They are played at once when nothing else is on.
+    pub fn choose(&mut self, folder: bool) {
+        self.plays = !self.is_on();
+        choose(folder, &self.chosen.0);
+    }
+
+    /// Files or folders were let go over the window.
+    pub fn dropped(&mut self, places: Vec<Place>) {
+        self.songs.add(places, self.panel != Panel::Queue);
+    }
+
+    pub fn loud(&mut self, volume: f64) {
+        self.show.settings.volume = volume.clamp(0.0, 1.0);
+    }
+
+    pub fn silence(&mut self) {
+        let volume = self.show.settings.volume;
+        if volume > 0.0 {
+            self.loud = volume;
+            self.loud(0.0);
+        } else {
+            self.loud(self.loud);
+        }
+    }
+
+    pub fn listen(&mut self, source: Source) {
+        if !ASKS {
+            self.turn_to(&source);
+        }
+        self.ear.listen(source);
+    }
+
+    /// What is listened to is what is on from now on.
+    fn turn_to(&mut self, source: &Source) {
+        self.songs.pause();
+        self.own = false;
+        self.hearing.borrow_mut().forget();
+        let (only, hears) = match source {
+            Source::Everything => (None, "everything".to_string()),
+            Source::App(program) => (Some(program.clone()), program.clone()),
+            Source::Tab | Source::Here | Source::Microphone => (None, String::new()),
+        };
+        self.desk.press(Press::Only(only));
+        self.show.settings.hears = hears;
+        self.live.set(true);
+        self.silent = 0.0;
+        self.song = None;
+        (self.title, self.show.cover) = (None, None);
+        (self.titled, self.cover) = (String::new(), String::new());
+    }
+
+    /// Back to the start.
+    pub fn leave(&mut self) {
+        self.songs.pause();
+        self.own = false;
+        self.ear.stop();
+        self.live.set(false);
+        self.show.settings.hears.clear();
+        self.song = None;
+        self.title = None;
+        self.go_light();
+    }
+
+    pub fn open(&mut self, panel: Panel) {
+        self.panel = if self.panel == panel { Panel::None } else { panel };
+    }
+
+    pub fn say(&mut self, text: impl Into<String>) {
+        self.note = Some(Note { text: text.into(), until: Instant::now() + Duration::from_secs(5), offer: None });
+    }
+
+    /// Starts a video of what is on, or ends it early.
+    pub fn toggle_clip(&mut self) {
+        match self.clip {
+            Some(Clipping::Saving) => {}
+            None if !self.is_on() => self.say("Play something first. Then a clip can be saved of it."),
+            _ => self.wishes.push(Wish::Clip),
+        }
+    }
+
+    /// What a clip of what is on now is called after.
+    pub fn clip_title(&self) -> String {
+        self.on().and_then(|on| on.song).filter(|_| self.is_own()).map_or_else(|| "live".to_string(), |song| song.title)
+    }
+
+    pub fn clipped(&mut self, done: Result<Option<PathBuf>, String>, silent: bool) {
+        match done {
+            Ok(file) => {
+                let text = if silent { "Clip saved without sound, because music from elsewhere is not yours to copy." } else { "Clip saved in your videos." };
+                self.note = Some(Note { text: text.into(), until: Instant::now() + Duration::from_secs(9), offer: file.map(Offer::Show) });
+            }
+            Err(why) => {
+                eprintln!("the clip could not be saved: {why}");
+                self.say("The clip could not be saved. Try again.");
+            }
+        }
+    }
+
+    /// Takes a song out of the queue, and offers it back.
+    pub fn remove(&mut self, id: u64) {
+        let Some(title) = self.songs.queue.find(id).map(|track| track.title.clone()) else { return };
+        self.songs.remove(id);
+        self.note = Some(Note { text: format!("Removed {title}."), until: Instant::now() + Duration::from_secs(6), offer: Some(Offer::Undo) });
+    }
+
+    /// The apps that have a sound open.
+    pub fn players(&mut self) -> Vec<Player> {
+        self.players.look()
+    }
+
+    /// What an app is called, by the name of its program.
+    pub fn called(&self, program: &str) -> String {
+        let known = self.players.known().into_iter().find(|player| player.program == program);
+        known.map(|player| player.name).unwrap_or_else(|| {
+            let mut letters = program.trim_end_matches(".exe").chars();
+            letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+        })
+    }
+
+    pub fn on(&self) -> Option<On> {
+        if self.is_own() {
+            let song = self.song.clone()?;
+            let detail = if song.artist.is_empty() { "Unknown artist".to_string() } else { song.artist.clone() };
+            let detail = match () {
+                () if self.songs.opening() => "Opening".into(),
+                () if self.songs.mute() => "Connect speakers or headphones to hear it".into(),
+                () => detail,
+            };
+            return Some(On { title: song.title.clone(), detail, cover: song.cover.clone(), song: Some(song) });
+        }
+        let source = self.ear.source().filter(|_| self.live.get())?;
+        // A song that is paused is not what is heard now, unless nothing is.
+        if let Some(song) = self.song.clone().filter(|song| song.playing || self.silent > 1.5) {
+            let detail = if song.artist.is_empty() { "Unknown artist".to_string() } else { song.artist.clone() };
+            return Some(On { title: song.title.clone(), detail, cover: song.cover.clone(), song: Some(song) });
+        }
+        let (title, there) = match source {
+            Source::Everything => ("Listening to this computer".to_string(), "anywhere".to_string()),
+            Source::App(program) => (format!("Listening to {}", self.called(program)), "there".to_string()),
+            Source::Tab => ("Listening to a tab".to_string(), "there".to_string()),
+            Source::Here => ("Spotify".to_string(), String::new()),
+            Source::Microphone => ("Listening to the microphone".to_string(), String::new()),
+        };
+        let waits = self.ear.state() == State::Waiting;
+        let detail = match source {
+            Source::App(program) if waits => format!("{} isn’t open yet. Open it, press play and it lights up.", self.called(program)),
+            Source::Microphone if waits => "No microphone was found. Connect one and it carries on.".to_string(),
+            Source::Everything if waits => "No speakers or headphones were found. Connect some and it carries on.".to_string(),
+            Source::Microphone if self.silent > 3.0 => "It’s quiet in here.".to_string(),
+            Source::Here if self.silent > 3.0 => "Choose something to play.".to_string(),
+            _ if self.silent > 3.0 => format!("Nothing is playing yet. Press play {there} and it lights up."),
+            _ => "Live".to_string(),
+        };
+        Some(On { title, detail, cover: None, song: None })
+    }
+
+    pub fn press(&mut self, what: Press) {
+        if !self.is_own() {
+            return self.desk.press(what);
+        }
+        match what {
+            Press::Toggle => self.songs.toggle(),
+            Press::Play(true) => self.songs.play(),
+            Press::Play(false) => self.songs.pause(),
+            Press::Next => self.songs.next(),
+            Press::Previous => self.songs.previous(),
+            Press::Seek(to) => self.songs.seek(to),
+            Press::Only(_) => {}
+        }
+    }
+
+    pub fn go_dark(&mut self, trip: Option<u32>) {
+        if !self.show.settings.warned {
+            self.ask = Some(Ask::Dark(trip));
+            return;
+        }
+        self.panel = Panel::None;
+        self.note = None;
+        match trip {
+            Some(minutes) => self.show.start_trip(minutes),
+            None => self.show.set_dark(true),
+        }
+        self.wishes.push(Wish::FullScreen(true));
+    }
+
+    /// The picture on another screen, or not any more.
+    pub fn toggle_wall(&mut self) {
+        if !self.show.wall && !self.show.settings.warned {
+            self.ask = Some(Ask::Wall);
+            return;
+        }
+        self.wishes.push(Wish::Wall(!self.show.wall));
+    }
+
+    pub fn go_light(&mut self) {
+        if self.show.dark {
+            self.show.set_dark(false);
+            self.wishes.push(Wish::FullScreen(false));
+        }
+    }
+
+    /// Once a picture, after the stage has listened and drawn.
+    pub fn update(&mut self, engine: &mut Engine) {
+        self.tend();
+        self.frame.clone_from(engine.frame());
+        self.stops = engine.stops();
+        self.silent = if self.live.get() && self.frame.level < 0.004 { self.silent + self.frame.dt } else { 0.0 };
+        self.song =
+            if self.is_own() { self.songs.song() } else { self.desk.now().filter(|_| self.live.get() && self.ear.source() != Some(&Source::Microphone)) };
+        let now = self.song.clone().filter(|song| song.playing);
+        if let Some(song) = &self.song {
+            // The cover can come a moment after the name.
+            let worn = format!("{}{}", song.id, song.cover.is_some());
+            if worn != self.cover {
+                self.cover = worn;
+                self.show.cover = song.cover.as_ref().and_then(|cover| cover.light.clone());
+            }
+        }
+        if let Some(song) = now.as_ref().filter(|song| song.id != self.titled) {
+            self.titled.clone_from(&song.id);
+            self.title = Some((song.clone(), Instant::now()));
+        }
+        if self.note.as_ref().is_some_and(|note| note.until < Instant::now()) {
+            self.note = None;
+        }
+        self.show.update(engine, now.as_ref().map(|song| song.id.as_str()));
+        self.store.keep(&self.show.settings, false);
+    }
+
+    /// What goes on whether or not anybody sees the window.
+    pub fn tend(&mut self) {
+        if let Ok(places) = self.chosen.1.try_recv() {
+            if !places.is_empty() {
+                self.songs.add(places, self.plays);
+            }
+        }
+        self.songs.volume(self.show.settings.volume);
+        self.ear.volume(self.show.settings.volume);
+        match self.ear.answer() {
+            Some(Ok(source)) => self.turn_to(&source),
+            Some(Err((source, why))) => {
+                if why == Trouble::Ended {
+                    self.leave();
+                }
+                self.trouble = Some((source, why));
+            }
+            None => {}
+        }
+        let (said, began) = self.songs.update();
+        if began {
+            self.turn_to_songs();
+        }
+        if let Some(words) = said.into_iter().last() {
+            self.say(words);
+        }
+        if self.is_own() && self.songs.queue.current().is_none() {
+            self.leave();
+        }
+        for press in self.told.as_ref().map(Told::pressed).unwrap_or_default() {
+            self.press(press);
+        }
+        let song = if self.is_own() { self.songs.song() } else { None };
+        if let Some(told) = &mut self.told {
+            told.tell(song.as_ref());
+        }
+        let rate = self.songs.rate().filter(|_| self.is_own()).unwrap_or_else(|| self.ear.rate());
+        if rate != self.rate {
+            self.rate = rate;
+            *self.hearing.borrow_mut() = Hearing::new(rate);
+        }
+        let playing = self.is_own() && self.songs.playing();
+        let shape = self.songs.shape().filter(|_| playing);
+        self.ahead.set(shape.map_or(f64::INFINITY, |shape| shape.ahead(self.songs.position())));
+    }
+
+    /// Writes down what has not been written down yet.
+    pub fn close_book(&mut self) {
+        self.songs.keep(true);
+        self.store.keep(&self.show.settings, true);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn close(&mut self) {
+        self.close_book();
+        self.ear.stop();
+    }
+}
+
+fn seed() -> u64 {
+    let now = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(1, |since| since.as_nanos() as u64);
+    now | 1
+}
+
+/// Good enough to pick a scene with.
+pub fn chance(mut state: u64) -> impl FnMut() -> f64 {
+    move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chance_is_spread_out() {
+        let mut chance = chance(12345);
+        let all: Vec<f64> = (0..10_000).map(|_| chance()).collect();
+        assert!(all.iter().all(|value| (0.0..1.0).contains(value)));
+        assert!((all.iter().sum::<f64>() / 10_000.0 - 0.5).abs() < 0.02);
+    }
+}

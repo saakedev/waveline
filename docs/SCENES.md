@@ -1,6 +1,6 @@
 # Making a scene for Waveline
 
-Waveline turns music into light on true black. People put it on a big TV in a dark room, turn the music up, and nobody touches it for an hour. **Planet** (`src/stage/scenes/planet.ts`) is the bar: one strange, clear thing you recognise from across the room, that could only be doing this because of this song. Tidy and tasteful is not enough. Be bold: trippy, hypnotic, or properly eerie.
+Waveline turns music into light on true black. People put it on a big TV in a dark room, turn the music up, and nobody touches it for an hour. **Planet** (`stage/src/scenes/planet.rs`) is the bar: one strange, clear thing you recognise from across the room, that could only be doing this because of this song. Tidy and tasteful is not enough. Be bold: trippy, hypnotic, or properly eerie.
 
 ## What makes one good enough
 
@@ -15,7 +15,7 @@ Waveline turns music into light on true black. People put it on a big TV in a da
 
 ## What made the good ones good
 
-Watch these files; each found one idea that scares or hypnotises: `strings.ts` (a face and hands press through a wall of strings; when it withdraws only its eyes stay), `cobra.ts` (it strikes the lens on the drop, and the place changes while its mouth covers the screen), `skull.ts` (you fall through the socket and land among fourteen singing heads), `fever.ts` (the world burns away along ragged edges, then another seeps in), `lure.ts` (the pretty light is bait), `bloom.ts` (every stalk ends in an eye, and the drop opens them all).
+Watch these files; each found one idea that scares or hypnotises: `strings.rs` (a face and hands press through a wall of strings; when it withdraws only its eyes stay), `cobra.rs` (it strikes the lens on the drop, and the place changes while its mouth covers the screen), `skull.rs` (you fall through the socket and land among fourteen singing heads), `fever.rs` (the world burns away along ragged edges, then another seeps in), `lure.rs` (the pretty light is bait), `bloom.rs` (every stalk ends in an eye, and the drop opens them all).
 
 - **Something happens to the viewer**, not just in front of them. It comes at them, passes over them, swallows them, notices them.
 - **What happens leaves a mark.** After the drop the place is different and stays so until the next part: broken pieces, more of them, another side of it, another scale. Never the same thing again a bit brighter.
@@ -25,13 +25,48 @@ Watch these files; each found one idea that scares or hypnotises: `strings.ts` (
 
 ## How one is built
 
-One TypeScript file in `src/stage/scenes/`, shaped like `planet.ts` (points), `skull.ts` (grains that find a solid shape, break apart and come home), or `fever.ts` (a full-screen shader: `make(null, FRAG)` with `in vec2 uv`, then `full()`). Import only `COMMON` from `../glsl` and the types from `../engine`, add no packages and load no pictures.
+One Rust file in `stage/src/scenes/` and its shaders in `stage/shaders/`, shaped like `planet.rs` (points), `skull.rs` (grains that find a solid shape, break apart and come home), or `fever.rs` (one shader over the whole picture). Add no packages and load no pictures.
 
-To put it in the picker, add a line to `src/stage/scenes/index.ts` and draw its small picture with `node tests/thumbs.cjs <scene>`.
+```rust
+//! What it is, in a sentence.
 
-`Kit` (see `src/stage/engine.ts`): `make(vert|null, frag)` gives `{ use(), dispose() }`; `use()` selects the program, fills in everything below and returns setters for your own uniforms (`set.name(value)`, textures `set.name(texture, unit)` with units 0 to 5). `full()` draws the screen, `add()` turns on additive light, `solid()` turns it off. `pair(w, h)` is two float pictures that take turns (`read`, `write`, `swap()`) for feedback and simulations; `target(w, h)` is one. `bind()` draws into one; `canvas()` goes back to the scene. Dispose of what you make. `frame` has the same numbers in TypeScript, and `frame.dt` for simulations (it can be 0: then draw without moving on).
+use crate::gl::Program;
+use crate::{Kit, Scene};
 
-In GLSL, after `${COMMON}` (all of it works in vertex shaders too):
+struct Yours {
+    picture: Program,
+}
+
+pub fn make(kit: &Kit) -> Box<dyn Scene> {
+    Box::new(Yours { picture: Program::new(&kit.gl, None, shader!("yours.frag")) })
+}
+
+impl Scene for Yours {
+    fn draw(&mut self, kit: &Kit) {
+        kit.select(&self.picture).f("mine", kit.frame.tension);
+        kit.full();
+    }
+}
+```
+
+`stage/shaders/yours.frag` starts like this, and `uv` runs from 0 to 1:
+
+```glsl
+#version 300 es
+precision highp float;
+in vec2 uv; out vec4 color;
+
+//: common
+
+uniform float mine;
+void main() { color = vec4(hue(uv.x) * heard(uv.x, uv.y * 4.).y, 1.); }
+```
+
+To put it in the picker, add `mod yours;` and an entry to `stage/src/scenes/mod.rs`, and a small picture of it to `public/scenes/`.
+
+`Kit` (see `stage/src/engine.rs`): `select(&program)` picks a shader, tells it everything below and returns it, so that you can add your own numbers: `.f()`, `.v2()`, `.v3()`, `.v4()`, lists with `.list1()` to `.list4()`, and `.texture(name, texture, unit)` with units 0 to 5. `full()` covers the picture, `points(count)` draws dots that find their place from `gl_VertexID`, `add()` turns on additive light and `solid()` turns it off. `pair(w, h)` is two pictures that take turns (`read`, `write`, `swap`) for feedback and simulations; `target(w, h)` is one. `bind()` draws into one; `kit.canvas()` goes back to the scene. `kit.frame` has the same numbers in Rust, and `dt` for simulations (it can be 0: then draw without moving on).
+
+In GLSL, after `//: common` (all of it works in vertex shaders too):
 
 | | |
 | --- | --- |
@@ -40,7 +75,7 @@ In GLSL, after `${COMMON}` (all of it works in vertex shaders too):
 | `kick`, `hits` | the kick, and `vec3` low, mid, high hits, 0 to 1, fast |
 | `bass mid treble level energy calm centre` | slower levels, 0 to 1 |
 | `cue` | glides to the next whole number every bar |
-| `tension`, `drop`, `chapter`, `travel` | the song's story, described in `src/stage/frame.ts` |
+| `tension`, `drop`, `chapter`, `travel` | the song's story, described in `stage/src/frame.rs` |
 | `rest` | 1 when nothing plays; the scene then breathes quietly, slightly up and to the right so words fit bottom left |
 | `time size unit` | seconds, pixels, and the scale for line widths (1 at 900 px high) |
 | `hue(band) noise(vec2) fbm(vec2) hash(vec2) hash1(float) turn(angle)` | helpers |
@@ -54,11 +89,15 @@ It must look right in a tall phone picture as well (`size.x < size.y`).
 ## Check it
 
 ```sh
-node tools/bench.mjs src/stage/scenes/yours.ts
+cargo run --release -p bench -- yours --out yours
 ```
 
-This needs Google Chrome and no server. It plays a made-up song in about four seconds, without a sound: sparse opening, groove at 8 s, build-up 20 to 28 s, drop at 28 s. It saves twelve pictures on one sheet and prints numbers. **Open the sheet and look at it**, then change the scene, and again. Expect ten or more rounds; the first version is never good. `--full` makes bigger pictures, `--size 540x960` is a phone, `--size 1920x1080 --speed` measures speed, and `--light club` tries other colours.
+It plays a made-up song through the scene without a window or a sound: sparse opening, groove at 8 s, build-up from 20 s, drop at 28 s. It saves twelve pictures of it. **Open them and look**, then change the scene, and again. Expect ten or more rounds; the first version is never good. `--at 27.6,28.15` picks other moments, `--size 540x960` is a phone, `--light club` tries other colours, and `--size 1920x1080 --speed` measures speed.
 
-Rough targets: brightness 0.02 to 0.16 in every part, `kickMovesPicture` over 1.25, `biggestBrightnessRiseIn200ms` under 0.1, movement clearly different between opening, build-up and drop, no `glErrors`. Good numbers don't make a good picture.
+Then watch it move, with music you know: `cargo run --release -p waveline`. And count its flashes, in its own light and in the skins it wears:
 
-Then watch it move. `node tools/film.mjs <song> --scenes yours` films it with real music (needs ffmpeg), and `node tools/flash.mjs <film>` counts its flashes. A scene ships when it passes, and when you would leave it on for an hour.
+```sh
+cargo run --release -p bench -- yours --flash --skins worn --intensity 1
+```
+
+A scene ships when it passes, and when you would leave it on for an hour.

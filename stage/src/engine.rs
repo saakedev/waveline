@@ -1,0 +1,692 @@
+//! The stage. Scenes draw light into a picture that can hold more than white; the engine lets the brightest parts
+//! bloom, then brings everything down to what a screen can show.
+
+use crate::bend::{Bend, Moment};
+use crate::ear::Ear;
+use crate::frame::{ease, Frame};
+use crate::gl::{begun, done, floats, smooth, Gl, Kind, Pair, Program, Target, Texture};
+use crate::guest::Guest;
+use crate::lights::{lights, Light, Stops};
+use crate::limit::Limit;
+use crate::melt::Melt;
+use crate::scenes::{self, Entry};
+use crate::skins::Skin;
+use crate::story::Story;
+use crate::textures::TEXTURES;
+use crate::trails::{Trail, TRAILS};
+use crate::Chance;
+use glow::HasContext;
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+const HISTORY: i64 = 256;
+const ROWS_PER_SECOND: f64 = 60.0;
+/// One ray goes ahead for this many pixels each way.
+const TILE: f64 = 8.0;
+/// Seconds one scene takes to burn through another, when there is no melting.
+const CHANGE: f64 = 0.9;
+
+pub trait Scene {
+    fn draw(&mut self, kit: &Kit);
+}
+
+/// What a scene draws with: the music, the light, and the tools.
+pub struct Kit {
+    pub gl: Gl,
+    pub frame: Frame,
+    head: f64,
+    history: Texture,
+    wave: Texture,
+    stops: Stops,
+    size: [f64; 2],
+    empty: glow::VertexArray,
+    scene: Option<Target>,
+    corner: Option<Target>,
+    seen: RefCell<Option<Target>>,
+}
+
+impl Kit {
+    fn new(gl: &Gl) -> Self {
+        let numbers = |inside: u32, of: u32, width: i32, height: i32| unsafe {
+            let texture = gl.create_texture().expect("a texture");
+            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+            let nothing = vec![0.0; (width * height * if of == glow::RG { 2 } else { 1 }) as usize];
+            gl.tex_image_2d(glow::TEXTURE_2D, 0, inside as i32, width, height, 0, of, glow::FLOAT, glow::PixelUnpackData::Slice(Some(floats(&nothing))));
+            smooth(gl, glow::NEAREST);
+            texture
+        };
+        Self {
+            gl: gl.clone(),
+            frame: Frame::default(),
+            head: 0.0,
+            history: numbers(glow::RG32F, glow::RG, 64, HISTORY as i32),
+            wave: numbers(glow::R32F, glow::RED, 1024, 2),
+            stops: lights()[0].stops,
+            size: [0.0; 2],
+            empty: unsafe { gl.create_vertex_array().expect("a vertex array") },
+            scene: None,
+            corner: None,
+            seen: RefCell::new(None),
+        }
+    }
+
+    /// Selects a program and tells it everything about the light and the music.
+    pub fn select<'a>(&self, program: &'a Program) -> &'a Program {
+        let frame = &self.frame;
+        program.select();
+        program.texture("history", Some(self.history), 7).f("head", self.head).list3("light", &self.stops).v2("size", self.size);
+        program.texture("wave", Some(self.wave), 6).v3("hits", [frame.hits.low, frame.hits.mid, frame.hits.high]);
+        for (name, value) in [
+            ("time", frame.time),
+            ("unit", frame.unit),
+            ("kick", frame.kick),
+            ("level", frame.level),
+            ("bass", frame.bass),
+            ("mid", frame.mid),
+            ("treble", frame.treble),
+            ("calm", frame.calm),
+            ("energy", frame.energy),
+            ("rest", frame.rest),
+            ("cue", frame.cue),
+            ("centre", frame.centre),
+            ("tension", frame.tension),
+            ("drop", frame.drop),
+            ("chapter", frame.chapter),
+            ("travel", frame.travel),
+        ] {
+            program.f(name, value);
+        }
+        program
+    }
+
+    /// Covers the whole picture.
+    pub fn full(&self) {
+        unsafe {
+            self.gl.bind_vertex_array(Some(self.empty));
+            self.gl.draw_arrays(glow::TRIANGLES, 0, 3);
+        }
+    }
+
+    /// Draws `count` dots that know their place from their number alone.
+    pub fn points(&self, count: i32) {
+        unsafe {
+            self.gl.bind_vertex_array(Some(self.empty));
+            self.gl.draw_arrays(glow::POINTS, 0, count);
+        }
+    }
+
+    /// Draws `copies` of one shape. Its corners know their place from their number and the number of the copy.
+    pub fn copies(&self, shape: u32, corners: i32, copies: i32) {
+        unsafe {
+            self.gl.bind_vertex_array(Some(self.empty));
+            self.gl.draw_arrays_instanced(shape, 0, corners, copies);
+        }
+    }
+
+    /// The same as strips of triangles.
+    pub fn strips(&self, corners: i32, copies: i32) {
+        self.copies(glow::TRIANGLE_STRIP, corners, copies);
+    }
+
+    /// From here on light adds up.
+    pub fn add(&self) {
+        unsafe {
+            self.gl.enable(glow::BLEND);
+            self.gl.blend_func(glow::ONE, glow::ONE);
+        }
+    }
+
+    /// From here on things cover what is behind them, as much as they are there.
+    pub fn over(&self) {
+        unsafe {
+            self.gl.enable(glow::BLEND);
+            self.gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
+        }
+    }
+
+    pub fn solid(&self) {
+        unsafe { self.gl.disable(glow::BLEND) }
+    }
+
+    /// Back to drawing the scene itself.
+    pub fn canvas(&self) {
+        if let Some(to) = self.corner.as_ref().or(self.scene.as_ref()) {
+            to.bind();
+        }
+    }
+
+    /// Draws a scene that walks rays, twice: roughly to see how far each group of pixels can walk unharmed, then for
+    /// real. `to` when it draws into a picture of its own; `alone` when neighbouring pixels do not look the same way.
+    pub fn walk(&self, program: &Program, to: Option<&Target>, alone: bool) {
+        if !alone {
+            let [w, h] = to.map(Target::size).or(self.corner.as_ref().map(Target::size)).unwrap_or(self.size);
+            let (w, h) = ((w / TILE).ceil(), (h / TILE).ceil());
+            let mut seen = self.seen.borrow_mut();
+            if seen.as_ref().is_none_or(|seen| seen.size() != [w, h]) {
+                // A new picture must not push the sound off its place.
+                unsafe { self.gl.active_texture(glow::TEXTURE5) }
+                *seen = Some(Target::new(&self.gl, w, h, Kind::Hdr));
+            }
+            if let Some(seen) = seen.as_ref() {
+                seen.bind();
+                program.texture("seen", None, 5).f("scout", 1.0);
+                self.full();
+                match to {
+                    Some(to) => to.bind(),
+                    None => self.canvas(),
+                }
+                program.f("scout", 0.0).texture("seen", Some(seen.texture), 5);
+            }
+        } else {
+            program.f("scout", -1.0).texture("seen", None, 5);
+        }
+        self.full();
+    }
+
+    pub fn target(&self, width: f64, height: f64) -> Target {
+        Target::new(&self.gl, width, height, Kind::Hdr)
+    }
+
+    pub fn pair(&self, width: f64, height: f64) -> Pair {
+        Pair::new(&self.gl, width, height, Kind::Hdr)
+    }
+
+    fn remember(&mut self, dt: f64) {
+        let from = self.head.floor() as i64;
+        self.head += dt * ROWS_PER_SECOND;
+        let to = self.head.floor() as i64;
+        let rows: Vec<f32> = self.frame.spectrum.iter().zip(&self.frame.lift).flat_map(|(heard, lift)| [*heard, *lift]).collect();
+        let gl = &self.gl;
+        unsafe {
+            gl.active_texture(glow::TEXTURE6);
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.wave));
+            for (row, side) in [&self.frame.left, &self.frame.right].into_iter().enumerate() {
+                gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, 0, row as i32, 1024, 1, glow::RED, glow::FLOAT, glow::PixelUnpackData::Slice(Some(floats(side))));
+            }
+            gl.active_texture(glow::TEXTURE7);
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.history));
+            // A slow frame fills every row it skipped.
+            for row in (from + 1).max(to - 8)..=to + 1 {
+                gl.tex_sub_image_2d(
+                    glow::TEXTURE_2D,
+                    0,
+                    0,
+                    row.rem_euclid(HISTORY) as i32,
+                    64,
+                    1,
+                    glow::RG,
+                    glow::FLOAT,
+                    glow::PixelUnpackData::Slice(Some(floats(&rows))),
+                );
+            }
+        }
+    }
+}
+
+/// Everything that is as large as the picture.
+struct Rooms {
+    before: Target,
+    /// The finished picture, before a texture is laid over it.
+    flat: Target,
+    shown: Target,
+    past: Option<Pair>,
+    glow: Vec<Target>,
+}
+
+struct Passes {
+    down: Program,
+    up: Program,
+    finish: Program,
+    meter: Program,
+    trail: Program,
+}
+
+struct Begun {
+    scene: Box<dyn Scene>,
+    shaders: Vec<glow::Program>,
+}
+
+pub struct Engine {
+    kit: Kit,
+    read: Box<dyn FnMut(&mut Frame, f64) -> bool>,
+    chance: Chance,
+    passes: Passes,
+    rooms: Option<Rooms>,
+    level: Pair,
+    made: HashMap<&'static str, Box<dyn Scene>>,
+    /// Scenes whose shaders the driver is still working on.
+    begun: HashMap<&'static str, Begun>,
+    scene: Option<&'static Entry>,
+    melt: Melt,
+    bend: Bend,
+    guest: Guest,
+    limit: Limit,
+    ear: Ear,
+    story: Story,
+    light: Light,
+    grade: [f64; 4],
+    trail: &'static Trail,
+    /// The texture laid over the picture, and all that were made so far.
+    texture: Option<&'static str>,
+    textures: HashMap<&'static str, Program>,
+    /// Shaders of the engine itself and of textures that are not done yet.
+    waiting: Vec<glow::Program>,
+    clock: f64,
+    changing: f64,
+    flash: f64,
+    peak: f64,
+    intensity: f64,
+    cue: f64,
+    deep: f64,
+    guarded: bool,
+    strobing: bool,
+    /// Reduced motion changes scenes with a cut.
+    instant: bool,
+    /// Where the finished picture goes: the window, unless a test wants it somewhere else.
+    pub screen: Option<glow::Framebuffer>,
+}
+
+impl Engine {
+    /// `read` fills in what is heard and says whether anything is.
+    pub fn new(gl: glow::Context, read: impl FnMut(&mut Frame, f64) -> bool + 'static, mut chance: Chance) -> Self {
+        let gl = Gl::new(gl);
+        let pass = |frag| Program::new(&gl, None, frag);
+        let mut engine = Self {
+            kit: Kit::new(&gl),
+            read: Box::new(read),
+            passes: Passes {
+                down: pass(shader!("down.frag")),
+                up: pass(shader!("up.frag")),
+                finish: pass(shader!("finish.frag")),
+                meter: pass(shader!("meter.frag")),
+                trail: pass(shader!("trail.frag")),
+            },
+            rooms: None,
+            level: Pair::new(&gl, 1.0, 1.0, Kind::Hdr),
+            made: HashMap::new(),
+            begun: HashMap::new(),
+            scene: None,
+            melt: Melt::new(&gl),
+            guest: Guest::new(&gl, 0, &mut chance),
+            bend: Bend::new(&gl, &mut chance),
+            limit: Limit::new(&gl),
+            ear: Ear::new(),
+            story: Story::new(),
+            light: lights().swap_remove(0),
+            grade: [0.0; 4],
+            trail: &TRAILS[0],
+            texture: None,
+            textures: HashMap::new(),
+            waiting: vec![],
+            clock: 0.0,
+            changing: 1.0,
+            flash: 0.0,
+            peak: 0.4,
+            intensity: 0.5,
+            cue: 0.0,
+            deep: 0.0,
+            guarded: true,
+            strobing: false,
+            instant: false,
+            screen: None,
+            chance,
+        };
+        engine.waiting = begun();
+        engine
+    }
+
+    pub fn gl(&self) -> Gl {
+        self.kit.gl.clone()
+    }
+
+    pub fn frame(&mut self) -> &mut Frame {
+        &mut self.kit.frame
+    }
+
+    /// The colours of this moment, from the lowest note to the highest.
+    pub fn stops(&self) -> Stops {
+        self.kit.stops
+    }
+
+    pub fn set_size(&mut self, width: f64, height: f64) {
+        let size = [width.round().max(2.0), height.round().max(2.0)];
+        if self.kit.size == size {
+            return;
+        }
+        let [w, h] = size;
+        self.kit.size = size;
+        self.melt.forget();
+        self.bend.forget();
+        self.rooms = None;
+        self.kit.seen.replace(None);
+        let gl = &self.kit.gl;
+        self.kit.scene = Some(Target::new(gl, w, h, Kind::Hdr));
+        let mut glow = vec![];
+        let (mut gw, mut gh) = (w, h);
+        while glow.len() < 7 && gw.min(gh) > 8.0 {
+            (gw, gh) = (gw / 2.0, gh / 2.0);
+            glow.push(Target::new(gl, gw, gh, Kind::Hdr));
+        }
+        self.rooms = Some(Rooms {
+            before: Target::new(gl, w, h, Kind::Hdr),
+            flat: Target::new(gl, w, h, Kind::Plain),
+            shown: Target::new(gl, w, h, Kind::Plain),
+            past: None,
+            glow,
+        });
+        self.changing = 1.0;
+    }
+
+    /// Hands the shaders of a scene to the driver, which works on them while the picture goes on.
+    pub fn begin(&mut self, entry: &'static Entry) {
+        if !self.made.contains_key(entry.id) && !self.begun.contains_key(entry.id) {
+            self.waiting.extend(begun());
+            let scene = (entry.make)(&self.kit);
+            self.begun.insert(entry.id, Begun { scene, shaders: begun() });
+        }
+    }
+
+    /// Whether a scene and a texture can go on without holding the picture up. If not, asking has set them on their way.
+    pub fn ready(&mut self, scene: &str, texture: &str) -> bool {
+        let entry = scenes::find(scene);
+        self.begin(entry);
+        self.weave(texture);
+        let gl = &self.kit.gl;
+        self.waiting.retain(|shader| !done(gl, *shader));
+        let made = self.begun.get(entry.id).is_none_or(|begun| begun.shaders.iter().all(|shader| done(gl, *shader)));
+        if !made || !self.waiting.is_empty() {
+            return false;
+        }
+        self.prepare(entry);
+        true
+    }
+
+    /// Makes a scene and draws it once where nobody sees it, because the first time is slow.
+    pub fn prepare(&mut self, entry: &'static Entry) {
+        self.begin(entry);
+        let Some(Begun { mut scene, .. }) = self.begun.remove(entry.id) else { return };
+        let corner = self.kit.target(16.0, 16.0);
+        corner.bind();
+        self.kit.corner = Some(corner);
+        scene.draw(&self.kit);
+        self.kit.solid();
+        self.kit.corner = None;
+        self.made.insert(entry.id, scene);
+    }
+
+    pub fn set_scene(&mut self, id: &str) {
+        self.show(scenes::find(id));
+    }
+
+    pub fn show(&mut self, entry: &'static Entry) {
+        if self.scene.is_some_and(|scene| scene.id == entry.id) {
+            return;
+        }
+        self.prepare(entry);
+        self.guest.leave(&mut self.chance);
+        if let (Some(_), Some(scene), false) = (self.scene, &self.kit.scene, self.instant) {
+            // On a drop the old scene is torn away; anywhere else it takes its time.
+            self.melt.begin(scene, if self.kit.frame.drop > 0.5 { 1.3 } else { 2.6 });
+        }
+        self.scene = Some(entry);
+    }
+
+    pub fn set_light(&mut self, id: &str) {
+        if let Some(light) = lights().into_iter().find(|light| light.id == id) {
+            self.light = light;
+        }
+    }
+
+    /// A light of somebody's own making.
+    pub fn set_colours(&mut self, light: Light) {
+        self.light = light;
+    }
+
+    pub fn set_trail(&mut self, id: &str) {
+        let next = TRAILS.iter().find(|trail| trail.id == id).unwrap_or(&TRAILS[0]);
+        if next.id != self.trail.id {
+            self.trail = next;
+            // Light left from an earlier trail must not come back.
+            if let Some(rooms) = &mut self.rooms {
+                rooms.past = None;
+            }
+        }
+    }
+
+    pub fn set_texture(&mut self, id: &str) {
+        self.texture = self.weave(id);
+    }
+
+    /// Makes a texture, unless it is there already or there is nothing to make.
+    fn weave(&mut self, id: &str) -> Option<&'static str> {
+        let (id, source) = TEXTURES.iter().find(|texture| texture.id == id).and_then(|texture| Some((texture.id, texture.source?)))?;
+        if !self.textures.contains_key(id) {
+            self.textures.insert(id, Program::new(&self.kit.gl, None, source));
+            self.waiting.extend(begun());
+        }
+        Some(id)
+    }
+
+    /// Dresses the scene in a light, a texture and a trail at once.
+    pub fn set_skin(&mut self, skin: &Skin) {
+        self.set_light(skin.light);
+        self.set_texture(skin.texture);
+        self.set_trail(skin.trail);
+    }
+
+    pub fn set_intensity(&mut self, value: f64) {
+        self.intensity = value;
+    }
+
+    /// How far from solid the picture may get, 0 to 1. It gets there slowly.
+    pub fn set_deep(&mut self, value: f64) {
+        self.deep = value;
+    }
+
+    pub fn set_instant(&mut self, value: bool) {
+        self.instant = value;
+    }
+
+    /// Off unless somebody has asked for strobing and read what it can do. The flash limiter steps aside with it.
+    pub fn set_strobe(&mut self, value: bool) {
+        // Nothing may make the limiter forget the flashes it has let through while it is at work.
+        if value == self.strobing {
+            return;
+        }
+        self.strobing = value;
+        self.guarded = !value;
+        self.limit.forget();
+    }
+
+    /// Somebody else in the room.
+    pub fn set_company(&mut self, value: bool) {
+        self.guest.set(value, &mut self.chance);
+    }
+
+    pub fn summon(&mut self, level: usize) {
+        self.guest.summon(level, &mut self.chance);
+    }
+
+    pub fn flash(&mut self, amount: f64) {
+        if !self.instant {
+            self.flash = amount;
+        }
+    }
+
+    fn listen(&mut self, now: f64, dt: f64) {
+        self.clock += dt;
+        let [width, height] = self.kit.size;
+        let frame = &mut self.kit.frame;
+        (frame.dt, frame.time, frame.width, frame.height, frame.unit) = (dt, self.clock, width, height, width.min(height) / 900.0);
+        frame.signal = (self.read)(frame, now);
+        if frame.signal {
+            // Quiet recordings are lifted and loud ones settle, so every song fills the stage.
+            self.peak = frame.level.max(self.peak * (-dt / 9.0).exp()).max(0.12);
+            let gain = (0.62 / self.peak).clamp(0.85, 2.1) * (0.5 + self.intensity);
+            for value in &mut frame.spectrum {
+                *value = (f64::from(*value) * (0.62 + self.intensity * 0.76)).min(1.0) as f32;
+            }
+            for value in [&mut frame.bass, &mut frame.mid, &mut frame.treble, &mut frame.level] {
+                *value = (*value * gain).min(1.0);
+            }
+            frame.kick = (frame.kick * (0.5 + self.intensity)).min(1.0);
+            frame.energy = (frame.bass * 0.55 + frame.level * 0.3 + frame.kick * 0.35).clamp(0.0, 1.0);
+            self.ear.update(frame, dt);
+            self.story.update(frame, dt);
+            if frame.beat && frame.beats % 4 == 0 {
+                self.cue += 1.0;
+            }
+        } else {
+            frame.idle(self.clock);
+            self.ear.reset();
+            self.story.rest(frame, dt);
+        }
+        let (mut sum, mut weighed) = (0.0, 0.0);
+        for i in 0..64 {
+            let value = f64::from(frame.lift[i]).powi(2) + f64::from(frame.spectrum[i]).powi(3) * 0.2;
+            sum += value;
+            weighed += value * i as f64 / 63.0;
+        }
+        frame.rest += (if frame.signal { 0.0 } else { 1.0 } - frame.rest) * ease(dt, 0.7);
+        frame.centre += (if sum > 0.001 { weighed / sum } else { 0.35 } - frame.centre) * ease(dt, 0.25);
+        frame.cue += (self.cue - frame.cue) * ease(dt, 0.35);
+        if !frame.signal {
+            frame.cue += dt * 0.12;
+            self.cue = frame.cue;
+        }
+        let aim = self.light.live.map_or(self.light.stops, |live| live(self.clock, frame));
+        let toward = if dt > 0.0 { ease(dt, 0.22) } else { 1.0 };
+        for (value, to) in self.grade.iter_mut().zip(self.light.grade) {
+            *value += (to - *value) * toward;
+        }
+        for (value, to) in self.kit.stops.iter_mut().flatten().zip(aim.into_iter().flatten()) {
+            *value += (to - *value) * toward;
+        }
+    }
+
+    /// One picture. `now` is in milliseconds, `dt` in seconds.
+    pub fn step(&mut self, now: f64, dt: f64) {
+        self.listen(now, dt);
+        self.kit.remember(dt);
+        self.changing = (self.changing + dt / CHANGE).min(1.0);
+        self.flash *= (-dt / 0.5).exp();
+        let Self { kit, passes, rooms, level, made, scene, melt, bend, guest, limit, .. } = self;
+        let (Some(stage), Some(rooms), Some(running)) = (&kit.scene, rooms, scene.and_then(|scene| made.get_mut(scene.id))) else { return };
+        let (gl, frame) = (&kit.gl, &kit.frame);
+        let draw: &dyn Fn() = &|| kit.full();
+        kit.solid();
+        stage.bind();
+        unsafe {
+            gl.clear_color(0.0, 0.0, 0.0, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT);
+        }
+        running.draw(kit);
+        kit.solid();
+
+        // Old light goes under the new before anything glows, so trails glow too.
+        let mut picture = melt.step(stage, dt, self.clock, 0.4 + frame.energy + frame.drop * 2.0, draw).unwrap_or(stage);
+        let trail = self.trail;
+        if trail.keep > 0.0 {
+            let [w, h] = kit.size;
+            let past = rooms.past.get_or_insert_with(|| Pair::new(gl, w, h, Kind::Hdr));
+            passes.trail.select();
+            past.write().bind();
+            // The music pushes it along: kicks shove, a drop throws it wide open, a build-up holds its breath.
+            let push = (0.45 + frame.energy * 0.9 + frame.kick * 1.1 + frame.drop * 1.6) * (1.0 - frame.tension * 0.5);
+            passes
+                .trail
+                .texture("source", Some(picture.texture), 0)
+                .texture("last", Some(past.read().texture), 1)
+                .v2("size", kit.size)
+                .f("dt", dt)
+                .f("time", self.clock)
+                .f("zoom", trail.zoom * push)
+                .f("turn", trail.turn * push)
+                .f("rise", trail.rise * push)
+                .f("melt", trail.melt * push)
+                .f("keep", (trail.keep * (1.0 + frame.drop * 0.8)).min(0.6))
+                .f("hue", trail.hue)
+                .f("folds", trail.folds);
+            draw();
+            past.swap();
+            picture = past.read();
+        }
+        guest.update(frame, &mut self.chance);
+        picture.bind();
+        let glow = &rooms.glow;
+        guest.show(glow[(glow.len() - 1).min(4)].texture, kit.size, frame, &kit.stops, draw);
+        // The last second and a half before it breaks.
+        let breath = if self.instant || !frame.signal || frame.ahead <= 0.03 { 0.0 } else { (1.0 - frame.ahead / 1.6).clamp(0.0, 1.0) };
+        let (fell, aim) = if self.instant { (0.0, 0.0) } else { (frame.drop, self.deep) };
+        let moment = Moment { breath, fell, aim, dt, time: self.clock, pulse: frame.kick * 0.6 + frame.bass * 0.4 };
+        picture = bend.show(picture, &moment, draw).unwrap_or(picture);
+
+        let mut from = picture;
+        passes.down.select();
+        for step in glow {
+            step.bind();
+            passes.down.texture("source", Some(from.texture), 0).v2("texel", from.texel());
+            draw();
+            from = step;
+        }
+        passes.up.select();
+        kit.add();
+        for i in (1..glow.len()).rev() {
+            glow[i - 1].bind();
+            // Each wider ring of glow is weaker, or the room would fill with fog.
+            passes.up.texture("source", Some(glow[i].texture), 0).f("carry", 0.6).v2("texel", glow[i].texel());
+            draw();
+        }
+        kit.solid();
+        passes.meter.select();
+        level.write().bind();
+        passes
+            .meter
+            .texture("source", Some(glow[(glow.len() - 1).min(5)].texture), 0)
+            .texture("last", Some(level.read().texture), 1)
+            .f("dt", if dt > 0.0 { dt } else { 1.0 })
+            .f("rise", if self.guarded { 0.55 } else { 60.0 });
+        draw();
+        level.swap();
+
+        let [w, h] = kit.size;
+        let screen = self.screen;
+        let to_screen = || unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, screen);
+            gl.viewport(0, 0, w as i32, h as i32);
+        };
+        let last = || if self.guarded { rooms.shown.bind() } else { to_screen() };
+        let over = self.texture.and_then(|id| self.textures.get(id));
+        if over.is_some() {
+            rooms.flat.bind();
+        } else {
+            last();
+        }
+        // Hard blinks, only when somebody asked for them, and only where the song is at its loudest.
+        let dark = self.strobing && (frame.drop > 0.12 || frame.energy > 0.82) && (self.clock * 9.0) % 1.0 < 0.5;
+        passes.finish.select();
+        passes
+            .finish
+            .texture("scene", Some(picture.texture), 0)
+            .v4("grade", self.grade)
+            .texture("glow", Some(glow[0].texture), 1)
+            .texture("before", Some(rooms.before.texture), 2)
+            .texture("meter", Some(level.read().texture), 3)
+            .v2("size", kit.size)
+            .f("bloom", 0.16)
+            .f("change", self.changing)
+            .f("flash", self.flash)
+            .f("dark", if dark { 0.97 } else { 0.0 })
+            .f("exposure", 1.0)
+            .f("seed", (now / 60.0).floor() % 61.0);
+        draw();
+        if let Some(over) = over {
+            last();
+            kit.select(over).texture("source", Some(rooms.flat.texture), 0);
+            draw();
+        }
+        if self.guarded {
+            limit.show(rooms.shown.texture, now, to_screen);
+        }
+    }
+}

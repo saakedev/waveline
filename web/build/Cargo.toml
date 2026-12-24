@@ -1,0 +1,17 @@
+[package]
+name = "page"
+description = "Puts the page together: cargo run -p page -- [folder]"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# The same version as wasm-bindgen itself, or the two don't understand each other.
+wasm-bindgen-cli-support = "=0.2.130"
+
+[lints]
+workspace = true

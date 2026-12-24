@@ -1,0 +1,115 @@
+//! What the music is doing right now, as every scene reads it.
+
+#[derive(Clone, Copy, Default)]
+pub struct Hits {
+    pub low: f64,
+    pub mid: f64,
+    pub high: f64,
+}
+
+#[derive(Clone)]
+pub struct Frame {
+    pub time: f64,
+    pub dt: f64,
+    pub width: f64,
+    pub height: f64,
+    /// The scale for line widths: 1 when the picture is 900 high.
+    pub unit: f64,
+    pub signal: bool,
+    pub bass: f64,
+    pub mid: f64,
+    pub treble: f64,
+    pub level: f64,
+    pub energy: f64,
+    pub kick: f64,
+    pub beat: bool,
+    pub beats: i64,
+    pub bpm: f64,
+    pub spectrum: [f32; 64],
+    pub wave: [f32; 1024],
+    pub left: [f32; 1024],
+    pub right: [f32; 1024],
+    /// How far each pitch stands out from the rest of the sound and from the last second or two.
+    pub lift: [f32; 64],
+    pub hits: Hits,
+    pub calm: f64,
+    /// Where the weight of the sound is, 0 low to 1 high, and a cue that glides to the next whole number every bar.
+    pub centre: f64,
+    pub cue: f64,
+    /// 1 while nothing plays, gliding to 0 when the music starts.
+    pub rest: f64,
+    /// The song's story. `tension` rises through a build-up, `drop` jumps to 1 when it breaks and takes about five
+    /// seconds to fade, `chapter` glides to the next whole number when a new part begins (`chapters` is that number at
+    /// once). `travel` only ever grows, faster in loud parts: move along it instead of time, and the music drives.
+    pub tension: f64,
+    pub drop: f64,
+    pub chapter: f64,
+    pub chapters: i64,
+    pub travel: f64,
+    /// Seconds until the next drop, when the song is known well enough to tell. Otherwise never.
+    pub ahead: f64,
+}
+
+impl Default for Frame {
+    fn default() -> Self {
+        Self {
+            time: 0.0,
+            dt: 0.0,
+            width: 1.0,
+            height: 1.0,
+            unit: 1.0,
+            signal: false,
+            bass: 0.0,
+            mid: 0.0,
+            treble: 0.0,
+            level: 0.0,
+            energy: 0.0,
+            kick: 0.0,
+            beat: false,
+            beats: 0,
+            bpm: 0.0,
+            spectrum: [0.0; 64],
+            wave: [0.0; 1024],
+            left: [0.0; 1024],
+            right: [0.0; 1024],
+            lift: [0.0; 64],
+            hits: Hits::default(),
+            calm: 1.0,
+            centre: 0.35,
+            cue: 0.0,
+            rest: 1.0,
+            tension: 0.0,
+            drop: 0.0,
+            chapter: 0.0,
+            chapters: 0,
+            travel: 0.0,
+            ahead: f64::INFINITY,
+        }
+    }
+}
+
+impl Frame {
+    /// Nothing plays: a slow breath moves through the light, so the stage waits instead of dying.
+    pub fn idle(&mut self, seconds: f64) {
+        let hump = |x: f64, centre: f64, width: f64| (-((x - centre) / width).powi(2)).exp();
+        for i in 0..64 {
+            let x = i as f64 / 63.0;
+            let value = 0.42 * hump(x, 0.12 + 0.05 * (seconds * 0.4).sin(), 0.1) * (0.6 + 0.4 * (seconds * 0.9).sin())
+                + 0.4 * hump(x, 0.45 + 0.22 * (seconds * 0.27).sin(), 0.12) * (0.6 + 0.4 * (seconds * 1.1 + 2.0).sin())
+                + 0.36 * hump(x, 0.8 + 0.12 * (seconds * 0.33 + 1.0).sin(), 0.1) * (0.6 + 0.4 * (seconds * 1.4 + 4.0).sin());
+            self.spectrum[i] = value.max(0.0) as f32;
+            self.lift[i] = (value * 0.5).max(0.0) as f32;
+        }
+        self.wave.fill(0.0);
+        self.left.fill(0.0);
+        self.right.fill(0.0);
+        (self.bass, self.mid, self.treble, self.level, self.energy) = (0.16, 0.14, 0.1, 0.16, 0.16);
+        (self.kick, self.beat, self.calm) = (0.0, false, 1.0);
+        self.hits = Hits::default();
+    }
+}
+
+/// How much of the way to go in this much time, when `seconds` is how long it takes to go most of it.
+pub fn ease(dt: f64, seconds: f64) -> f64 {
+    1.0 - (-dt / seconds).exp()
+}

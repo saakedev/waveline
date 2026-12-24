@@ -1,0 +1,84 @@
+[workspace]
+resolver = "2"
+members = ["stage", "studio", "app", "bench", "web", "web/build", "web/work"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.92"
+license = "MIT"
+authors = ["Saake"]
+repository = "https://github.com/saakedev/waveline"
+
+[workspace.lints.clippy]
+# These are clearer the way they are here.
+chunks_exact_to_as_chunks = "allow"
+should_implement_trait = "allow"
+new_without_default = "allow"
+# What is a list in the app can be nothing on the page.
+default_constructed_unit_structs = "allow"
+# egui asks for one.
+arc_with_non_send_sync = "allow"
+needless_range_loop = "allow"
+type_complexity = "allow"
+
+# Some thinking per frame happens here, so even a quick build should run it quickly.
+[profile.dev]
+opt-level = 1
+debug = 1
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+# The page has to arrive quickly and run quickly.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
+# What runs for every picture, and what takes a song apart, stay as quick as they can be.
+[profile.web.package.stage]
+opt-level = 3
+[profile.web.package.studio]
+opt-level = 3
+[profile.web.package.symphonia-bundle-mp3]
+opt-level = 3
+[profile.web.package.symphonia-codec-aac]
+opt-level = 3
+[profile.web.package.symphonia-codec-vorbis]
+opt-level = 3
+[profile.web.package.symphonia-opus]
+opt-level = 3
+[profile.web.package.symphonia-core]
+opt-level = 3
+[profile.web.package.symphonia-common]
+opt-level = 3
+[profile.web.package.rustfft]
+opt-level = 3
+[profile.web.package.epaint]
+opt-level = 3
+[profile.web.package.emath]
+opt-level = 3
+[profile.web.package.egui_glow]
+opt-level = 3
+[profile.web.package.glow]
+opt-level = 3
+# Letters are drawn once and kept, so these only have to be small.
+[profile.web.package.harfrust]
+opt-level = "z"
+[profile.web.package.read-fonts]
+opt-level = "z"
+[profile.web.package.skrifa]
+opt-level = "z"
+[profile.web.package.vello_cpu]
+opt-level = "z"
+[profile.web.package.vello_common]
+opt-level = "z"
+
+# What people download.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

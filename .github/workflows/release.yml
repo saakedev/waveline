@@ -1,4 +1,4 @@
-# A tag like v1 or v1.2.0 builds the installer and puts it on the releases page. What the tag says becomes the notes.
+# A tag like v1 or v1.2.0 builds the app and puts it on the releases page. What the tag says becomes the notes.
 name: Release
 on:
   push:
@@ -8,30 +8,28 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: desktop
-      - run: npm ci
       - name: The tag and the app agree on the version
-        shell: bash
         run: |
-          version="v$(node -p "require('./desktop/tauri.conf.json').version")"
+          version="v$(cargo pkgid -p waveline | sed 's/.*[#@]//')"
           [ "$version" = "$GITHUB_REF_NAME" ] || [ "$version" = "$GITHUB_REF_NAME.0" ] || [ "$version" = "$GITHUB_REF_NAME.0.0" ]
-      - run: npm run app:build
+      - run: cargo build --release --locked -p waveline
+        env:
+          # Nothing else has to be installed for it.
+          RUSTFLAGS: -C target-feature=+crt-static
       - name: Put it on the releases page
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-          cp desktop/target/release/bundle/nsis/*-setup.exe Waveline-Setup.exe
+          # The same file: under this name it installs itself.
+          cp target/release/waveline.exe Waveline-Setup.exe
           sha256sum Waveline-Setup.exe > Waveline-Setup.exe.sha256
           gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Waveline $GITHUB_REF_NAME" --notes-from-tag
           gh release upload "$GITHUB_REF_NAME" Waveline-Setup.exe Waveline-Setup.exe.sha256 --clobber

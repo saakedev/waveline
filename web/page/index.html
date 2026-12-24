@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Waveline: free music visualizer for Spotify, YouTube and any tab</title>
+  <meta name="description" content="See what you’re hearing. A free music visualizer in your browser: share the tab your music plays in, open your own songs, or use the microphone. Nothing to install, no account.">
+  <link rel="canonical" href="https://studio.saake.dev/waveline/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Waveline">
+  <meta property="og:url" content="https://studio.saake.dev/waveline/">
+  <meta property="og:title" content="Waveline: see what you’re hearing">
+  <meta property="og:description" content="A free music visualizer in your browser. Share the tab your music plays in and watch the sound turn into light.">
+  <meta property="og:image" content="https://studio.saake.dev/waveline/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A glowing planet of dots on black next to the words: See what you’re hearing.">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Waveline","url":"https://studio.saake.dev/waveline/","description":"A free music visualizer in the browser. It turns the sound of a shared tab, your own songs or a microphone into light.","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript and WebGL 2. Listening to another tab needs Chrome or Edge on a computer.","image":"https://studio.saake.dev/waveline/share.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Saake","url":"https://saake.dev/"},"sameAs":"https://github.com/saakedev/waveline"}</script>
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="preload" href="./fonts/MonaSans.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="modulepreload" href="{script}">
+  <link rel="modulepreload" href="{glue}">
+  <link rel="preload" href="{program}" as="fetch" type="application/wasm" crossorigin>
+  <style>{style}</style>
+</head>
+<body>
+  <canvas id="stage" aria-hidden="true"></canvas>
+  <main id="start">
+    <div class="pitch">
+      <h1>See what you’re hearing.</h1>
+      <p class="tabs">Play music in any tab, share that tab, and Waveline turns its sound into light as it happens.</p>
+      <p class="alone">Open a song or let the microphone listen, and Waveline turns the sound into light as it happens.</p>
+      <p id="trouble" role="alert" hidden></p>
+    </div>
+    <div class="ways">
+      <button class="way first lit tabs" type="button" data-do="tab"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5V18A1.5 1.5 0 0 0 5 19.5h14a1.5 1.5 0 0 0 1.5-1.5V8.5zM3.5 8.5V6A1.5 1.5 0 0 1 5 4.5h6.5l2 4"/></svg><span><strong>Listen to a tab</strong><small>Spotify, YouTube, whatever is playing</small></span></button>
+      <button class="way lit" type="button" data-do="files"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V6l10-2v11.5M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/></svg><strong>Open your music</strong></button>
+      <button class="way lit" type="button" data-do="microphone"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a2.7 2.7 0 0 1 2.7 2.7v4.6a2.7 2.7 0 0 1-5.4 0V6.7A2.7 2.7 0 0 1 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V20.5"/></svg><strong>Use the microphone</strong></button>
+      <button class="way lit" type="button" data-do="play"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z"/></svg><strong dir="auto">Play a demo</strong></button>
+      <a class="way lit windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe" title="Hears everything this computer plays, with nothing to share"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><strong>Get the app for Windows</strong></a>
+      <p class="fine tabs">The sound never leaves this browser.</p>
+      <p class="fine alone">The sound never leaves this browser. Listening to other tabs needs Chrome or Edge on a computer.</p>
+    </div>
+  </main>
+  <canvas id="sheet" aria-hidden="true" hidden></canvas>
+  <div id="twins" role="region" aria-label="Controls"></div>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <button class="close" type="button" data-do="close" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="guide-title">Listen to a tab</h2>
+    <p class="trouble" role="alert" hidden></p>
+    <ol>
+      <li>
+        <p><strong>Start the music in another tab.</strong></p>
+        <p class="links">
+          <a class="chip lit" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">Open Spotify</a>
+          <a class="chip lit" href="https://music.youtube.com/" target="_blank" rel="noopener noreferrer">Open YouTube Music</a>
+          <a class="chip lit" href="https://soundcloud.com/" target="_blank" rel="noopener noreferrer">Open SoundCloud</a>
+        </p>
+      </li>
+      <li><p><strong>Come back and choose that tab.</strong> Your browser asks which one.</p></li>
+      <li>
+        <p><strong>Leave the sound switched on.</strong> It is at the bottom of that window:</p>
+        <p class="sample" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.5v5h3.2L13 18.5v-13L8.2 9.5zM16.5 9a4.5 4.5 0 0 1 0 6"/></svg> Also share tab audio <i></i></p>
+      </li>
+    </ol>
+    <button class="big lit" type="button" data-do="choose" autofocus>Choose the tab</button>
+    <p class="other computers">Music in an app instead? <button class="link" type="button" data-do="computer">Hear this whole computer</button>. Pick your screen and switch on its sound.</p>
+    <p class="fine">Waveline only hears the sound. It drops the picture at once and saves nothing.</p>
+  </dialog>
+  <aside id="music" aria-label="Spotify" hidden>
+    <button class="close" type="button" data-do="close-music" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.660 0 12 0zm5.521 17.340c-.240.359-.660.480-1.021.240-2.820-1.740-6.360-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.120-.421.180-.780.540-.9 4.560-1.021 8.520-.6 11.640 1.320.420.180.479.659.301 1.020zm1.440-3.300c-.301.420-.841.6-1.262.3-3.239-1.980-8.159-2.580-11.939-1.380-.479.120-1.020-.120-1.140-.6-.120-.480.120-1.021.6-1.141C9.6 9.9 15 10.561 18.720 12.840c.361.181.540.780.241 1.200zm.120-3.360C15.240 8.4 8.820 8.160 5.160 9.301c-.6.179-1.2-.181-1.380-.721-.180-.601.180-1.2.720-1.381 4.260-1.260 11.280-1.020 15.721 1.621.539.3.719 1.020.419 1.560-.299.421-1.020.599-1.559.300z"/></svg>Spotify</h2>
+    <p class="field"><input type="search" placeholder="Songs, albums, playlists" aria-label="Search Spotify, or paste the link of a song" autocomplete="off" spellcheck="false"></p>
+    <p class="trouble" role="alert" hidden></p>
+    <div class="list"></div>
+  </aside>
+  <dialog id="login" aria-labelledby="login-title">
+    <button class="close" type="button" data-do="close-login" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="login-title">Log in with Spotify</h2>
+    <p class="trouble" role="alert" hidden></p>
+    <div class="ready">
+      <p>Your playlists, your liked songs and everything else on Spotify, played right here.</p>
+      <button class="big lit" type="button" data-do="log-in" autofocus><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.660 0 12 0zm5.521 17.340c-.240.359-.660.480-1.021.240-2.820-1.740-6.360-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.120-.421.180-.780.540-.9 4.560-1.021 8.520-.6 11.640 1.320.420.180.479.659.301 1.020zm1.440-3.300c-.301.420-.841.6-1.262.3-3.239-1.980-8.159-2.580-11.939-1.380-.479.120-1.020-.120-1.140-.6-.120-.480.120-1.021.6-1.141C9.6 9.9 15 10.561 18.720 12.840c.361.181.540.780.241 1.200zm.120-3.360C15.240 8.4 8.820 8.160 5.160 9.301c-.6.179-1.2-.181-1.380-.721-.180-.601.180-1.2.720-1.381 4.260-1.260 11.280-1.020 15.721 1.621.539.3.719 1.020.419 1.560-.299.421-1.020.599-1.559.300z"/></svg>Log in with Spotify</button>
+      <p class="fine">Needs Spotify Premium and a place on the guest list, which holds five friends. You log in on Spotify’s own page, so Waveline never sees your password. Spotify also shows it your name and email because its player insists; Waveline doesn’t keep them.</p>
+    </div>
+    <details>
+      <summary>Use your own Spotify app</summary>
+      <p>Spotify wants every site to have its own free app entry. It takes about three minutes, once.</p>
+      <ol>
+        <li><p><strong>Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Spotify’s developer dashboard</a></strong> with your Premium account and choose Create app.</p></li>
+        <li><p><strong>Name it, and paste this as the Redirect URI.</strong> It must match to the last slash.</p><p class="field"><input readonly aria-label="Redirect address"></p></li>
+        <li><p><strong>Save, then paste its Client ID here.</strong></p><p class="field"><input name="app" placeholder="Client ID" aria-label="Client ID" autocomplete="off" spellcheck="false"><button class="chip lit" type="button" data-do="use-app">Use it</button></p></li>
+      </ol>
+      <p class="fine">To let friends in, add them in the app’s User Management tab with their name and Spotify email. Five at most.</p>
+    </details>
+  </dialog>
+  <dialog id="hearing" aria-labelledby="hearing-title">
+    <button class="close" type="button" data-do="close-hearing" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="hearing-title">Let Waveline hear it</h2>
+    <p>Spotify plays right here, but it keeps the sound to itself. Your browser will ask to <strong>share this tab</strong>. That’s only so Waveline can listen: nothing is recorded and nothing leaves this computer.</p>
+    <p class="sample" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.5v5h3.2L13 18.5v-13L8.2 9.5zM16.5 9a4.5 4.5 0 0 1 0 6"/></svg> Also share tab audio <i></i></p>
+    <button class="big lit" type="button" data-do="hear" autofocus>Share this tab and play</button>
+  </dialog>
+  <p id="broken" class="none" role="alert" hidden>Waveline stopped. <a href="">Start it again</a></p>
+  <noscript><p class="none">Waveline needs JavaScript to hear music and draw it.</p></noscript>
+  <script type="module" src="{script}"></script>
+</body>
+</html>

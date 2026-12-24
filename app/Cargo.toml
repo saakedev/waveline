@@ -1,0 +1,88 @@
+[package]
+name = "waveline"
+description = "See what your computer is playing."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "waveline_app"
+
+[features]
+# Tests drive the window with a script. Never in what people download.
+rehearsal = []
+
+[dependencies]
+stage = { path = "../stage" }
+studio = { path = "../studio", features = ["files"] }
+egui = { version = "0.38.1", default-features = false }
+egui_glow = "0.38.1"
+glow = "0.17"
+web-time = "1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+egui_glow = { version = "0.38.1", features = ["winit"] }
+egui-winit = { version = "0.38.1", default-features = false, features = ["accesskit"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }
+glutin = "0.32"
+glutin-winit = "0.5"
+winit = "0.30"
+rfd = "0.18"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+serde_json = "1"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+  "AddEventListenerOptions", "AnalyserNode", "AudioBuffer", "AudioBufferSourceNode", "AudioContext", "AudioContextOptions",
+  "AudioContextState", "AudioDestinationNode", "AudioNode", "AudioParam", "Blob", "BlobEvent", "BlobPropertyBag", "CanvasRenderingContext2d", "ChannelSplitterNode",
+  "CssStyleDeclaration", "DataTransfer", "DataTransferItem", "DataTransferItemList", "DedicatedWorkerGlobalScope",
+  "DisplayMediaStreamConstraints", "Document", "DomRect", "DragEvent", "Element", "Event", "EventTarget", "File", "FileList",
+  "FileReaderSync", "FileSystemEntry", "GainNode", "Gamepad", "GamepadButton", "GamepadMappingType", "HtmlAnchorElement",
+  "HtmlCanvasElement", "HtmlDialogElement", "HtmlElement", "HtmlHeadElement", "HtmlInputElement", "HtmlMediaElement", "HtmlVideoElement", "IdbDatabase", "ImageBitmap", "ImageData", "console",
+  "Crypto", "Headers", "History", "RequestInit", "SubtleCrypto", "UrlSearchParams",
+  "IdbFactory", "IdbObjectStore", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode", "KeyboardEvent", "Location",
+  "MediaDevices", "MediaMetadata", "MediaPositionState", "MediaQueryList", "MediaRecorder", "MediaRecorderOptions", "MediaSession",
+  "MediaSessionPlaybackState", "MediaStream", "MediaStreamAudioDestinationNode", "MediaStreamAudioSourceNode", "MediaStreamConstraints",
+  "MediaStreamTrack", "TextMetrics", "MediaTrackSettings", "MediaTrackSupportedConstraints", "MessageChannel", "MessageEvent", "MessagePort",
+  "MouseEvent", "Navigator", "NodeList", "Performance", "PointerEvent", "Response", "Storage", "Url", "WebGl2RenderingContext",
+  "WebGlContextAttributes", "WheelEvent", "Window", "Worker", "WorkerOptions", "WorkerType",
+] }
+
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.62"
+windows = { version = "0.62", features = [
+  "Foundation",
+  "Media",
+  "Media_Control",
+  "Storage_Streams",
+  "Win32_Media_Audio",
+  "Win32_Media_KernelStreaming",
+  "Win32_Media_MediaFoundation",
+  "Win32_Media_Multimedia",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Power",
+  "Win32_System_Registry",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_System_WinRT",
+  "Win32_UI_Input_XboxController",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[lints]
+workspace = true

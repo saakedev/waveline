@@ -1,0 +1,193 @@
+//! Every key and what it does, in one list: pressing and the help both read it.
+
+use crate::app::{App, Panel, Wish};
+use crate::here::ear::USUAL;
+use crate::playing::Press;
+use crate::sound::Source;
+use crate::WEB;
+use egui::{Key, Modifiers};
+use stage::scenes::SCENES;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Do {
+    Play,
+    Next,
+    Previous,
+    Seek(i8),
+    Loud(i8),
+    Add,
+    Computer,
+    Spotify,
+    Scene(i8),
+    Pick(u8),
+    Skin(i8),
+    Dark,
+    Hold,
+    Clip,
+    FullScreen,
+    Look,
+    Hear,
+    Queue,
+    Keys,
+    Close,
+}
+
+pub struct Shortcut {
+    pub group: &'static str,
+    label: &'static str,
+    /// How the help writes it.
+    pub shown: &'static str,
+    keys: &'static [(Key, bool)],
+    what: Do,
+}
+
+impl Shortcut {
+    pub fn label(&self) -> &'static str {
+        if WEB && self.what == Do::Computer {
+            "Listen to a tab"
+        } else {
+            self.label
+        }
+    }
+
+    /// Whether there is such a thing where Waveline runs now.
+    pub fn is_here(&self) -> bool {
+        !WEB || self.what != Do::Spotify
+    }
+}
+
+const fn key(group: &'static str, label: &'static str, shown: &'static str, keys: &'static [(Key, bool)], what: Do) -> Shortcut {
+    Shortcut { group, label, shown, keys, what }
+}
+
+pub static SHORTCUTS: [Shortcut; 23] = [
+    key("Music", "Play or pause", "Space", &[(Key::Space, false), (Key::K, false)], Do::Play),
+    key("Music", "Next song", "Shift →", &[(Key::ArrowRight, true), (Key::N, false)], Do::Next),
+    key("Music", "Previous song", "Shift ←", &[(Key::ArrowLeft, true)], Do::Previous),
+    key("Music", "Ten seconds on", "→", &[(Key::ArrowRight, false)], Do::Seek(10)),
+    key("Music", "Ten seconds back", "←", &[(Key::ArrowLeft, false)], Do::Seek(-10)),
+    key("Music", "Louder", "↑", &[(Key::ArrowUp, false)], Do::Loud(5)),
+    key("Music", "Quieter", "↓", &[(Key::ArrowDown, false)], Do::Loud(-5)),
+    key("Music", "Add songs", "A", &[(Key::A, false)], Do::Add),
+    key("Music", "Listen to this computer", "T", &[(Key::T, false)], Do::Computer),
+    key("Music", "Listen to only Spotify", "P", &[(Key::P, false)], Do::Spotify),
+    key("Stage", "Next scene", "V", &[(Key::V, false), (Key::CloseBracket, false)], Do::Scene(1)),
+    key("Stage", "Previous scene", "Shift V", &[(Key::V, true), (Key::OpenBracket, false)], Do::Scene(-1)),
+    key("Stage", "Next skin", "S", &[(Key::S, false)], Do::Skin(1)),
+    key("Stage", "Previous skin", "Shift S", &[(Key::S, true)], Do::Skin(-1)),
+    key("Stage", "TV mode", "M", &[(Key::M, false)], Do::Dark),
+    key("Stage", "Hold the picture still", "H", &[(Key::H, false)], Do::Hold),
+    key("Stage", "Save a clip of 15 seconds", "R", &[(Key::R, false)], Do::Clip),
+    key("Stage", "Full screen", "F", &[(Key::F, false), (Key::F11, false)], Do::FullScreen),
+    key("Open", "Queue", "Q", &[(Key::Q, false)], Do::Queue),
+    key("Open", "Scenes and skins", "L", &[(Key::L, false)], Do::Look),
+    key("Open", "What to listen to", "O", &[(Key::O, false)], Do::Hear),
+    key("Open", "Shortcuts", "?", &[(Key::Questionmark, false), (Key::Questionmark, true), (Key::Slash, true)], Do::Keys),
+    key("Open", "Close", "Esc", &[(Key::Escape, false)], Do::Close),
+];
+
+const DIGITS: [Key; 9] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+
+/// What a key means now. In the dark it is a remote control: the arrows change the picture.
+pub fn meaning(key: Key, held: Modifiers, dark: bool) -> Option<Do> {
+    if held.ctrl || held.alt || held.mac_cmd {
+        return None;
+    }
+    if dark {
+        match key {
+            Key::ArrowRight => return Some(Do::Scene(1)),
+            Key::ArrowLeft => return Some(Do::Scene(-1)),
+            Key::ArrowUp => return Some(Do::Skin(1)),
+            Key::ArrowDown => return Some(Do::Skin(-1)),
+            Key::Enter => return Some(Do::Play),
+            Key::BrowserBack | Key::Backspace => return Some(Do::Close),
+            _ => {}
+        }
+    }
+    if let Some(at) = DIGITS.iter().position(|digit| *digit == key).filter(|_| !held.shift) {
+        return Some(Do::Pick(at as u8));
+    }
+    SHORTCUTS.iter().filter(|shortcut| shortcut.is_here()).find(|shortcut| shortcut.keys.contains(&(key, held.shift))).map(|shortcut| shortcut.what)
+}
+
+impl App {
+    pub fn run(&mut self, what: Do) {
+        // With a question open, nothing moves behind it.
+        if self.ask.is_some() {
+            if what == Do::Close {
+                self.ask = None;
+            }
+            return;
+        }
+        let song = self.on().and_then(|on| on.song);
+        match what {
+            Do::Play => match song {
+                Some(song) if song.toggles => self.press(Press::Toggle),
+                _ if self.is_on() => self.leave(),
+                _ => self.listen(USUAL),
+            },
+            Do::Next => self.press(Press::Next),
+            Do::Previous => self.press(Press::Previous),
+            Do::Seek(by) => {
+                if let Some(song) = song.filter(|song| song.seeks) {
+                    self.press(Press::Seek((song.position() + f64::from(by)).max(0.0)));
+                }
+            }
+            Do::Loud(by) => {
+                if self.is_own() || self.ear.has_volume() {
+                    self.loud(self.show.settings.volume + f64::from(by) / 100.0);
+                }
+            }
+            Do::Add => self.choose(false),
+            Do::Computer => self.listen(USUAL),
+            Do::Spotify => self.listen(Source::App(crate::app::SPOTIFY.into())),
+            Do::Scene(1) if self.show.dark => self.show.next_scene(),
+            Do::Scene(by) => self.show.step_scene(isize::from(by)),
+            Do::Pick(at) => self.show.set_scene(SCENES[usize::from(at)].id),
+            Do::Skin(by) => self.show.step_skin(isize::from(by)),
+            Do::Dark => {
+                if self.show.dark {
+                    self.go_light()
+                } else {
+                    self.go_dark(None)
+                }
+            }
+            Do::Hold => self.show.settings.held = !self.show.settings.held,
+            Do::Clip => self.toggle_clip(),
+            Do::FullScreen => self.wishes.push(Wish::ToggleFullScreen),
+            Do::Look => self.open(Panel::Look),
+            Do::Hear => self.open(Panel::Hear),
+            Do::Queue => self.open(Panel::Queue),
+            Do::Keys => self.open(Panel::Keys),
+            Do::Close => {
+                if self.show.dark {
+                    self.go_light();
+                } else if self.panel != Panel::None {
+                    self.panel = Panel::None;
+                } else {
+                    self.wishes.push(Wish::FullScreen(false));
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_key_means_two_things() {
+        let all: Vec<_> = SHORTCUTS.iter().flat_map(|shortcut| shortcut.keys).collect();
+        assert!(all.iter().enumerate().all(|(i, key)| !all[..i].contains(key)));
+    }
+
+    #[test]
+    fn arrows_are_a_remote_in_the_dark() {
+        assert_eq!(meaning(Key::ArrowRight, Modifiers::NONE, false), Some(Do::Seek(10)));
+        assert_eq!(meaning(Key::ArrowRight, Modifiers::NONE, true), Some(Do::Scene(1)));
+        assert_eq!(meaning(Key::ArrowRight, Modifiers::SHIFT, false), Some(Do::Next));
+        assert_eq!(meaning(Key::V, Modifiers::CTRL, false), None);
+        assert_eq!(meaning(Key::Num3, Modifiers::NONE, false), Some(Do::Pick(2)));
+    }
+}

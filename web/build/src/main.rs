@@ -1,0 +1,112 @@
+//! Puts the page together, without any other tool: compiles it for the web and writes everything a server needs into a
+//! folder: `cargo run -p page -- [folder]`, or `dist` when none is named.
+//!   `--quick`  is there sooner, but bigger and slower, and says more when something goes wrong
+//!   `--names`  as fast as it gets, and still says where its time goes
+//!   `--serve`  shows it at http://localhost:5188 afterwards, until Ctrl+C
+//!   `--check`  opens it in Chrome afterwards, out of sight, and fails when nothing is drawn
+
+mod serve;
+
+use std::error::Error;
+use std::fs::{copy, create_dir_all, read, read_dir, read_to_string, remove_dir_all, write};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use wasm_bindgen_cli_support::Bindgen;
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize()?;
+    let (options, places): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|word| word.starts_with("--"));
+    let asks = |name: &str| options.iter().any(|word| word == name);
+    let (quick, names, out) = (asks("--quick"), asks("--quick") || asks("--names"), places.first().map_or_else(|| root.join("dist"), PathBuf::from));
+    // Where it was put together is nobody's business, so the names of folders stay out of it.
+    let hide = [(root.clone(), "waveline"), (home("CARGO_HOME", ".cargo"), "cargo"), (home("RUSTUP_HOME", ".rustup"), "rust")];
+    let hide: Vec<String> = hide.iter().map(|(from, to)| format!("--remap-path-prefix={}={to}", plain(from))).collect();
+    let mut args = vec!["build", "-p", "web", "-p", "work", "--target", "wasm32-unknown-unknown"];
+    if !quick {
+        args.extend(["--profile", "web"]);
+    }
+    let done = Command::new(env!("CARGO")).current_dir(&root).env("CARGO_ENCODED_RUSTFLAGS", hide.join("\u{1f}")).args(args).status()?;
+    if !done.success() {
+        return Err("the page did not compile".into());
+    }
+
+    let compiled = root.join("target/wasm32-unknown-unknown").join(if quick { "debug" } else { "web" });
+    let made = root.join("target/page");
+    let _ = remove_dir_all(&made);
+    for name in ["web", "work"] {
+        let mut bind = Bindgen::new();
+        bind.input_path(compiled.join(name).with_extension("wasm")).web(true)?.typescript(false);
+        bind.remove_name_section(!names).remove_producers_section(true).out_name(name).generate(&made)?;
+    }
+
+    if out.exists() {
+        // Only ever what an earlier run of this left there.
+        if !out.join("index.html").exists() && read_dir(&out)?.next().is_some() {
+            return Err(format!("{} holds something else", out.display()).into());
+        }
+        remove_dir_all(&out)?;
+    }
+    create_dir_all(out.join("assets"))?;
+    let page = root.join("web/page");
+    // Named after what is in them, so that a browser may keep them forever.
+    let put = |name: &str, script: &str, work: &str| -> Result<[String; 3], Box<dyn Error>> {
+        let program = named(&out, name, "wasm", &read(made.join(format!("{name}_bg.wasm")))?)?;
+        let glue = read_to_string(made.join(format!("{name}.js")))?.replace(&format!("{name}_bg.wasm"), &program);
+        let glue = named(&out, name, "js", glue.as_bytes())?;
+        let text = read_to_string(page.join(script))?;
+        let text = [("{glue}", &*glue), ("{program}", &program), ("{work}", work)].iter().fold(text, |text, (from, to)| text.replace(from, &format!("./{to}")));
+        println!("{program}: {} KB", read(out.join("assets").join(&program))?.len() / 1024);
+        Ok([named(&out, script.trim_end_matches(".js"), "js", text.as_bytes())?, glue, program])
+    };
+    // The page knows where to find what works beside it.
+    let [work, ..] = put("work", "work.js", "")?;
+    let [script, glue, program] = put("web", "start.js", &work)?;
+    let index = read_to_string(page.join("index.html"))?
+        .replace("{style}", &read_to_string(page.join("style.css"))?)
+        .replace("{script}", &format!("./assets/{script}"))
+        .replace("{glue}", &format!("./assets/{glue}"))
+        .replace("{program}", &format!("./assets/{program}"));
+    write(out.join("index.html"), index)?;
+    for (from, to) in [("public", ""), ("app/fonts", "fonts")] {
+        carry(&root.join(from), &out.join(to))?;
+    }
+    if asks("--check") {
+        serve::check(&out)?;
+    }
+    if asks("--serve") {
+        serve::serve(&out)?;
+    }
+    Ok(())
+}
+
+fn home(name: &str, folder: &str) -> PathBuf {
+    let usual = || std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(|home| Path::new(&home).join(folder));
+    std::env::var_os(name).map(PathBuf::from).or_else(usual).unwrap_or_default()
+}
+
+/// Windows writes a full path with a sign in front that nothing else understands.
+fn plain(path: &Path) -> String {
+    path.display().to_string().trim_start_matches(r"\\?\").to_string()
+}
+
+fn named(out: &Path, name: &str, ending: &str, bytes: &[u8]) -> Result<String, Box<dyn Error>> {
+    let mut hash = DefaultHasher::new();
+    bytes.hash(&mut hash);
+    let name = format!("{name}-{:010x}.{ending}", hash.finish() & 0xff_ffff_ffff);
+    write(out.join("assets").join(&name), bytes)?;
+    Ok(name)
+}
+
+fn carry(from: &Path, to: &Path) -> Result<(), Box<dyn Error>> {
+    create_dir_all(to)?;
+    for entry in read_dir(from)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            carry(&entry.path(), &to.join(entry.file_name()))?;
+        } else {
+            copy(entry.path(), to.join(entry.file_name()))?;
+        }
+    }
+    Ok(())
+}

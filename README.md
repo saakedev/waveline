@@ -3,6 +3,7 @@
 <p align="center"><strong>See what you’re hearing.</strong><br>Waveline turns the music you are playing into light, for a dark room and a big screen.</p>
 <p align="center">
   <a href="https://studio.saake.dev/waveline/"><strong>Open Waveline</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><strong>Get the app for Windows</strong></a> &nbsp;·&nbsp;
   <a href="docs/SCENES.md">Make a scene</a>
 </p>
 <p align="center"><a href="https://github.com/saakedev/waveline/actions/workflows/ci.yml"><img src="https://github.com/saakedev/waveline/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/saakedev/waveline" alt="MIT License"></a></p>
@@ -16,12 +17,13 @@
 
 | | What it hears | What you do |
 | --- | --- | --- |
+| **[The app for Windows](https://github.com/saakedev/waveline/releases/latest)** | Everything the computer plays, or only one app, such as Spotify | Open it and play something |
 | **[In the browser](https://studio.saake.dev/waveline/)**, Chrome or Edge on a computer | One tab, or the whole computer | Press **Listen to a tab** and leave the sound switched on in the window that opens |
-| **Any modern browser**, phones too | Your own files (MP3, WAV, FLAC, OGG, M4A), the microphone or the built-in demos | Open a file, or press **Play a demo** |
+| **Any modern browser**, phones too | Your own files, the microphone or the built-in demos | Open a file, or press **Play a demo** |
 
 No account, no sign-up. The sound stays on your computer: nothing is uploaded, recorded or measured.
 
-**Coming in v1:** a Windows app that hears everything the computer plays, with no tab to share. Waveline is being rebuilt in Rust for it, the app and the page alike. Until then you can [build today’s app yourself](#build-it-yourself).
+The app is new and not signed yet, so Windows may say it protected your PC. **More info**, then **Run anyway** opens it.
 
 ## What it does
 
@@ -39,33 +41,24 @@ No account, no sign-up. The sound stays on your computer: nothing is uploaded, r
 
 ## Build it yourself
 
-**The page** needs [Node.js](https://nodejs.org) 22 or newer.
+Waveline is written in [Rust](https://rustup.rs), the app and the page alike. On Windows you also need the Visual Studio C++ build tools.
 
 ```sh
 git clone https://github.com/saakedev/waveline.git
 cd waveline
-npm install
-npm run dev        # http://localhost:5188
-npm run build      # plain static files in dist/, ready for any web host
-```
-
-**The Windows app** also needs [Rust](https://rustup.rs) and the Visual Studio C++ build tools.
-
-```sh
-npm run app        # opens it
-npm run app:build  # makes the installer in desktop/target/release/bundle/nsis/
+cargo run --release -p waveline        # the app
+cargo run -p page -- --serve            # the page, at http://localhost:5188 and as static files in dist/
 ```
 
 ## How it is put together
 
 | Folder | |
 | --- | --- |
-| [`core/`](core) | The sound engine: playback, live inputs, beat and tempo, the queue, tags and the demos, which are written as data and played by Web Audio. Plain JavaScript, no interface. |
-| [`src/stage/`](src/stage) | The light engine on WebGL 2: scenes, skins, the melt between scenes and the flash limiter |
-| [`src/tv/`](src/tv) | The director that picks scenes to suit the music, TV mode, trips and the second screen |
-| [`src/ui/`](src/ui) | The interface, in React |
-| [`desktop/`](desktop) | The Windows app, in Rust with [Tauri](https://tauri.app): hearing the computer, knowing the song, the window |
-| [`tests/`](tests), [`tools/`](tools) | Checks, and the tools that film scenes and count flashes |
+| [`studio/`](studio) | The ears: beat, tempo and the parts of a song, the queue, the demos, and the director that picks scenes to suit the music |
+| [`stage/`](stage) | The light: scenes, skins, the melt between scenes and the flash limiter, on OpenGL or WebGL 2 |
+| [`app/`](app) | Waveline itself: the controls, and what the app and the page each do their own way |
+| [`web/`](web) | The page, and the tool that puts it together |
+| [`bench/`](bench) | Films scenes, measures them and counts flashes |
 
 [How it works](docs/HOW-IT-WORKS.md) goes deeper. [Hosting](docs/HOSTING.md) says what a server has to allow.
 
@@ -73,7 +66,7 @@ npm run app:build  # makes the installer in desktop/target/release/bundle/nsis/
 
 New scenes are the best thing you can bring: [Make a scene](docs/SCENES.md) explains what makes one good and gives you everything a song can tell it. For anything else, start with [CONTRIBUTING.md](CONTRIBUTING.md). Found something broken? [Open an issue](https://github.com/saakedev/waveline/issues/new/choose).
 
-The app only hears the whole computer on Windows so far. Help with macOS and Linux is very welcome: it is one function in [`desktop/src/sound.rs`](desktop/src/sound.rs).
+The app only hears the whole computer on Windows so far. Help with macOS and Linux is very welcome: it is one file, [`app/src/native/ear.rs`](app/src/native/ear.rs).
 
 ## About Spotify
 
@@ -83,4 +76,4 @@ Waveline is not affiliated with Spotify, YouTube or anyone else named here.
 
 ## Licence
 
-[MIT](LICENSE). The typeface is [Mona Sans](https://github.com/github/mona-sans), under the SIL Open Font License.
+[MIT](LICENSE). [What others made](THIRD-PARTY.md) keeps its own licence. The typeface is [Mona Sans](https://github.com/github/mona-sans), under the SIL Open Font License.

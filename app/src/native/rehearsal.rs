@@ -1,0 +1,171 @@
+//! Plays a script instead of a person, for tests that nobody may see: `WAVELINE_TEST_SCRIPT` holds lines such as
+//! `2 move 400,300`, `2.5 click 1200,700`, `3 key M`, `4 shot one.png` and `5 quit`, each with its second.
+
+use egui::{pos2, Event, Key, Modifiers, PointerButton, RawInput};
+use glow::HasContext;
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Instant;
+
+/// A file that was let go over the window.
+#[derive(Debug)]
+struct Dropped(PathBuf);
+
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|error| error.to_string())
+    }
+}
+
+pub struct Script {
+    lines: VecDeque<(f32, String, String)>,
+    began: Instant,
+    after: Vec<(String, String)>,
+    pictures: u32,
+    slowest: f32,
+    last: Instant,
+    /// Files are held over the window.
+    held: bool,
+}
+
+impl Script {
+    pub fn new() -> Self {
+        let text = std::env::var("WAVELINE_TEST_SCRIPT").unwrap_or_default();
+        let lines = text
+            .split([';', '\n'])
+            .filter_map(|line| {
+                let mut words = line.trim().splitn(3, ' ');
+                Some((words.next()?.parse().ok()?, words.next()?.to_string(), words.next().unwrap_or_default().to_string()))
+            })
+            .collect();
+        let now = Instant::now();
+        Self { lines, began: now, after: vec![], pictures: 0, slowest: 0.0, last: now, held: false }
+    }
+
+    pub fn play(&mut self, input: &mut RawInput) {
+        while self.lines.front().is_some_and(|(at, ..)| *at <= self.began.elapsed().as_secs_f32()) {
+            let Some((_, what, with)) = self.lines.pop_front() else { return };
+            let place = || with.split_once(',').and_then(|(x, y)| Some(pos2(x.parse().ok()?, y.parse().ok()?))).unwrap_or_default();
+            match what.as_str() {
+                "move" => input.events.push(Event::PointerMoved(place())),
+                "click" => {
+                    input.events.push(Event::PointerMoved(place()));
+                    for pressed in [true, false] {
+                        input.events.push(Event::PointerButton { pos: place(), button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+                    }
+                }
+                "down" | "up" => {
+                    input.events.push(Event::PointerMoved(place()));
+                    let pressed = what == "down";
+                    input.events.push(Event::PointerButton { pos: place(), button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+                }
+                "hold" => self.held = !self.held,
+                "drop" => input.dropped_files.push(Arc::new(Dropped(with.into()))),
+                "scroll" => {
+                    let by = place().to_vec2();
+                    input.events.push(Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: by,
+                        source: egui::MouseWheelSource::Wheel,
+                        phase: egui::TouchPhase::Move,
+                        modifiers: Modifiers::NONE,
+                    });
+                }
+                "key" => {
+                    let (shift, name) = with.strip_prefix("Shift+").map_or((false, with.as_str()), |name| (true, name));
+                    let modifiers = Modifiers { shift, ..Modifiers::NONE };
+                    let key = Key::from_name(name).unwrap_or(Key::F35);
+                    for pressed in [true, false] {
+                        input.events.push(Event::Key { key, physical_key: None, pressed, repeat: false, modifiers });
+                    }
+                }
+                _ => self.after.push((what, with)),
+            }
+        }
+        input.hovered_files.clear();
+        if self.held {
+            input.hovered_files.push(egui::HoveredFile::default());
+        }
+    }
+
+    /// True when it is over.
+    pub fn after(&mut self, gl: &glow::Context, size: [u32; 2], wrong: u32) -> bool {
+        self.pictures += 1;
+        self.slowest = self.slowest.max(self.last.elapsed().as_secs_f32());
+        self.last = Instant::now();
+        if wrong != glow::NO_ERROR {
+            println!("OpenGL error {wrong:#x} after {:.1} s", self.began.elapsed().as_secs_f32());
+        }
+        for (what, with) in std::mem::take(&mut self.after) {
+            match what.as_str() {
+                "shot" => save(gl, size, &with),
+                // The other window takes its own picture.
+                "wall" => self.after.push((what, with)),
+                "count" => {
+                    println!("{with}: {} pictures, the slowest took {:.1} ms", self.pictures, self.slowest * 1000.0);
+                    (self.pictures, self.slowest) = (0, 0.0);
+                }
+                "quit" => return true,
+                other => println!("nobody knows how to {other}"),
+            }
+        }
+        false
+    }
+}
+
+impl Script {
+    /// The picture that was asked for of the other window.
+    pub fn wall(&mut self, gl: &glow::Context, size: [u32; 2]) {
+        if let Some(at) = self.after.iter().position(|(what, _)| what == "wall") {
+            save(gl, size, &self.after.remove(at).1);
+        }
+    }
+}
+
+/// Prints once what a screen reader is told, when one has asked for it.
+#[derive(Default)]
+pub struct Reader {
+    printed: u32,
+}
+
+impl Reader {
+    pub fn follow(context: &egui::Context) {
+        if std::env::var_os("WAVELINE_TEST_READER").is_some() {
+            context.enable_accesskit();
+            context.add_plugin(Self::default());
+        }
+    }
+}
+
+impl egui::Plugin for Reader {
+    fn debug_name(&self) -> &'static str {
+        "reader"
+    }
+    fn output_hook(&mut self, _: &egui::Context, output: &mut egui::FullOutput) {
+        let Some(tree) = &output.platform_output.accesskit_update else { return };
+        self.printed += 1;
+        if self.printed % 300 == 200 {
+            println!("{} parts, in focus {:?}", tree.nodes.len(), tree.focus);
+            for (id, node) in &tree.nodes {
+                println!("{id:?} {node:?}");
+            }
+        }
+    }
+}
+
+fn save(gl: &glow::Context, [width, height]: [u32; 2], path: &str) {
+    let mut dots = vec![0; (width * height * 4) as usize];
+    // SAFETY: the buffer has room for every dot of the window.
+    unsafe {
+        gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        gl.read_pixels(0, 0, width as i32, height as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut dots)));
+    }
+    if let Some(picture) = image::RgbaImage::from_raw(width, height, dots) {
+        let picture = image::DynamicImage::ImageRgba8(image::imageops::flip_vertical(&picture)).to_rgb8();
+        println!("{path}: {:?}", picture.save(path));
+    }
+}

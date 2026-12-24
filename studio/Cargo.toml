@@ -1,0 +1,23 @@
+[package]
+name = "studio"
+description = "Everything about Waveline that needs no window: hearing, songs, and what happens when."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+# Opening song files. A browser does that by itself.
+files = ["dep:symphonia", "dep:symphonia-opus"]
+
+[dependencies]
+stage = { path = "../stage" }
+serde_json = "1"
+symphonia = { version = "0.6.1", default-features = false, features = ["all", "opt-simd"], optional = true }
+symphonia-opus = { version = "0.1.3", optional = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,392 @@
+//! Somebody's own songs and the ones Waveline makes: the queue, what is being opened, and the covers that go with them.
+
+use crate::here::crew::{Crew, Place};
+use crate::here::player::{Player, Supply};
+use crate::here::store::Paper;
+use crate::playing::{Cover, Song};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use studio::demo::{self, DEMOS};
+use studio::hearing::Tail;
+use studio::queue::{Kind, Queue, Repeat, Track};
+use studio::survey::Shape;
+use web_time::{Duration, Instant};
+
+/// Covers kept at once, and how many files are looked into at a time.
+const COVERS: usize = 200;
+const LOOKS: usize = 3;
+
+/// What was finished away from the picture.
+pub enum Coming {
+    Found(Found),
+    Opened(u64, Result<Arc<Supply>, String>),
+    Cover(u64, Option<Cover>),
+}
+
+/// What was in the files and folders somebody gave.
+#[derive(Default)]
+pub struct Found {
+    pub songs: Vec<Track>,
+    /// The names of files that look like a song and can't be opened as one.
+    pub broken: Vec<String>,
+    /// Files of another kind, not counting what lies beside the songs of a folder.
+    pub others: usize,
+    pub play: bool,
+}
+
+/// The song that is being opened.
+struct Opening {
+    id: u64,
+    play: bool,
+    /// It came up in its turn: when it can't be opened, the next one gets a try.
+    onward: bool,
+}
+
+pub struct Songs {
+    pub queue: Queue,
+    pub player: Player,
+    crew: Crew,
+    covers: HashMap<u64, Option<Arc<Cover>>>,
+    /// How many covers are being fetched.
+    looking: usize,
+    loaded: Option<u64>,
+    opening: Option<Opening>,
+    /// Songs that could not be opened since the last one that could.
+    failures: usize,
+    paper: Paper,
+    written: String,
+    looked: Instant,
+}
+
+impl Songs {
+    pub fn new(tail: Arc<Mutex<Tail>>, paper: Paper, chance: Box<dyn FnMut() -> f64>) -> Self {
+        let mut queue = Queue::new(chance);
+        let text = paper.read();
+        if let Some(text) = &text {
+            queue.read(text);
+        }
+        let written = queue.write();
+        let (covers, looked) = (HashMap::new(), Instant::now());
+        let mut songs =
+            Self { queue, player: Player::new(tail), crew: Crew::new(), covers, looking: 0, loaded: None, opening: None, failures: 0, paper, written, looked };
+        // The first time, the demos are there to be tried.
+        if text.is_none() {
+            songs.all_demos();
+        }
+        songs
+    }
+
+    pub fn playing(&self) -> bool {
+        self.player.playing() || self.opening.as_ref().is_some_and(|opening| opening.play)
+    }
+
+    pub fn opening(&self) -> bool {
+        self.opening.is_some()
+    }
+
+    /// Nothing is plugged in to play it through.
+    pub fn mute(&self) -> bool {
+        self.player.mute()
+    }
+
+    pub fn volume(&self, volume: f64) {
+        self.player.volume(volume);
+    }
+
+    /// Samples a second of what plays.
+    pub fn rate(&self) -> Option<f64> {
+        self.player.supply().map(|supply| f64::from(supply.rate))
+    }
+
+    /// The song read to its end, once that is done.
+    pub fn shape(&self) -> Option<Arc<Shape>> {
+        self.player.supply()?.shape.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub fn position(&self) -> f64 {
+        self.player.position()
+    }
+
+    /// Finds the songs among files and folders.
+    pub fn add(&mut self, places: Vec<Place>, play: bool) {
+        self.crew.find(places, play);
+    }
+
+    pub fn play_demo(&mut self, id: &str) {
+        if let Some(id) = self.add_demo(id) {
+            self.pick(id);
+        }
+    }
+
+    fn add_demo(&mut self, id: &str) -> Option<u64> {
+        let demo = demo::find(id)?;
+        let (kind, seconds) = (Kind::Demo(id.to_string()), demo.seconds());
+        let track = Track { id: 0, kind, title: demo.title.into(), artist: "Waveline".into(), album: String::new(), seconds };
+        self.queue.add(vec![track]).first().copied()
+    }
+
+    pub fn all_demos(&mut self) {
+        for demo in &DEMOS {
+            self.add_demo(demo.id);
+        }
+    }
+
+    pub fn has_all_demos(&self) -> bool {
+        DEMOS.iter().all(|demo| self.queue.tracks().iter().any(|track| track.kind == Kind::Demo(demo.id.into())))
+    }
+
+    /// Plays a song of the queue.
+    pub fn pick(&mut self, id: u64) {
+        if self.queue.select(id) {
+            self.open(true, false);
+        }
+    }
+
+    /// Goes on where it was, or begins with the current song.
+    pub fn play(&mut self) {
+        self.open(true, false);
+    }
+
+    pub fn pause(&mut self) {
+        self.player.play(false);
+        if let Some(opening) = &mut self.opening {
+            opening.play = false;
+        }
+    }
+
+    pub fn toggle(&mut self) {
+        if self.playing() {
+            self.pause()
+        } else {
+            self.play()
+        }
+    }
+
+    pub fn next(&mut self) {
+        if self.queue.go_on(false) {
+            self.again();
+        }
+    }
+
+    pub fn previous(&mut self) {
+        // The first press goes back to the start of the song, like every player.
+        if self.player.position() > 3.0 {
+            self.player.seek(0.0);
+        } else {
+            self.queue.go_back();
+            self.again();
+        }
+    }
+
+    pub fn seek(&self, seconds: f64) {
+        self.player.seek(seconds);
+    }
+
+    /// Takes a song out. What was playing gives way to the next one.
+    pub fn remove(&mut self, id: u64) {
+        let (played, current) = (self.playing(), self.queue.current().map(|track| track.id));
+        if self.queue.remove(id) && current == Some(id) {
+            self.stop();
+            if played && self.queue.current().is_some() {
+                self.open(true, true);
+            }
+        }
+    }
+
+    fn stop(&mut self) {
+        self.player.load(None, false);
+        (self.loaded, self.opening) = (None, None);
+    }
+
+    /// Plays the current song from its start, also when it is the same one again.
+    fn again(&mut self) {
+        if self.loaded.is_some() && self.loaded == self.queue.current().map(|track| track.id) {
+            self.player.seek(0.0);
+        }
+        self.open(true, true);
+    }
+
+    fn open(&mut self, play: bool, onward: bool) {
+        let Some(track) = self.queue.current().cloned() else { return };
+        if !onward {
+            self.failures = 0;
+        }
+        if self.loaded == Some(track.id) {
+            self.opening = None;
+            self.player.play(play);
+            return;
+        }
+        if self.opening.as_ref().is_none_or(|opening| opening.id != track.id) {
+            // The one before is gone at once, so nobody waits with the wrong music on.
+            self.player.load(None, false);
+            self.loaded = None;
+            self.crew.open(track.id, track.kind);
+        }
+        self.opening = Some(Opening { id: track.id, play, onward });
+    }
+
+    /// Once a picture. Gives what has to be said about it, and whether music began.
+    pub fn update(&mut self) -> (Vec<String>, bool) {
+        let (mut said, mut began) = (vec![], false);
+        while let Some(coming) = self.crew.done() {
+            match coming {
+                Coming::Found(found) => {
+                    let play = found.play;
+                    let (ids, words) = self.take(found);
+                    said.extend(words);
+                    if let Some(first) = ids.first().filter(|_| play) {
+                        self.pick(*first);
+                        began = true;
+                    }
+                }
+                Coming::Opened(id, supply) => {
+                    let Some(opening) = self.opening.take_if(|opening| opening.id == id) else {
+                        if let Ok(supply) = supply {
+                            supply.drop_it();
+                        }
+                        continue;
+                    };
+                    match supply {
+                        Ok(supply) => {
+                            self.failures = 0;
+                            self.player.load(Some(supply), opening.play);
+                            self.loaded = Some(id);
+                        }
+                        Err(why) => said.push(self.missed(&opening, &why)),
+                    }
+                }
+                Coming::Cover(id, cover) => {
+                    self.looking -= 1;
+                    self.covers.insert(id, cover.map(Arc::new));
+                }
+            }
+        }
+        if self.player.ended() && self.queue.go_on(true) {
+            self.again();
+        }
+        if let (Some(id), Some(shape)) = (self.loaded, self.shape()) {
+            if self.queue.find(id).is_some_and(|track| (track.seconds - shape.seconds).abs() > 0.05) {
+                self.queue.learn(id, |track| track.seconds = shape.seconds);
+            }
+        }
+        self.keep(false);
+        (said, began)
+    }
+
+    /// Puts what was found into the queue, and says what there is to say about it.
+    fn take(&mut self, found: Found) -> (Vec<u64>, Option<String>) {
+        let (count, before) = (found.songs.len(), self.queue.tracks().len());
+        let ids = self.queue.add(found.songs);
+        let added = self.queue.tracks().len() - before;
+        let words = match (added, found.broken.len()) {
+            (0, 0) if count == 0 && found.others > 0 => "That is not a song Waveline knows. Try MP3, WAV, FLAC, OGG, Opus or M4A.".into(),
+            (0, 0) if count == 0 => "There are no songs in there.".into(),
+            (0, 0) if found.play => return (ids, None),
+            (0, 0) if count == 1 => "That song is in the queue already.".into(),
+            (0, 0) => "Those songs are in the queue already.".into(),
+            (0, 1) => unopened(&found.broken[0]),
+            (0, broken) => format!("{broken} files could not be opened."),
+            (1, 0) if found.play => return (ids, None),
+            (1, 0) => format!("Added {}.", self.queue.tracks()[before].title),
+            (added, 0) => format!("Added {added} songs."),
+            (1, broken) => format!("Added 1 song. {broken} could not be opened."),
+            (added, broken) => format!("Added {added} songs. {broken} could not be opened."),
+        };
+        (ids, Some(words))
+    }
+
+    fn missed(&mut self, opening: &Opening, why: &str) -> String {
+        self.failures += 1;
+        let path = match self.queue.find(opening.id).map(|track| &track.kind) {
+            Some(Kind::File(path)) => path.clone(),
+            _ => String::new(),
+        };
+        if opening.onward && opening.play && self.failures < self.queue.tracks().len() && self.queue.go_on(true) {
+            self.open(true, true);
+        }
+        match why {
+            "gone" => format!("“{}” is no longer where it was. Add it again.", studio::queue::name(&path)),
+            _ => unopened(&path),
+        }
+    }
+
+    /// What is on, the way anything that plays is described.
+    pub fn song(&mut self) -> Option<Song> {
+        let track = self.queue.current()?.clone();
+        let cover = self.cover(track.id);
+        let seconds = self.player.supply().map(|supply| supply.seconds()).filter(|seconds| *seconds > 0.0).unwrap_or(track.seconds);
+        let more = self.queue.tracks().len() > 1;
+        Some(Song::own(track.id, track.title, track.artist, cover, self.playing(), [self.player.position(), seconds], more))
+    }
+
+    /// The cover of a song, fetched from its file the first time somebody looks.
+    pub fn cover(&mut self, id: u64) -> Option<Arc<Cover>> {
+        if let Some(cover) = self.covers.get(&id) {
+            return cover.clone();
+        }
+        if self.looking >= LOOKS {
+            return None;
+        }
+        if self.covers.len() >= COVERS {
+            self.covers.clear();
+        }
+        self.covers.insert(id, None);
+        if let Some(Kind::File(path)) = self.queue.find(id).map(|track| track.kind.clone()) {
+            self.looking += 1;
+            self.crew.cover(id, path);
+        }
+        None
+    }
+
+    /// Writes the queue down when it has changed, at most every other second unless it is the last chance.
+    pub fn keep(&mut self, now: bool) {
+        if !now && self.looked.elapsed() < Duration::from_secs(2) {
+            return;
+        }
+        self.looked = Instant::now();
+        let text = self.queue.write();
+        if text != self.written {
+            self.paper.write(&text);
+            self.written = text;
+        }
+    }
+
+    pub fn step_repeat(&mut self) {
+        self.queue.repeat = self.queue.repeat.next();
+    }
+
+    /// What plays after this, or nothing. Repeating one song means the same again.
+    pub fn after(&self) -> Option<u64> {
+        match self.queue.repeat {
+            Repeat::One => self.queue.current(),
+            _ => self.queue.upcoming().first().copied(),
+        }
+        .map(|track| track.id)
+    }
+}
+
+fn unopened(path: &str) -> String {
+    format!("“{}” could not be opened. The file may be damaged.", studio::queue::name(path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn says_what_became_of_what_was_added() {
+        let mut songs = Songs::new(Arc::new(Mutex::new(Tail::new(64))), Paper::none(), Box::new(|| 0.5));
+        let track = |name: &str| Track { kind: Kind::File(name.into()), title: name.into(), id: 0, artist: String::new(), album: String::new(), seconds: 1.0 };
+        let mut say = |songs_: &[&str], broken: usize, others, play| {
+            let songs_ = songs_.iter().map(|name| track(name)).collect();
+            songs.take(Found { songs: songs_, broken: vec!["/x/bad.mp3".to_string(); broken], others, play }).1.unwrap_or_default()
+        };
+        assert_eq!(say(&["a"], 0, 0, false), "Added a.");
+        assert_eq!(say(&["b"], 0, 0, true), "");
+        assert_eq!(say(&["a", "b"], 0, 0, false), "Those songs are in the queue already.");
+        assert_eq!(say(&["a", "c", "d"], 1, 0, true), "Added 2 songs. 1 could not be opened.");
+        assert_eq!(say(&[], 1, 0, true), "“bad.mp3” could not be opened. The file may be damaged.");
+        assert_eq!(say(&[], 0, 1, true), "That is not a song Waveline knows. Try MP3, WAV, FLAC, OGG, Opus or M4A.");
+        assert_eq!(say(&[], 0, 0, true), "There are no songs in there.");
+    }
+}
