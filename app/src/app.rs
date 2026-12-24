@@ -242,19 +242,14 @@ impl App {
     /// What the stage asks before every picture: what is heard, and whether anything is.
     pub fn reader(&self) -> impl FnMut(&mut Frame, f64) -> bool + 'static {
         let (live, hearing, tail, ahead) = (self.live.clone(), self.hearing.clone(), self.ear.share(), self.ahead.clone());
-        let (ghost, mut song, mut since) = (self.ghost.clone(), stage::song::song(), None);
+        let (ghost, mut greeting) = (self.ghost.clone(), stage::song::greeting());
         move |frame, now| {
             if live.get() {
                 let tail = tail.lock().unwrap_or_else(PoisonError::into_inner).clone();
                 hearing.borrow_mut().read(&tail, frame, now);
             }
             frame.ahead = ahead.get();
-            if live.get() || !ghost.get() {
-                since = None;
-                return live.get();
-            }
-            // The best of it round and round: it climbs, and then everything lands. Thirty-two beats, so nobody hears the seam.
-            song(frame, 24_194.0 + (now - *since.get_or_insert(now)) % 15_484.0)
+            live.get() || ghost.get() && greeting(frame, now)
         }
     }
 

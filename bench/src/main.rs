@@ -4,6 +4,7 @@
 //! than one dress, the scene `torture` is all the pictures made to break the limiter, and `--unguarded` goes without it.
 //! `--warm 40` lets every scene run for forty minutes of music first, because some faults only grow with time.
 //! With `--speed` it measures how long the graphics card needs for a picture instead.
+//! `--greeting` plays what the start screen moves to, round and round.
 //! With `--switch` it changes scenes and skins as fast as a hand can, and then looks whether anything was left behind.
 
 mod flash;
@@ -20,7 +21,7 @@ use glutin::surface::{SurfaceAttributesBuilder, WindowSurface};
 use stage::gl::{Gl, Kind, Target};
 use stage::scenes::{Entry, RESTING, SCENES};
 use stage::skins::{Skin, SKINS};
-use stage::Engine;
+use stage::{Engine, Frame};
 use std::cell::Cell;
 use std::error::Error;
 use std::num::NonZeroU32;
@@ -53,6 +54,8 @@ struct Ask {
     warm: f64,
     /// Where to keep the small pictures that were judged.
     keep: Option<String>,
+    /// What the start screen moves to, instead of the whole song.
+    greets: bool,
     /// When the song began, in milliseconds.
     song: Rc<Cell<f64>>,
     said: Result<(), Box<dyn Error>>,
@@ -101,8 +104,9 @@ impl Ask {
         let (width, height) = self.size;
         let began = Instant::now();
         let mut engine = {
-            let (from, mut song) = (self.song.clone(), stage::song::song());
-            Engine::new(gl, move |frame, now| song(frame, now - from.get()), Box::new(|| 0.5))
+            let (from, greets, mut song, mut greeting) = (self.song.clone(), self.greets, stage::song::song(), stage::song::greeting());
+            let play = move |frame: &mut Frame, now: f64| if greets { greeting(frame, now) } else { song(frame, now - from.get()) };
+            Engine::new(gl, play, Box::new(|| 0.5))
         };
         let gl: Gl = engine.gl();
         let screen = Target::new(&gl, f64::from(width), f64::from(height), Kind::Plain);
@@ -266,6 +270,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         warm: flag("--warm", "0").parse()?,
         seconds: flag("--seconds", "42").parse()?,
         keep: Some(flag("--keep", "")).filter(|folder| !folder.is_empty()),
+        greets: args.iter().any(|arg| arg == "--greeting"),
         song: Rc::default(),
         said: Ok(()),
         scene,

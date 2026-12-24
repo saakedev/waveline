@@ -10,6 +10,13 @@ fn noise(n: f64) -> f64 {
     x - x.floor()
 }
 
+/// The best of it round and round, for a start screen: it climbs, and then everything lands. Thirty-two beats, so the seam is
+/// hard to find.
+pub fn greeting() -> impl FnMut(&mut Frame, f64) -> bool {
+    let mut song = song();
+    move |frame, now| song(frame, 24_194.0 + now % 15_484.0)
+}
+
 pub fn song() -> impl FnMut(&mut Frame, f64) -> bool {
     let (mut last, mut beats) = (-1.0, 0);
     move |frame, now| {
