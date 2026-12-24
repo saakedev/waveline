@@ -43,6 +43,8 @@ pub enum Tab {
     Skins,
     Mix,
     Tv,
+    /// What Waveline does on the computer it is installed on.
+    Home,
 }
 
 /// A question that has to be answered before anything else.
@@ -52,6 +54,10 @@ pub enum Ask {
     Wall,
     /// Before a dark room is filled with this for the first time: TV mode, or a trip of so many minutes.
     Dark(Option<u32>),
+    /// Before it moves behind the icons of the desktop.
+    Backdrop,
+    /// Before it takes the screen by itself, after so many minutes without anybody.
+    Away(u32),
     Strobe,
 }
 
@@ -98,6 +104,22 @@ pub enum Wish {
     Clip,
     /// What Spotify has, on the page.
     Music,
+    /// Turns the window into a small one that stays on top, or back.
+    Small,
+    /// Saves what has just been on.
+    Before,
+    Close,
+}
+
+/// What an installed Waveline does beyond its window, as far as the controls show it. The window keeps it up to date.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Home {
+    /// The window is the small player.
+    pub small: bool,
+    /// Whether the shortcuts from anywhere work: the one for the window, and the one for the last thirty seconds.
+    pub keys: [bool; 2],
+    /// Seconds of what has just been on that can still be saved.
+    pub kept: Option<f64>,
 }
 
 pub struct App {
@@ -131,6 +153,7 @@ pub struct App {
     pub note: Option<Note>,
     pub wishes: Vec<Wish>,
     pub clip: Option<Clipping>,
+    pub home: Home,
     /// How long it has been silent, in seconds.
     pub silent: f64,
     /// Why something could not be listened to, until somebody has been told.
@@ -173,6 +196,7 @@ impl App {
             note: None,
             wishes: vec![],
             clip: None,
+            home: Home::default(),
             silent: 0.0,
             trouble: None,
             players: Players::default(),
@@ -447,6 +471,23 @@ impl App {
             return;
         }
         self.wishes.push(Wish::Wall(!self.show.wall));
+    }
+
+    /// The picture behind the icons of the desktop, or not any more.
+    pub fn toggle_backdrop(&mut self) {
+        if !self.show.settings.own.backdrop && !self.show.settings.warned {
+            self.ask = Some(Ask::Backdrop);
+            return;
+        }
+        self.show.settings.own.backdrop = !self.show.settings.own.backdrop;
+    }
+
+    /// After how many minutes without anybody music gets the whole screen.
+    pub fn set_away(&mut self, after: Option<u32>) {
+        match after {
+            Some(minutes) if !self.show.settings.warned => self.ask = Some(Ask::Away(minutes)),
+            _ => self.show.settings.own.away = after,
+        }
     }
 
     pub fn go_light(&mut self) {

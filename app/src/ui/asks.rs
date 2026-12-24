@@ -56,12 +56,14 @@ pub fn show(app: &mut App, ui: &Ui, screen: Rect, ask: Ask, now: Color32) {
     ui.interact(screen, ui.scope_id().with("behind"), Sense::click_and_drag());
     ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha(150));
     let (title, first, second, yes, no) = match ask {
-        Ask::Dark(_) | Ask::Wall => (
+        Ask::Dark(_) | Ask::Wall | Ask::Backdrop | Ask::Away(_) => (
             "Flashing lights",
             "This moves and changes colour fast, and a dark room makes that stronger. Waveline holds back flashing across the screen, but that can’t rule out a seizure in someone with photosensitive epilepsy, even someone who has never had one.",
             "Check with everyone in the room. If anyone feels dizzy or strange, look away and turn a light on.",
             match ask {
                 Ask::Wall => "Show on another screen",
+                Ask::Backdrop => "Show it on the desktop",
+                Ask::Away(_) => "Switch it on",
                 Ask::Dark(Some(_)) => "Start the trip",
                 _ => "Start TV mode",
             },
@@ -104,6 +106,16 @@ pub fn show(app: &mut App, ui: &Ui, screen: Rect, ask: Ask, now: Color32) {
             app.show.settings.warned = true;
             app.ask = None;
             app.toggle_wall();
+        }
+        (Ask::Backdrop, true, _) => {
+            app.show.settings.warned = true;
+            app.ask = None;
+            app.toggle_backdrop();
+        }
+        (Ask::Away(minutes), true, _) => {
+            app.show.settings.warned = true;
+            app.ask = None;
+            app.set_away(Some(minutes));
         }
         (Ask::Strobe, _, true) => {
             app.show.strobe = true;

@@ -1,10 +1,14 @@
 //! The window: opens it, hands the stage a place to draw, and passes on what somebody does.
 
+mod around;
+
 use super::clip::{self, Clip};
+use super::clock::Clock;
 use super::store::Store;
 use super::told::Told;
 use crate::app::{App, Clipping, Wish};
 use crate::ui::Face;
+use around::Around;
 use egui_winit::accesskit_winit as access;
 use glow::HasContext;
 use glutin::config::{Config, ConfigTemplateBuilder, GlConfig};
@@ -17,7 +21,7 @@ use std::error::Error;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use studio::pace::Pace;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -29,11 +33,14 @@ use winit::window::{CursorIcon, Fullscreen, ResizeDirection, Window, WindowId};
 
 /// How close to the edge of the window the pointer takes hold of it, in points.
 const GRIP: f64 = 6.0;
+/// The most dots the wallpaper is made of.
+const PAPER: f64 = 1920.0 * 1080.0;
 
-pub fn run() -> Result<(), Box<dyn Error>> {
+/// `quiet` leaves the window closed, next to the clock, until somebody asks for it.
+pub fn run(given: Vec<PathBuf>, quiet: bool) -> Result<(), Box<dyn Error>> {
     let events = EventLoop::<access::Event>::with_user_event().build()?;
     events.set_control_flow(ControlFlow::Poll);
-    let mut shell = Shell { open: None, failed: None, reader: events.create_proxy() };
+    let mut shell = Shell { open: None, failed: None, reader: events.create_proxy(), given, quiet };
     events.run_app(&mut shell)?;
     shell.failed.map_or(Ok(()), Err)
 }
@@ -65,6 +72,8 @@ struct Shell {
     failed: Option<Box<dyn Error>>,
     /// Where a screen reader sends what it wants.
     reader: EventLoopProxy<access::Event>,
+    given: Vec<PathBuf>,
+    quiet: bool,
 }
 
 /// Everything there is once the window is open. What draws goes before what it draws with.
@@ -76,8 +85,11 @@ struct Open {
     /// Where the picture is made when it doesn't go straight into the window: for a TV as well, or not quite as sharp.
     picture: Option<Target>,
     pace: Pace,
+    /// The place it was last made for.
+    fitted: [f64; 2],
     clip: Option<Clip>,
     pads: crate::pad::Pads,
+    around: Around,
     /// The other window is wanted, or not any more.
     wanted: Option<bool>,
     glow: egui_glow::EguiGlow,
@@ -98,7 +110,7 @@ struct Open {
 impl ApplicationHandler<access::Event> for Shell {
     fn resumed(&mut self, events: &ActiveEventLoop) {
         if self.open.is_none() {
-            match Open::new(events, &self.reader) {
+            match Open::new(events, &self.reader, std::mem::take(&mut self.given), self.quiet) {
                 Ok(open) => self.open = Some(open),
                 Err(error) => {
                     self.failed = Some(error);
@@ -115,15 +127,7 @@ impl ApplicationHandler<access::Event> for Shell {
         } else {
             open.on_wall(&event);
         }
-        if open.closing {
-            open.window.set_visible(false);
-            // Fifteen seconds somebody waited for are not thrown away.
-            if let Some(clip) = open.clip.take() {
-                clip.wait();
-            }
-            open.app.close();
-            events.exit();
-        }
+        self.end(events);
     }
 
     /// A screen reader wants to know what is here, or presses something.
@@ -145,18 +149,35 @@ impl ApplicationHandler<access::Event> for Shell {
     fn about_to_wait(&mut self, events: &ActiveEventLoop) {
         if let Some(open) = &mut self.open {
             open.build(events);
+            open.look_around();
+            // A window nobody can see is never asked to draw.
+            if open.shown && open.in_sight() {
+                open.window.request_redraw();
+            } else {
+                open.draw();
+            }
         }
-        match &mut self.open {
-            // A window nobody can see yet is never asked to draw.
-            Some(open) if !open.shown => open.draw(),
-            Some(open) => open.window.request_redraw(),
-            None => {}
+        self.end(events);
+    }
+}
+
+impl Shell {
+    /// Closes everything once somebody wants that.
+    fn end(&mut self, events: &ActiveEventLoop) {
+        let Some(open) = self.open.as_mut().filter(|open| open.closing) else { return };
+        open.window.set_visible(false);
+        // Fifteen seconds somebody waited for are not thrown away.
+        if let Some(clip) = open.clip.take() {
+            clip.wait();
         }
+        open.app.close();
+        open.leave();
+        events.exit();
     }
 }
 
 impl Open {
-    fn new(events: &ActiveEventLoop, reader: &EventLoopProxy<access::Event>) -> Result<Self, Box<dyn Error>> {
+    fn new(events: &ActiveEventLoop, reader: &EventLoopProxy<access::Event>, given: Vec<PathBuf>, quiet: bool) -> Result<Self, Box<dyn Error>> {
         // A test may ask for another size, such as 800x600.
         let asked = std::env::var("WAVELINE_TEST_SIZE").ok().filter(|_| cfg!(feature = "rehearsal"));
         let asked = asked.and_then(|size| size.split_once('x').and_then(|(x, y)| Some(LogicalSize::new(x.parse().ok()?, y.parse().ok()?))));
@@ -164,7 +185,7 @@ impl Open {
         let looks = Window::default_attributes()
             .with_title("Waveline")
             .with_inner_size(size)
-            .with_min_inner_size(LogicalSize::new(380.0, 480.0))
+            .with_min_inner_size(around::LEAST)
             .with_decorations(false)
             .with_window_icon(Some(icon()?))
             // It comes up with its first picture, not as an empty box.
@@ -179,7 +200,15 @@ impl Open {
             .with_window_attributes(Some(looks))
             .build(events, template, |all| all.min_by_key(|config| (!config.hardware_accelerated(), config.num_samples())).expect("a picture format"))?;
         let window = window.ok_or("no window")?;
-        middle(&window);
+        let store = Store::new();
+        // Where it was last time, as long as that place is still there.
+        match store.settings().own.window.filter(|_| asked.is_none()).filter(|[x, y, wide, _]| super::backdrop::room([x + wide / 2, y + 20]).is_some()) {
+            Some([x, y, wide, high]) => {
+                window.set_outer_position(PhysicalPosition::new(x, y));
+                let _ = window.request_inner_size(PhysicalSize::new(wide.max(1) as u32, high.max(1) as u32));
+            }
+            None => middle(&window),
+        }
         let handle = window.window_handle()?.as_raw();
         let display = config.display();
         let wish = ContextAttributesBuilder::new().with_context_api(ContextApi::Gles(Some(Version::new(3, 0)))).build(Some(handle));
@@ -194,8 +223,7 @@ impl Open {
         };
         let _ = surface.set_swap_interval(&context, SwapInterval::Wait(NonZeroU32::MIN));
         let [stage, controls] = load;
-        let given = std::env::args_os().skip(1).map(PathBuf::from).filter(|place| place.exists()).collect();
-        let mut app = App::new(Store::new(), given);
+        let mut app = App::new(store, given);
         #[cfg(windows)]
         if let winit::raw_window_handle::RawWindowHandle::Win32(window) = window.window_handle()?.as_raw() {
             // A test must not take the music keys away from somebody who is listening, unless that is the test.
@@ -206,6 +234,11 @@ impl Open {
                 }
             }
         }
+        let test = cfg!(feature = "rehearsal");
+        let asks = |name: &str| !test || std::env::var_os(name).is_some();
+        let clock = if asks("WAVELINE_TEST_CLOCK") { Clock::new(asks("WAVELINE_TEST_KEYS")) } else { None };
+        app.home.keys = clock.as_ref().map(|clock| clock.keys).unwrap_or_default();
+        let around = Around::new(clock, quiet);
         let mut engine = Engine::new(stage, app.reader(), Box::new(crate::app::chance(0x9e37_79b9_7f4a_7c15)));
         engine.set_size(f64::from(size.width), f64::from(size.height));
         let mut glow = egui_glow::EguiGlow::new(events, Arc::new(controls), None, None, true);
@@ -222,8 +255,10 @@ impl Open {
             wall: None,
             picture: None,
             pace: Pace::default(),
+            fitted: [f64::from(size.width.max(1)), f64::from(size.height.max(1))],
             clip: None,
             pads: crate::pad::Pads::new(),
+            around,
             wanted: None,
             glow,
             surface,
@@ -244,11 +279,13 @@ impl Open {
     fn on(&mut self, event: WindowEvent) {
         match &event {
             WindowEvent::RedrawRequested => return self.draw(),
-            WindowEvent::CloseRequested => self.closing = true,
+            WindowEvent::CloseRequested => self.close(),
+            WindowEvent::Moved(_) => self.remember(),
             WindowEvent::Resized(PhysicalSize { width, height }) => {
                 if let (Some(width), Some(height)) = (NonZeroU32::new(*width), NonZeroU32::new(*height)) {
                     self.surface.resize(&self.context, width, height);
                     self.fit();
+                    self.remember();
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
@@ -269,17 +306,29 @@ impl Open {
         let _ = self.glow.on_window_event(&self.window, &event);
     }
 
-    /// The size of the window, or of the TV when there is one.
+    /// The size of the largest place the picture goes to: the window or the TV, and the desktop.
     fn place(&self) -> [f64; 2] {
         let size = self.wall.as_ref().map_or(&self.window, |wall| &wall.window).inner_size();
-        [size.width.max(1), size.height.max(1)].map(f64::from)
+        let mut all = vec![];
+        if self.wall.is_some() || self.in_sight() {
+            all.push([size.width.max(1), size.height.max(1)].map(f64::from));
+        }
+        if let Some(backdrop) = self.around.backdrop.as_ref().filter(|backdrop| backdrop.seen() || all.is_empty()) {
+            // It is there all day long, so it must never cost much: behind the icons fewer dots do.
+            let [width, height] = backdrop.size();
+            let scale = (PAPER / (width * height)).sqrt().min(1.0);
+            all.push([width, height].map(|side| (side * scale).round()));
+        }
+        all.into_iter().max_by(|a, b| (a[0] * a[1]).total_cmp(&(b[0] * b[1]))).unwrap_or(self.fitted)
     }
 
     /// The picture is made in that size, or in a smaller one that the graphics card can keep up with.
     fn fit(&mut self) {
         let place = self.place();
+        self.fitted = place;
         let size = self.pace.size(place);
-        self.picture = (self.wall.is_some() || size != place).then(|| Target::new(&self.engine.gl(), size[0], size[1], Kind::Plain));
+        self.picture =
+            (self.wall.is_some() || self.around.backdrop.is_some() || size != place).then(|| Target::new(&self.engine.gl(), size[0], size[1], Kind::Plain));
         self.engine.screen = self.picture.as_ref().map(|picture| picture.fbo);
         self.engine.set_size(size[0], size[1]);
     }
@@ -455,15 +504,22 @@ impl Open {
 
     fn draw(&mut self) {
         let size = self.window.inner_size();
+        let hidden = !self.in_sight();
         // Out of sight there is nothing to draw, and no screen to wait for either.
-        let hidden = self.window.is_minimized() == Some(true) || size.width == 0 || size.height == 0;
-        if hidden && self.wall.is_none() {
-            std::thread::sleep(Duration::from_millis(50));
-            self.last = Instant::now();
-            // The music and the queue go on.
-            self.app.tend();
-            self.film(None, self.last);
+        if hidden && self.wall.is_none() && !self.around.behind() {
+            self.around.breathe(if self.app.show.settings.own.away.is_some() { 30.0 } else { 20.0 });
+            let now = Instant::now();
+            let dt = (now - self.last).as_secs_f64().min(0.1);
+            self.last = now;
+            // The music and the queue go on, and it still has to know whether it is quiet.
+            self.engine.listen((now - self.began).as_secs_f64() * 1000.0, dt);
+            self.app.update(&mut self.engine);
+            self.film(None, now);
+            self.wishes();
             return;
+        }
+        if (self.picture.is_none() && self.around.backdrop.is_some()) || self.place() != self.fitted {
+            self.fit();
         }
         let now = Instant::now();
         let (at, took) = ((now - self.began).as_secs_f64() * 1000.0, (now - self.last).as_secs_f64());
@@ -482,7 +538,22 @@ impl Open {
         };
         self.film(Some(from), now);
         self.draw_wall();
+        if let (Some(backdrop), Some(picture), true) = (&self.around.backdrop, &self.picture, self.around.behind()) {
+            let gl = self.engine.gl();
+            backdrop.draw(&self.context, |size| {
+                lay(&gl, picture, size);
+                #[cfg(feature = "rehearsal")]
+                self.script.paper(&gl, size.map(|side| side as u32));
+            });
+            let _ = self.context.make_current(&self.surface);
+        }
         if hidden {
+            self.wishes();
+            if self.wall.is_none() {
+                // Without music it only drifts.
+                let calm = !self.app.is_on() || self.app.silent > 10.0;
+                self.around.breathe(if calm || sips() { 30.0 } else { 60.0 });
+            }
             return;
         }
         if let Some(picture) = &self.picture {
@@ -505,6 +576,26 @@ impl Open {
         let (app, face) = (&mut self.app, &mut self.face);
         self.glow.run(&self.window, |ui| face.show(app, ui));
         self.glow.paint(&self.window);
+        self.wishes();
+        if let Some(grip) = self.grip {
+            self.window.set_cursor(CursorIcon::from(grip));
+        }
+        self.window.set_cursor_visible(!self.face.sleeps());
+        awake(self.app.show.dark || self.app.show.wall);
+        #[cfg(feature = "rehearsal")]
+        {
+            let wrong = unsafe { self.glow.painter.gl().get_error() };
+            self.closing |= self.script.after(self.glow.painter.gl(), size.into(), wrong);
+        }
+        let _ = self.surface.swap_buffers(&self.context);
+        if !self.shown {
+            self.shown = true;
+            self.window.set_visible(true);
+        }
+    }
+
+    /// What only the window can do.
+    fn wishes(&mut self) {
         for wish in std::mem::take(&mut self.app.wishes) {
             let full = self.window.fullscreen().is_some();
             let to = match wish {
@@ -520,27 +611,29 @@ impl Open {
                     self.clip();
                     continue;
                 }
+                Wish::Small => {
+                    self.small();
+                    continue;
+                }
+                Wish::Close => {
+                    self.close();
+                    continue;
+                }
+                Wish::Before => continue,
             };
             if to != full {
+                if to && self.app.home.small {
+                    self.small();
+                }
                 self.window.set_fullscreen(to.then_some(Fullscreen::Borderless(None)));
             }
         }
-        if let Some(grip) = self.grip {
-            self.window.set_cursor(CursorIcon::from(grip));
-        }
-        self.window.set_cursor_visible(!self.face.sleeps());
-        awake(self.app.show.dark || self.app.show.wall);
-        #[cfg(feature = "rehearsal")]
-        {
-            let wrong = unsafe { self.glow.painter.gl().get_error() };
-            self.closing |= self.script.after(self.glow.painter.gl(), size.into(), wrong);
-        }
-        self.closing |= self.glow.egui_ctx.input(|input| input.viewport().close_requested());
-        let _ = self.surface.swap_buffers(&self.context);
-        if !self.shown {
-            self.shown = true;
-            self.window.set_visible(true);
-        }
+    }
+
+    /// Takes down what is outside the window, while there is still something to draw with.
+    fn leave(&mut self) {
+        let _ = self.context.make_current(&self.surface);
+        (self.around.backdrop, self.around.clock) = (None, None);
     }
 }
 
@@ -586,6 +679,20 @@ fn middle(window: &Window) {
     }
     let (x, y) = ((room.width - fits.width.min(room.width)) / 2, (room.height - fits.height.min(room.height)) / 2);
     window.set_outer_position(PhysicalPosition::new(screen.position().x + x as i32, screen.position().y + y as i32));
+}
+
+/// The computer runs on its battery.
+#[cfg(windows)]
+fn sips() -> bool {
+    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    let mut now = SYSTEM_POWER_STATUS::default();
+    // SAFETY: only writes into `now`.
+    unsafe { GetSystemPowerStatus(&raw mut now) }.is_ok() && now.ACLineStatus == 0
+}
+
+#[cfg(not(windows))]
+fn sips() -> bool {
+    false
 }
 
 /// Nobody touches the computer while they watch, so it must not go to sleep over it.

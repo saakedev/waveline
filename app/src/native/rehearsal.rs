@@ -5,7 +5,8 @@ use egui::{pos2, Event, Key, Modifiers, PointerButton, RawInput};
 use glow::HasContext;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 /// A file that was let go over the window.
@@ -32,6 +33,18 @@ pub struct Script {
     held: bool,
 }
 
+/// How long ago somebody last touched the computer, as far as the test is concerned.
+static IDLE: Mutex<Option<f64>> = Mutex::new(None);
+/// Whether something else fills the screen.
+pub static BUSY: AtomicBool = AtomicBool::new(false);
+
+pub fn idle() -> Option<f64> {
+    Some(IDLE.lock().ok()?.unwrap_or(0.0))
+}
+
+/// What has nothing to do with the window.
+const OUTSIDE: [&str; 7] = ["idle", "busy", "call", "desktop", "tell", "state", "end"];
+
 impl Script {
     pub fn new() -> Self {
         let text = std::env::var("WAVELINE_TEST_SCRIPT").unwrap_or_default();
@@ -46,8 +59,26 @@ impl Script {
         Self { lines, began: now, after: vec![], pictures: 0, slowest: 0.0, last: now, held: false }
     }
 
+    /// What goes on whether or not there is a window: everything that comes before the next thing somebody does in it.
+    pub fn outside(&mut self) -> Vec<(String, String)> {
+        let mut all = vec![];
+        while let Some((_, what, with)) = self.lines.pop_front_if(|(at, what, _)| OUTSIDE.contains(&what.as_str()) && *at <= self.began.elapsed().as_secs_f32())
+        {
+            match what.as_str() {
+                "idle" => *IDLE.lock().expect("nobody else fails") = with.parse().ok(),
+                "busy" => BUSY.store(with == "yes", Ordering::Relaxed),
+                #[cfg(windows)]
+                "desktop" => super::backdrop::pretend::desktop(),
+                #[cfg(windows)]
+                "tell" => super::backdrop::pretend::tell(),
+                _ => all.push((what, with)),
+            }
+        }
+        all
+    }
+
     pub fn play(&mut self, input: &mut RawInput) {
-        while self.lines.front().is_some_and(|(at, ..)| *at <= self.began.elapsed().as_secs_f32()) {
+        while self.lines.front().is_some_and(|(at, what, _)| !OUTSIDE.contains(&what.as_str()) && *at <= self.began.elapsed().as_secs_f32()) {
             let Some((_, what, with)) = self.lines.pop_front() else { return };
             let place = || with.split_once(',').and_then(|(x, y)| Some(pos2(x.parse().ok()?, y.parse().ok()?))).unwrap_or_default();
             match what.as_str() {
@@ -104,7 +135,7 @@ impl Script {
             match what.as_str() {
                 "shot" => save(gl, size, &with),
                 // The other window takes its own picture.
-                "wall" => self.after.push((what, with)),
+                "wall" | "paper" => self.after.push((what, with)),
                 "count" => {
                     println!("{with}: {} pictures, the slowest took {:.1} ms", self.pictures, self.slowest * 1000.0);
                     (self.pictures, self.slowest) = (0, 0.0);
@@ -120,7 +151,19 @@ impl Script {
 impl Script {
     /// The picture that was asked for of the other window.
     pub fn wall(&mut self, gl: &glow::Context, size: [u32; 2]) {
-        if let Some(at) = self.after.iter().position(|(what, _)| what == "wall") {
+        self.other("wall", gl, size);
+    }
+
+    /// The same of the wallpaper, on the first screen it is on.
+    pub fn paper(&mut self, gl: &glow::Context, size: [u32; 2]) {
+        while let Some((_, what, with)) = self.lines.pop_front_if(|(at, what, _)| what == "paper" && *at <= self.began.elapsed().as_secs_f32()) {
+            self.after.push((what, with));
+        }
+        self.other("paper", gl, size);
+    }
+
+    fn other(&mut self, which: &str, gl: &glow::Context, size: [u32; 2]) {
+        if let Some(at) = self.after.iter().position(|(what, _)| what == which) {
             save(gl, size, &self.after.remove(at).1);
         }
     }

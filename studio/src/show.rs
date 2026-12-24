@@ -31,6 +31,66 @@ pub struct Settings {
     pub company: bool,
     /// What the app listened to last: `everything`, or the name of a program.
     pub hears: String,
+    /// What only the app has: see [`Own`].
+    pub own: Own,
+}
+
+/// What Waveline does on a computer beyond its window. A page can do none of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Own {
+    /// The picture lies behind the icons of the desktop.
+    pub backdrop: bool,
+    /// After so many minutes without anybody, music gets the whole screen.
+    pub away: Option<u32>,
+    /// The last thirty seconds are kept, in case somebody wants them.
+    pub before: bool,
+    /// Videos stand upright, for phones.
+    pub tall: bool,
+    /// Keyboards and mice with lights in them glow along.
+    pub lamps: bool,
+    /// Closing the window leaves Waveline next to the clock.
+    pub stays: bool,
+    /// It looks for a newer Waveline.
+    pub newer: bool,
+    /// Where the window was: left, top, width and height.
+    pub window: Option<[i32; 4]>,
+    /// Where the small player was.
+    pub small: Option<[i32; 2]>,
+}
+
+impl Default for Own {
+    fn default() -> Self {
+        Self { backdrop: false, away: None, before: false, tall: false, lamps: false, stays: false, newer: true, window: None, small: None }
+    }
+}
+
+/// The minutes somebody can choose for [`Own::away`].
+pub const AWAY: [u32; 3] = [2, 5, 10];
+
+impl Own {
+    fn read(saved: &Value) -> Self {
+        let usual = Self::default();
+        let yes = |name: &str, usual: bool| saved[name].as_bool().unwrap_or(usual);
+        let numbers = |name: &str| saved[name].as_array().map(|all| all.iter().filter_map(|one| one.as_i64()).map(|one| one as i32).collect::<Vec<_>>());
+        Self {
+            backdrop: yes("backdrop", usual.backdrop),
+            away: saved["away"].as_u64().map(|minutes| minutes as u32).filter(|minutes| AWAY.contains(minutes)),
+            before: yes("before", usual.before),
+            tall: yes("tall", usual.tall),
+            lamps: yes("lamps", usual.lamps),
+            stays: yes("stays", usual.stays),
+            newer: yes("newer", usual.newer),
+            window: numbers("window").and_then(|all| all.try_into().ok()),
+            small: numbers("small").and_then(|all| all.try_into().ok()),
+        }
+    }
+
+    fn write(&self) -> Value {
+        json!({
+            "backdrop": self.backdrop, "away": self.away, "before": self.before, "tall": self.tall, "lamps": self.lamps, "stays": self.stays,
+            "newer": self.newer, "window": self.window, "small": self.small,
+        })
+    }
 }
 
 impl Default for Settings {
@@ -48,6 +108,7 @@ impl Default for Settings {
             warned: false,
             company: true,
             hears: String::new(),
+            own: Own::default(),
         }
     }
 }
@@ -74,6 +135,7 @@ impl Settings {
             warned: yes("warned", usual.warned),
             company: yes("company", usual.company),
             hears: word("hears").to_string(),
+            own: Own::read(&saved["own"]),
         }
     }
 
@@ -82,6 +144,7 @@ impl Settings {
             "scene": self.scene, "light": self.light, "texture": self.texture, "trail": self.trail, "intensity": self.intensity,
             "auto": PACES.iter().find(|(pace, _)| Some(*pace) == self.auto).map_or("", |(_, name)| name),
             "volume": self.volume, "held": self.held, "warned": self.warned, "company": self.company, "hears": self.hears,
+            "own": self.own.write(),
         })
         .to_string()
     }
@@ -300,7 +363,8 @@ impl Show {
             settings: self.settings.clone(),
             // Somebody else is only ever in the room when it is dark.
             company: self.settings.company && (self.dark || self.wall),
-            strobe: self.strobe && !self.calm,
+            // The desktop is where somebody works, and nobody there has been asked either.
+            strobe: self.strobe && !self.calm && !self.settings.own.backdrop,
             cover: self.cover.as_ref().map(|cover| cover.stops),
         };
         // A new look goes on all at once, when everything in it is ready. Until then the old one stays whole.

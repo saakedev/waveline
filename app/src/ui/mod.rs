@@ -4,6 +4,7 @@ mod asks;
 mod deck;
 mod panel;
 mod parts;
+mod small;
 mod top;
 mod welcome;
 
@@ -59,6 +60,11 @@ impl Face {
         self.listen(app, ui);
         self.now = tint(&app.stops, app.frame.centre);
         let (rest, dark) = (!app.is_on(), app.show.dark);
+        if app.home.small && !dark {
+            let near = ui.ctx().pointer_hover_pos().is_some() || self.moved.elapsed().as_secs_f32() < 1.2;
+            self.awake = ui.ctx().animate_bool_with_time(parts::id("small"), near || rest, 0.25);
+            return small::show(app, ui, screen, self.awake, self.now);
+        }
 
         // On the web the start is part of the page itself.
         let shown = if WEB { 0.0 } else { ui.ctx().animate_bool_with_time(parts::id("welcome"), rest && !dark, 0.5) };

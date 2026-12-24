@@ -10,7 +10,13 @@ fn main() {
         Ok(false) => {}
         Err(error) => return window::excuse(&format!("Waveline could not be installed. {}", error.message())),
     }
-    if let Err(error) = window::run() {
+    let quiet = std::env::args().any(|word| word == "--quiet");
+    let given: Vec<_> = std::env::args_os().skip(1).map(std::path::PathBuf::from).filter(|place| place.exists()).collect();
+    // A second one only brings up the first.
+    if waveline_app::native::clock::already(&given, quiet) {
+        return;
+    }
+    if let Err(error) = window::run(given, quiet) {
         window::excuse(&format!("Waveline could not start: {error}.\n\nIt needs a graphics driver with OpenGL ES 3. Updating the driver usually helps."));
     }
 }

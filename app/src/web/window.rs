@@ -376,6 +376,8 @@ impl Shell {
                 }
                 Wish::Clip => self.film(),
                 Wish::Music => self.page.open_music(&mut self.app),
+                // A page has no place on a computer but its own.
+                Wish::Small | Wish::Before | Wish::Close => {}
             }
         }
     }

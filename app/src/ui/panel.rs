@@ -21,6 +21,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::Receiver;
 use studio::director::Pace;
 use studio::queue::Repeat;
+use studio::show::AWAY;
 use studio::trip::TRIPS;
 
 /// The small pictures of the scenes and skins, got ready the first time they are asked for.
@@ -97,6 +98,7 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect, aside: f3
             (Panel::Look, Tab::Skins) => skins(face, app, ui, from),
             (Panel::Look, Tab::Mix) => mix(face, app, ui, from),
             (Panel::Look, Tab::Tv) => tv(face, app, ui, from),
+            (Panel::Look, Tab::Home) => home(face, app, ui, from),
             (Panel::Hear, _) => hear(face, app, ui, from),
             (Panel::Queue, _) => queue(face, app, ui, from),
             _ => shortcuts(ui, from),
@@ -107,11 +109,12 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect, aside: f3
 
 fn tabs(app: &mut App, ui: &Ui, inside: Rect) -> f32 {
     let (mut x, mut bottom) = (inside.left(), inside.top());
-    let all = [(Tab::Scenes, "Scenes"), (Tab::Skins, "Skins"), (Tab::Mix, "Mix"), (Tab::Tv, "TV")];
+    let all = [(Tab::Scenes, "Scenes"), (Tab::Skins, "Skins"), (Tab::Mix, "Mix"), (Tab::Tv, "TV"), (Tab::Home, "PC")];
+    let all = &all[..all.len() - usize::from(WEB)];
     // Beside them is the way out, and on a narrow phone they make themselves small for it.
     let long: f32 = all.iter().map(|(_, name)| super::parts::size_of(ui, HEAD.job(name, WHITE)).x).sum();
-    let head = Voice { size: HEAD.size * ((inside.width() - 26.0 - 18.0 * 3.0) / long).min(1.0), ..HEAD };
-    for (tab, name) in all {
+    let head = Voice { size: HEAD.size * ((inside.width() - 26.0 - 18.0 * (all.len() - 1) as f32) / long).min(1.0), ..HEAD };
+    for &(tab, name) in all {
         let size = super::parts::size_of(ui, head.job(name, WHITE));
         let area = Rect::from_min_size(pos2(x, inside.top()), size);
         let response = press_on(ui, area, ("tab", name), name, app.tab == tab);
@@ -284,6 +287,49 @@ fn tv(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
         app.show.settings.company = at == 0;
     }
     end
+}
+
+/// What it does on the computer it is installed on.
+fn home(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
+    let (left, room) = (from.left(), from.width());
+    let small = Voice { line: 1.45, ..voice(14.0, 420.0, 100.0, 0.0) };
+    let part = |y: f32, name: &str, about: &str| text(ui, pos2(left, heading(ui, pos2(left, y), name) + 4.0), room, small, SOFT, about) + 12.0;
+    let choose = |y: f32, all: &[(&str, bool)]| chips(ui, Rect::from_min_max(pos2(left, y), from.max), all, face.now);
+    let own = app.show.settings.own.clone();
+
+    let mut y =
+        part(from.top(), "Living wallpaper", "The picture moves behind your desktop icons, on every screen. It rests under windows and while you play a game.");
+    let (pressed, end) = choose(y, &[("On the desktop", own.backdrop), ("Off", !own.backdrop)]);
+    if pressed.is_some_and(|at| (at == 0) != own.backdrop) {
+        app.toggle_backdrop();
+    }
+
+    y = part(
+        end + 26.0,
+        "When you walk away",
+        "Music gets the whole screen once nobody has touched anything for a while. Move the mouse and everything is as you left it.",
+    );
+    let names = AWAY.map(|minutes| format!("After {minutes} min"));
+    let mut all = vec![("Never", own.away.is_none())];
+    all.extend(names.iter().zip(AWAY).map(|(name, minutes)| (name.as_str(), own.away == Some(minutes))));
+    let (pressed, end) = choose(y, &all);
+    if let Some(at) = pressed {
+        app.set_away(at.checked_sub(1).map(|at| AWAY[at]));
+    }
+
+    y = part(end + 26.0, "Small player", "Stays on top of everything, wherever you put it. Double-click it to go back.");
+    if choose(y, &[("Open the small player", false)]).0.is_some() {
+        app.wishes.push(Wish::Small);
+    }
+
+    y = part(y + 36.0 + 26.0, "Close button", "Next to the clock Waveline keeps playing, and one press brings it back.");
+    let (pressed, end) = choose(y, &[("Closes Waveline", !own.stays), ("Moves it next to the clock", own.stays)]);
+    if let Some(at) = pressed {
+        app.show.settings.own.stays = at == 1;
+    }
+    let words =
+        if app.home.keys[0] { "Ctrl Alt W opens and hides it from any app." } else { "Another app already uses Ctrl Alt W, so only the icon opens it." };
+    text(ui, pos2(left, end + 10.0), room, SMALL, FAINT, words)
 }
 
 fn hear(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {

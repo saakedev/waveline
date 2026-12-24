@@ -24,12 +24,16 @@ pub enum Do {
     Dark,
     Hold,
     Clip,
+    Before,
+    Small,
     FullScreen,
     Look,
     Hear,
     Queue,
     Keys,
     Close,
+    /// From anywhere, even without a window.
+    Window,
 }
 
 pub struct Shortcut {
@@ -52,7 +56,7 @@ impl Shortcut {
 
     /// Whether there is such a thing where Waveline runs now.
     pub fn is_here(&self) -> bool {
-        !WEB || self.what != Do::Spotify
+        !WEB || !matches!(self.what, Do::Spotify | Do::Before | Do::Small | Do::Window)
     }
 }
 
@@ -60,7 +64,7 @@ const fn key(group: &'static str, label: &'static str, shown: &'static str, keys
     Shortcut { group, label, shown, keys, what }
 }
 
-pub static SHORTCUTS: [Shortcut; 23] = [
+pub static SHORTCUTS: [Shortcut; 27] = [
     key("Music", "Play or pause", "Space", &[(Key::Space, false), (Key::K, false)], Do::Play),
     key("Music", "Next song", "Shift →", &[(Key::ArrowRight, true), (Key::N, false)], Do::Next),
     key("Music", "Previous song", "Shift ←", &[(Key::ArrowLeft, true)], Do::Previous),
@@ -78,12 +82,16 @@ pub static SHORTCUTS: [Shortcut; 23] = [
     key("Stage", "TV mode", "M", &[(Key::M, false)], Do::Dark),
     key("Stage", "Hold the picture still", "H", &[(Key::H, false)], Do::Hold),
     key("Stage", "Save a clip of 15 seconds", "R", &[(Key::R, false)], Do::Clip),
+    key("Stage", "Save the last 30 seconds", "B", &[(Key::B, false)], Do::Before),
+    key("Stage", "Small player", "W", &[(Key::W, false)], Do::Small),
     key("Stage", "Full screen", "F", &[(Key::F, false), (Key::F11, false)], Do::FullScreen),
     key("Open", "Queue", "Q", &[(Key::Q, false)], Do::Queue),
     key("Open", "Scenes and skins", "L", &[(Key::L, false)], Do::Look),
     key("Open", "What to listen to", "O", &[(Key::O, false)], Do::Hear),
     key("Open", "Shortcuts", "?", &[(Key::Questionmark, false), (Key::Questionmark, true), (Key::Slash, true)], Do::Keys),
     key("Open", "Close", "Esc", &[(Key::Escape, false)], Do::Close),
+    key("From any app", "Open or hide Waveline", "Ctrl Alt W", &[], Do::Window),
+    key("From any app", "Save the last 30 seconds", "Ctrl Alt B", &[], Do::Before),
 ];
 
 const DIGITS: [Key; 9] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
@@ -154,6 +162,9 @@ impl App {
             }
             Do::Hold => self.show.settings.held = !self.show.settings.held,
             Do::Clip => self.toggle_clip(),
+            Do::Before => self.wishes.push(Wish::Before),
+            Do::Small => self.wishes.push(Wish::Small),
+            Do::Window => {}
             Do::FullScreen => self.wishes.push(Wish::ToggleFullScreen),
             Do::Look => self.open(Panel::Look),
             Do::Hear => self.open(Panel::Hear),
@@ -162,6 +173,8 @@ impl App {
             Do::Close => {
                 if self.show.dark {
                     self.go_light();
+                } else if self.home.small {
+                    self.wishes.push(Wish::Small);
                 } else if self.panel != Panel::None {
                     self.panel = Panel::None;
                 } else {

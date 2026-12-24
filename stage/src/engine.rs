@@ -513,7 +513,8 @@ impl Engine {
         }
     }
 
-    fn listen(&mut self, now: f64, dt: f64) {
+    /// Only hears what there is to hear, for when there is nobody to draw for.
+    pub fn listen(&mut self, now: f64, dt: f64) {
         self.clock += dt;
         let [width, height] = self.kit.size;
         let frame = &mut self.kit.frame;

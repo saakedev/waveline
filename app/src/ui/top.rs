@@ -91,7 +91,7 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect) {
         icon.paint(ui.painter(), area.center(), 17.0, super::parts::mix(SOFT, WHITE, warm));
         if response.clicked() {
             match icon {
-                Icon::Close => ui.ctx().send_viewport_cmd(ViewportCommand::Close),
+                Icon::Close => app.wishes.push(Wish::Close),
                 Icon::Minimize => ui.ctx().send_viewport_cmd(ViewportCommand::Minimized(true)),
                 _ => maximize(ui),
             }
