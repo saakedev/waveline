@@ -3,7 +3,7 @@
 One program in Rust, twice: as an app for Windows, and compiled to WebAssembly as a page.
 
 ```
- the computer · one app · a tab · the microphone · a file · a demo
+ the computer · one app · whatever is plugged in · a tab · the microphone · a file · a demo
                              │
                       studio/hearing           levels, spectrum, wave, beat
                              │
@@ -23,7 +23,7 @@ One program in Rust, twice: as an app for Windows, and compiled to WebAssembly a
 
 ## Hearing
 
-- **In the app** `native/ear.rs` reads along with the speakers or headphones in use, or with a single program such as Spotify, and follows when that changes. Nothing it hears is ever played again or kept.
+- **In the app** `native/ear.rs` reads along with the speakers or headphones in use, or with a single program such as Spotify, and follows when that changes. Whatever else is plugged in can be picked by hand, with every line it has: the way back from a mixer is often the fifth and sixth. Nothing it hears is ever played again or kept.
 - **On the page** a shared tab or the whole computer comes from the browser’s own sharing window. Only the sound is used; the picture that comes with it is stopped at once.
 - **Which song it is** the app learns from Windows’ media controls (`native/desk.rs`), so it works with every program that shows up next to the volume slider. A shared tab does not say what it plays.
 - **Files and demos** are decoded in Rust as well. `studio/src/survey.rs` reads a song to its end while it plays and finds its drops, so the stage can climb, draw breath and break on the beat. On the page this happens in a worker (`web/work`), beside the picture.
@@ -51,4 +51,5 @@ One program in Rust, twice: as an app for Windows, and compiled to WebAssembly a
 | `cargo run --release -p bench -- planet` | pictures of a made-up song through one scene |
 | `cargo run --release -p bench -- planet --speed --size 2560x1440` | what one picture costs the graphics card |
 | `cargo run --release -p bench -- all --flash --skins worn` | flashes, in every scene and the skins it wears best |
+| `cargo run --release -p bench -- planet --flash --greeting --fingers` | flashes, while somebody plays the planet on the start page as fast as they can |
 | `cargo run --release -p bench -- torture --flash` | flashes, in pictures made to break the limiter |

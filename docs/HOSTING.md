@@ -12,7 +12,7 @@
 
 ## Your own demo song
 
-"Play a demo" plays music Waveline makes itself. To greet people with a song you may use, name it while you build: `WAVELINE_SONG=song.mp3 cargo run -p page`. Its title and cover come from its tags.
+"Play a song" plays music Waveline makes itself. To greet people with a song you may use, name it while you build: `WAVELINE_SONG=song.mp3 cargo run -p page`. Its title and cover come from its tags.
 
 ## Your own Spotify login
 

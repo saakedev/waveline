@@ -9,7 +9,8 @@
 
 <p align="center">
   A music visualizer for Windows with <b>native Spotify support</b>. Press play and watch it turn into light.<br>
-  YouTube, games and everything else too. Free, no account, and the sound never leaves your computer.
+  YouTube, games, a turntable, everything. Free, no account, and the sound never leaves your computer.<br>
+  <b>Two seconds to try:</b> open <a href="https://wavelineapp.com/">wavelineapp.com</a> and touch the planet.
 </p>
 
 <p align="center">
@@ -42,6 +43,16 @@ There is a switch for that. The colours drain, things start to follow you, and o
 | :---: | :---: | :---: |
 | Haunted | Bloodbath | Stairs |
 
+## Does it work with…
+
+| | |
+| --- | --- |
+| **Spotify** | Yes. The app hears it by itself, with the name of the song. In the browser, share its tab |
+| **YouTube, SoundCloud, Apple Music, games** | Yes. The app hears whatever your PC plays, or just the one app you pick |
+| **rekordbox, Serato, Traktor** | Yes, as long as the sound runs through your PC. If your controller keeps it to itself, pick what your mixer sends back in as the input. It listens; it doesn’t read your decks |
+| **A turntable, a guitar, a synth** | Yes. Plug it in, press <kbd>O</kbd> and pick it |
+| **A Mac, a phone** | [In the browser](https://wavelineapp.com/), with a song of yours or the microphone. Chrome on a Mac can share a tab too |
+
 ## Get the app
 
 The page is for trying it. The app is the real thing.
@@ -49,7 +60,7 @@ The page is for trying it. The app is the real thing.
 | | In the browser | The app for Windows |
 | --- | --- | --- |
 | **Spotify** | Share its tab, again every time | Native. Press play, and only Spotify gets in, with the name of the song |
-| **Everything else** | Your own songs, a tab or the microphone | Whatever your PC plays |
+| **Everything else** | Your own songs, a tab or the microphone | Whatever your PC plays, one app alone, or anything you plug in |
 | **Starts** | When you open the page | By itself, with Windows, if you like |
 | **On your desktop** | | A living wallpaper, and a small player that floats on top |
 | **Saves** | The next 15 seconds | Also the 30 seconds that just happened. Press <kbd>B</kbd> once to switch it on, and again whenever something looked great |
