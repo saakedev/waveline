@@ -5,7 +5,7 @@ use super::js;
 use std::sync::mpsc::Sender;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{spawn_local, JsFuture};
-use web_sys::{DataTransfer, Event, FileList, HtmlInputElement};
+use web_sys::{DataTransfer, Event, File, FileList, HtmlInputElement};
 
 /// Has to run inside a tap or a key press, or the browser won't open anything.
 pub fn choose(folder: bool, to: &Sender<Vec<Place>>) {
@@ -70,6 +70,14 @@ async fn inside(folder: &JsValue) -> Vec<JsValue> {
         all.extend(some.iter());
     }
     all
+}
+
+/// A song the page brings along, which is not there in every copy of it. Says whether it came.
+pub async fn bring(place: &str, to: Sender<Vec<Place>>) -> Result<(), JsValue> {
+    let bytes = super::pictures::fetch(place).await?;
+    let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes.as_slice()));
+    let name = place.rsplit('/').next().unwrap_or(place);
+    to.send(vec![Place::new(File::new_with_u8_array_sequence(&parts, name)?)]).map_err(|_| JsValue::NULL)
 }
 
 pub fn all(files: &FileList) -> Vec<Place> {

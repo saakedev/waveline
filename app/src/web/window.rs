@@ -154,6 +154,10 @@ impl Shell {
         let (stage, sheet) = (canvas("stage")?, canvas("sheet")?);
         let mut app = App::new(Store::new(), vec![]);
         app.told = Told::new();
+        // Every visit begins with the planet, whatever the last one ended with.
+        if app.show.settings.scene != "planet" {
+            app.show.set_scene("planet");
+        }
         let mut engine = Engine::new(paint_on(&stage, false)?, app.reader(), Box::new(crate::app::chance(0x9e37_79b9_7f4a_7c15)));
         let still = js::window().match_media("(prefers-reduced-motion: reduce)")?.is_some_and(|asks| asks.matches());
         engine.set_instant(still);
@@ -257,8 +261,10 @@ impl Shell {
         self.app.ear.tend();
         self.app.songs.player.tend(!js::document().hidden());
         let dt = if self.app.show.settings.held { 0.0 } else { took.min(0.1) };
+        self.app.start_front(true, Some(self.page.wears()));
         self.engine.step(at, dt);
         self.app.update(&mut self.engine);
+        self.page.paint(&self.app, &self.stage);
         if let Some(clip) = &self.clip {
             let left = clip.left();
             if left == Some(0.0) {

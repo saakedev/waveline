@@ -40,7 +40,7 @@ wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = [
   "AddEventListenerOptions", "AnalyserNode", "AudioBuffer", "AudioBufferSourceNode", "AudioContext", "AudioContextOptions",
-  "AudioContextState", "AudioDestinationNode", "AudioNode", "AudioParam", "Blob", "BlobEvent", "BlobPropertyBag", "CanvasRenderingContext2d", "ChannelSplitterNode",
+  "AudioContextState", "AudioDestinationNode", "AudioNode", "AudioParam", "Blob", "BlobEvent", "BlobPropertyBag", "CanvasGradient", "CanvasRenderingContext2d", "ChannelSplitterNode",
   "CssStyleDeclaration", "DataTransfer", "DataTransferItem", "DataTransferItemList", "DedicatedWorkerGlobalScope",
   "DisplayMediaStreamConstraints", "Document", "DomRect", "DragEvent", "Element", "Event", "EventTarget", "File", "FileList",
   "FileReaderSync", "FileSystemEntry", "GainNode", "Gamepad", "GamepadButton", "GamepadMappingType", "HtmlAnchorElement",
