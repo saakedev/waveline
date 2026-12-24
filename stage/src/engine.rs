@@ -241,9 +241,13 @@ struct Passes {
     trail: Program,
 }
 
-struct Begun {
+/// The scene that comes next, from the moment its shaders go to the driver.
+struct Next {
+    entry: &'static Entry,
     scene: Box<dyn Scene>,
     shaders: Vec<glow::Program>,
+    /// It has been drawn once where nobody sees it, because the first time is slow.
+    drawn: bool,
 }
 
 pub struct Engine {
@@ -253,10 +257,10 @@ pub struct Engine {
     passes: Passes,
     rooms: Option<Rooms>,
     level: Pair,
-    made: HashMap<&'static str, Box<dyn Scene>>,
-    /// Scenes whose shaders the driver is still working on.
-    begun: HashMap<&'static str, Begun>,
-    scene: Option<&'static Entry>,
+    /// The scene that is on. No other is kept: what is no longer shown gives the graphics card back all it took.
+    on: Option<(&'static Entry, Box<dyn Scene>)>,
+    /// The scene that was asked for last, while it is made ready. Asking for another lets this one go.
+    next: Option<Next>,
     melt: Melt,
     bend: Bend,
     guest: Guest,
@@ -303,9 +307,8 @@ impl Engine {
             },
             rooms: None,
             level: Pair::new(&gl, 1.0, 1.0, Kind::Hdr),
-            made: HashMap::new(),
-            begun: HashMap::new(),
-            scene: None,
+            on: None,
+            next: None,
             melt: Melt::new(&gl),
             guest: Guest::new(&gl, 0, &mut chance),
             bend: Bend::new(&gl, &mut chance),
@@ -337,6 +340,22 @@ impl Engine {
 
     pub fn gl(&self) -> Gl {
         self.kit.gl.clone()
+    }
+
+    /// How many scenes are made, how many are still being made, and how many shaders the driver is still working on.
+    pub fn kept(&self) -> [usize; 3] {
+        let gl = &self.kit.gl;
+        let coming = self.next.iter().flat_map(|next| &next.shaders).chain(&self.waiting).filter(|shader| !done(gl, **shader)).count();
+        [usize::from(self.on.is_some()), usize::from(self.next.is_some()), coming]
+    }
+
+    /// The picture as the stage made it, before the flash limiter has had its say.
+    pub fn drawn(&self) -> Option<&Target> {
+        self.rooms.as_ref().filter(|_| self.guarded).map(|rooms| &rooms.shown)
+    }
+
+    fn is_on(&self, entry: &Entry) -> bool {
+        self.on.as_ref().is_some_and(|(on, _)| on.id == entry.id)
     }
 
     pub fn frame(&mut self) -> &mut Frame {
@@ -378,12 +397,15 @@ impl Engine {
     }
 
     /// Hands the shaders of a scene to the driver, which works on them while the picture goes on.
+    /// Only one scene is ever on its way: whatever was coming before is let go, and gives back what it took.
     pub fn begin(&mut self, entry: &'static Entry) {
-        if !self.made.contains_key(entry.id) && !self.begun.contains_key(entry.id) {
-            self.waiting.extend(begun());
-            let scene = (entry.make)(&self.kit);
-            self.begun.insert(entry.id, Begun { scene, shaders: begun() });
+        if self.is_on(entry) || self.next.as_ref().is_some_and(|next| next.entry.id == entry.id) {
+            return;
         }
+        self.next = None;
+        self.waiting.extend(begun());
+        let scene = (entry.make)(&self.kit);
+        self.next = Some(Next { entry, scene, shaders: begun(), drawn: false });
     }
 
     /// Whether a scene and a texture can go on without holding the picture up. If not, asking has set them on their way.
@@ -393,8 +415,13 @@ impl Engine {
         self.weave(texture);
         let gl = &self.kit.gl;
         self.waiting.retain(|shader| !done(gl, *shader));
-        let made = self.begun.get(entry.id).is_none_or(|begun| begun.shaders.iter().all(|shader| done(gl, *shader)));
-        if !made || !self.waiting.is_empty() {
+        if !self.waiting.is_empty() {
+            return false;
+        }
+        if self.is_on(entry) {
+            return true;
+        }
+        if !self.next.as_ref().is_some_and(|next| next.shaders.iter().all(|shader| done(gl, *shader))) {
             return false;
         }
         self.prepare(entry);
@@ -404,31 +431,33 @@ impl Engine {
     /// Makes a scene and draws it once where nobody sees it, because the first time is slow.
     pub fn prepare(&mut self, entry: &'static Entry) {
         self.begin(entry);
-        let Some(Begun { mut scene, .. }) = self.begun.remove(entry.id) else { return };
+        let Some(next) = self.next.as_mut().filter(|next| !next.drawn) else { return };
         let corner = self.kit.target(16.0, 16.0);
         corner.bind();
         self.kit.corner = Some(corner);
-        scene.draw(&self.kit);
+        next.scene.draw(&self.kit);
         self.kit.solid();
         self.kit.corner = None;
-        self.made.insert(entry.id, scene);
+        next.drawn = true;
     }
 
     pub fn set_scene(&mut self, id: &str) {
         self.show(scenes::find(id));
     }
 
+    /// Puts a scene on. The one that was on is let go at once: the melt works from a picture of it, not from the scene.
     pub fn show(&mut self, entry: &'static Entry) {
-        if self.scene.is_some_and(|scene| scene.id == entry.id) {
+        if self.is_on(entry) {
             return;
         }
         self.prepare(entry);
+        let Some(next) = self.next.take() else { return };
         self.guest.leave(&mut self.chance);
-        if let (Some(_), Some(scene), false) = (self.scene, &self.kit.scene, self.instant) {
+        if let (Some(_), Some(scene), false) = (&self.on, &self.kit.scene, self.instant) {
             // On a drop the old scene is torn away; anywhere else it takes its time.
             self.melt.begin(scene, if self.kit.frame.drop > 0.5 { 1.3 } else { 2.6 });
         }
-        self.scene = Some(entry);
+        self.on = Some((entry, next.scene));
     }
 
     pub fn set_light(&mut self, id: &str) {
@@ -571,8 +600,8 @@ impl Engine {
         self.kit.remember(dt);
         self.changing = (self.changing + dt / CHANGE).min(1.0);
         self.flash *= (-dt / 0.5).exp();
-        let Self { kit, passes, rooms, level, made, scene, melt, bend, guest, limit, .. } = self;
-        let (Some(stage), Some(rooms), Some(running)) = (&kit.scene, rooms, scene.and_then(|scene| made.get_mut(scene.id))) else { return };
+        let Self { kit, passes, rooms, level, on, melt, bend, guest, limit, .. } = self;
+        let (Some(stage), Some(rooms), Some((_, running))) = (&kit.scene, rooms, on) else { return };
         let (gl, frame) = (&kit.gl, &kit.frame);
         let draw: &dyn Fn() = &|| kit.full();
         kit.solid();

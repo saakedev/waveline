@@ -4,8 +4,10 @@
 //! than one dress, the scene `torture` is all the pictures made to break the limiter, and `--unguarded` goes without it.
 //! `--warm 40` lets every scene run for forty minutes of music first, because some faults only grow with time.
 //! With `--speed` it measures how long the graphics card needs for a picture instead.
+//! With `--switch` it changes scenes and skins as fast as a hand can, and then looks whether anything was left behind.
 
 mod flash;
+mod switch;
 mod torture;
 
 use flash::{small, Judge};
@@ -41,6 +43,8 @@ struct Ask {
     out: String,
     speed: bool,
     flash: bool,
+    /// The shortest wait between two keys in pictures, when it is about changing fast.
+    switch: Option<u32>,
     guarded: bool,
     skins: Vec<String>,
     intensity: f64,
@@ -75,13 +79,25 @@ impl Ask {
         let display = config.display();
         let wish = ContextAttributesBuilder::new().with_context_api(ContextApi::Gles(Some(Version::new(3, 0)))).build(Some(handle));
         // SAFETY: the window outlives the context and the surface, which end with this function.
-        let gl = unsafe {
+        let fresh = || unsafe { glow::Context::from_loader_function_cstr(|name| display.get_proc_address(name)) };
+        unsafe {
             let small = NonZeroU32::MIN;
             let surface = display.create_window_surface(&config, &SurfaceAttributesBuilder::<WindowSurface>::new().build(handle, small, small))?;
             let context = display.create_context(&config, &wish)?.make_current(&surface)?;
             std::mem::forget((surface, context));
-            glow::Context::from_loader_function_cstr(|name| display.get_proc_address(name))
-        };
+        }
+        if let Some(every) = self.switch {
+            let ask = switch::Ask {
+                size: self.size,
+                every,
+                storm: self.seconds.min(20.0),
+                land: 8.0,
+                out: Some(self.out.as_str()).filter(|out| *out != self.scene),
+                scenes: switch::scenes(&self.scene),
+            };
+            return switch::run(&fresh, &ask);
+        }
+        let gl = fresh();
         let (width, height) = self.size;
         let began = Instant::now();
         let mut engine = {
@@ -194,7 +210,7 @@ impl Ask {
     }
 }
 
-fn read(gl: &Gl, from: &Target) -> Vec<u8> {
+pub(crate) fn read(gl: &Gl, from: &Target) -> Vec<u8> {
     let mut dots = vec![0; (from.width * from.height * 4) as usize];
     unsafe {
         gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(from.fbo));
@@ -203,7 +219,7 @@ fn read(gl: &Gl, from: &Target) -> Vec<u8> {
     dots
 }
 
-fn save(path: &str, width: i32, height: i32, dots: &[u8]) -> Result<(), Box<dyn Error>> {
+pub(crate) fn save(path: &str, width: i32, height: i32, dots: &[u8]) -> Result<(), Box<dyn Error>> {
     let mut file = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(path)?), width as u32, height as u32);
     file.set_color(png::ColorType::Rgba);
     file.set_depth(png::BitDepth::Eight);
@@ -225,10 +241,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let size = flag("--size", "960x540");
     let (width, height) = size.split_once('x').ok_or("--size takes 960x540")?;
-    let scene = args.first().filter(|arg| !arg.starts_with('-')).cloned().unwrap_or_else(|| "planet".into());
+    let switch = args.iter().any(|arg| arg == "--switch");
+    let scene = args.first().filter(|arg| !arg.starts_with('-')).cloned().unwrap_or_else(|| if switch { "all" } else { "planet" }.into());
     let every = |list: &[Entry]| list.iter().map(|entry| entry.id).collect::<Vec<_>>().join(",");
     let scene = match scene.as_str() {
-        "all" => every(&SCENES),
+        "all" if !switch => every(&SCENES),
         "resting" => every(&RESTING),
         "torture" => every(TORTURE),
         _ => scene,
@@ -242,6 +259,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         out: flag("--out", &scene),
         speed: args.iter().any(|arg| arg == "--speed"),
         flash: args.iter().any(|arg| arg == "--flash"),
+        switch: switch.then(|| flag("--every", "3").parse()).transpose()?,
         guarded: !args.iter().any(|arg| arg == "--unguarded"),
         skins: flag("--skins", "own").split(',').map(str::to_string).collect(),
         intensity: flag("--intensity", "0.5").parse()?,

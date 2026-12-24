@@ -68,6 +68,8 @@ impl Melt {
     /// Draws the mixture and returns it, or None when nothing is melting.
     pub fn step(&mut self, scene: &Target, dt: f64, time: f64, push: f64, draw: &dyn Fn()) -> Option<&Target> {
         if self.part >= 1.0 {
+            // What a melt needs is as large as three pictures. It goes when the melt is over.
+            self.own = None;
             return None;
         }
         let own = self.own.as_mut()?;

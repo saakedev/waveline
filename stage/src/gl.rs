@@ -1,7 +1,7 @@
 //! Small helpers around OpenGL. Everything made here cleans up after itself.
 
 use glow::HasContext;
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -24,15 +24,38 @@ thread_local! {
     static BEGUN: RefCell<Vec<glow::Program>> = const { RefCell::new(vec![]) };
 }
 
+thread_local! {
+    /// What is on the graphics card right now.
+    static HELD: Cell<Held> = const { Cell::new(Held { shaders: 0, pictures: 0, bytes: 0 }) };
+}
+
+/// What Waveline keeps on the graphics card: shaders, pictures to draw into or read from, and the bytes they take.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Held {
+    pub shaders: i64,
+    pub pictures: i64,
+    pub bytes: i64,
+}
+
+pub fn held() -> Held {
+    HELD.get()
+}
+
+fn keep(shaders: i64, pictures: i64, bytes: i64) {
+    let now = HELD.get();
+    HELD.set(Held { shaders: now.shaders + shaders, pictures: now.pictures + pictures, bytes: now.bytes + bytes });
+}
+
 /// All shaders begun since the last time this was called.
 pub(crate) fn begun() -> Vec<glow::Program> {
     BEGUN.take()
 }
 
 /// Whether the driver is done with a shader. Where it cannot say, the answer is yes, and the first use waits for it.
+/// A shader that is gone is done as well: nobody waits for what will never come.
 pub(crate) fn done(gl: &Gl, program: glow::Program) -> bool {
     let says = ["GL_KHR_parallel_shader_compile", "KHR_parallel_shader_compile"].iter().any(|name| gl.supported_extensions().contains(*name));
-    !says || unsafe { gl.get_program_completion_status(program) }
+    !says || unsafe { !gl.is_program(program) || gl.get_program_completion_status(program) }
 }
 
 /// A shader. The driver works on it from the moment it is made, and only the first use waits until that is done.
@@ -58,6 +81,7 @@ impl Program {
             });
             gl.link_program(id);
             BEGUN.with_borrow_mut(|begun| begun.push(id));
+            keep(1, 0, 0);
             Self { gl: gl.clone(), id, parts, names: OnceCell::new() }
         }
     }
@@ -162,6 +186,7 @@ impl Drop for Program {
             }
             self.gl.delete_program(self.id);
         }
+        keep(-1, 0, 0);
     }
 }
 
@@ -184,6 +209,7 @@ pub struct Target {
     pub texture: Texture,
     pub width: i32,
     pub height: i32,
+    bytes: i64,
 }
 
 impl Target {
@@ -201,7 +227,9 @@ impl Target {
             gl.viewport(0, 0, width, height);
             gl.clear_color(0.0, 0.0, 0.0, 0.0);
             gl.clear(glow::COLOR_BUFFER_BIT);
-            Self { gl: gl.clone(), fbo, texture, width, height }
+            let bytes = i64::from(width) * i64::from(height) * if kind == Kind::Hdr { 8 } else { 4 };
+            keep(0, 1, bytes);
+            Self { gl: gl.clone(), fbo, texture, width, height, bytes }
         }
     }
 
@@ -236,6 +264,7 @@ impl Drop for Target {
             self.gl.delete_framebuffer(self.fbo);
             self.gl.delete_texture(self.texture);
         }
+        keep(0, -1, -self.bytes);
     }
 }
 
@@ -278,6 +307,7 @@ impl Table {
             let from = glow::PixelUnpackData::Slice(Some(floats(&nothing)));
             gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA32F as i32, width, height, 0, glow::RGBA, glow::FLOAT, from);
             smooth(gl, glow::NEAREST);
+            keep(0, 1, i64::from(width) * i64::from(height) * 16);
             Self { gl: gl.clone(), texture, width, height }
         }
     }
@@ -295,6 +325,7 @@ impl Table {
 impl Drop for Table {
     fn drop(&mut self) {
         unsafe { self.gl.delete_texture(self.texture) }
+        keep(0, -1, -i64::from(self.width) * i64::from(self.height) * 16);
     }
 }
 
@@ -304,6 +335,7 @@ pub struct Mesh {
     place: glow::VertexArray,
     buffers: Vec<glow::Buffer>,
     count: i32,
+    bytes: i64,
 }
 
 impl Mesh {
@@ -327,7 +359,9 @@ impl Mesh {
             gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, &bytes, glow::STATIC_DRAW);
             buffers.push(order);
             gl.bind_vertex_array(None);
-            Self { gl: gl.clone(), place, buffers, count: corners.len() as i32 }
+            let bytes = (parts.iter().map(|(_, values)| values.len()).sum::<usize>() + corners.len()) as i64 * 4;
+            keep(0, 0, bytes);
+            Self { gl: gl.clone(), place, buffers, count: corners.len() as i32, bytes }
         }
     }
 
@@ -360,6 +394,7 @@ impl Drop for Mesh {
                 self.gl.delete_buffer(*buffer);
             }
         }
+        keep(0, 0, -self.bytes);
     }
 }
 

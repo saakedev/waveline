@@ -9,6 +9,7 @@ use stage::skins::{Skin, SKINS};
 use stage::textures::TEXTURES;
 use stage::trails::TRAILS;
 use stage::{Chance, Engine};
+use std::collections::HashMap;
 
 /// The light made from the cover of the song.
 pub const COVER: &str = "cover";
@@ -174,7 +175,19 @@ pub struct Show {
     chance: Chance,
     /// What the engine was told last, so that it is only told what is new.
     told: Option<Told>,
+    /// What a scene was dressed in when it was left, if somebody had kept that on for a while: its light, texture and
+    /// trail.
+    dressed: HashMap<&'static str, [&'static str; 3]>,
+    /// The light, texture and trail that are on, and for how many seconds they have been.
+    look: ([&'static str; 3], f64),
+    /// Seconds since a scene or a texture was last chosen. A burst of keys only sets the last one on its way.
+    chosen: f64,
 }
+
+/// Seconds a choice has to stand before the stage starts making it ready.
+const SETTLE: f64 = 0.12;
+/// Seconds a skin has to stay on a scene before it is that scene's own. Less is trying it on.
+const KEPT: f64 = 20.0;
 
 #[derive(Clone, PartialEq)]
 struct Told {
@@ -186,6 +199,8 @@ struct Told {
 
 impl Show {
     pub fn new(settings: Settings, chance: Chance) -> Self {
+        // What was on when Waveline was closed was meant to stay.
+        let look = ([settings.light, settings.texture, settings.trail], KEPT);
         let mut show = Self {
             settings,
             dark: false,
@@ -199,6 +214,9 @@ impl Show {
             worn: vec![],
             chance,
             told: None,
+            dressed: HashMap::new(),
+            look,
+            chosen: SETTLE,
         };
         show.direct();
         show
@@ -213,14 +231,36 @@ impl Show {
         scenes::find(self.settings.scene)
     }
 
+    /// The scene that was chosen and is still being made ready, if there is one.
+    pub fn coming(&self) -> Option<&'static Entry> {
+        (!self.settled()).then(|| self.scene())
+    }
+
+    /// Every scene comes in its own colours, or in what somebody dressed it in and kept on for a while. A skin belongs
+    /// to the scene it was put on, so going through scenes and skins quickly never leaves one in another's clothes.
     pub fn set_scene(&mut self, id: &'static str) {
         let (was, next) = (self.scene(), scenes::find(id));
-        let settings = &mut self.settings;
-        settings.scene = next.id;
-        // Until somebody dresses it, every scene comes in its own colours.
-        if settings.light == was.light && settings.texture == "clean" && settings.trail == "none" {
-            settings.light = next.light;
+        if was.id == next.id {
+            return;
         }
+        self.age(0.0);
+        let settings = &mut self.settings;
+        if self.look.1 >= KEPT {
+            self.dressed.insert(was.id, self.look.0);
+        } else {
+            self.dressed.remove(was.id);
+        }
+        settings.scene = next.id;
+        // The colours of the song's cover are a wish for every scene, not a dress for one.
+        let own = if settings.light == COVER { COVER } else { next.light };
+        [settings.light, settings.texture, settings.trail] = self.dressed.get(next.id).copied().unwrap_or([own, "clean", "none"]);
+        self.chosen = 0.0;
+    }
+
+    /// Time goes by for what is worn.
+    fn age(&mut self, dt: f64) {
+        let on = [self.settings.light, self.settings.texture, self.settings.trail];
+        self.look = if on == self.look.0 { (on, self.look.1 + dt) } else { (on, 0.0) };
     }
 
     pub fn step_scene(&mut self, by: isize) {
@@ -233,6 +273,9 @@ impl Show {
     pub fn set_spooky(&mut self, spooky: bool) {
         self.settings.spooky = spooky;
         if !spooky {
+            // What a scene was dressed in before is no way back in either.
+            let dark = |look: &[&str; 3]| SKINS.iter().any(|skin| skin.spooky && [skin.light, skin.texture, skin.trail] == *look);
+            self.dressed.retain(|_, look| !dark(look));
             if self.scene().spooky {
                 self.set_scene(SCENES[0].id);
             }
@@ -252,6 +295,9 @@ impl Show {
     }
 
     pub fn wear(&mut self, skin: &Skin) {
+        if self.settings.texture != skin.texture {
+            self.chosen = 0.0;
+        }
         (self.settings.light, self.settings.texture, self.settings.trail) = (skin.light, skin.texture, skin.trail);
     }
 
@@ -382,6 +428,8 @@ impl Show {
             }
         }
         engine.set_deep(deep);
+        self.chosen += dt;
+        self.age(dt);
         self.tell(engine);
     }
 
@@ -395,7 +443,9 @@ impl Show {
             cover: self.cover.as_ref().map(|cover| cover.stops),
         };
         // A new look goes on all at once, when everything in it is ready. Until then the old one stays whole.
-        if !engine.ready(now.settings.scene, now.settings.texture) {
+        // Somebody who runs through the scenes is not held up by every one on the way: only where they stop is made.
+        let first = self.told.is_none();
+        if !(first || self.chosen >= SETTLE) || !engine.ready(now.settings.scene, now.settings.texture) {
             let Some(was) = &self.told else { return };
             let (new, old) = (&mut now.settings, &was.settings);
             (new.scene, new.light, new.texture, new.trail) = (old.scene, old.light, old.texture, old.trail);
@@ -460,13 +510,55 @@ mod tests {
     }
 
     #[test]
-    fn a_scene_brings_its_colours_until_it_is_dressed() {
+    fn a_skin_stays_with_the_scene_it_was_put_on() {
         let mut show = show();
         show.set_scene("crowd");
         assert_eq!(show.settings.light, "acid");
         show.wear(&SKINS[4]);
+        // The first moment only notices the new skin; from then on time counts.
+        show.age(0.0);
+        show.age(KEPT);
         show.set_scene("planet");
+        assert_eq!((show.settings.light, show.settings.texture, show.settings.trail), ("heat", "clean", "none"));
+        show.set_scene("crowd");
         assert_eq!(show.skin().map(|skin| skin.id), Some(SKINS[4].id));
+        // A skin that was only tried on is gone when the scene comes back.
+        show.wear(&SKINS[7]);
+        show.age(0.0);
+        show.age(KEPT / 2.0);
+        show.set_scene("planet");
+        show.set_scene("crowd");
+        assert_eq!((show.settings.light, show.settings.texture, show.settings.trail), ("acid", "clean", "none"));
+    }
+
+    #[test]
+    fn a_dark_skin_is_not_remembered_once_nobody_wants_it() {
+        let mut show = show();
+        show.set_spooky(true);
+        show.wear(SKINS.iter().find(|skin| skin.id == "haunted").unwrap());
+        show.age(0.0);
+        show.age(KEPT);
+        show.set_scene("crowd");
+        show.set_spooky(false);
+        show.set_scene("planet");
+        assert_eq!((show.settings.light, show.settings.texture, show.settings.trail), ("heat", "clean", "none"));
+    }
+
+    #[test]
+    fn hammering_the_keys_leaves_every_scene_in_its_own_colours() {
+        let mut show = show();
+        for i in 0..500 {
+            if i % 4 == 3 {
+                show.step_skin(1);
+            } else {
+                show.step_scene(1);
+            }
+        }
+        for scene in SCENES.iter().chain(&SCENES) {
+            show.set_scene(scene.id);
+            let now = &show.settings;
+            assert_eq!((now.light, now.texture, now.trail), (scene.light, "clean", "none"), "{}", scene.id);
+        }
     }
 
     #[test]

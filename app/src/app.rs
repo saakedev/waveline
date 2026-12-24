@@ -160,6 +160,8 @@ pub struct App {
     pub panel: Panel,
     pub ask: Option<Ask>,
     pub note: Option<Note>,
+    /// The scene that was chosen and is not on yet, and since when.
+    coming: Option<(&'static str, Instant)>,
     pub wishes: Vec<Wish>,
     pub clip: Option<Clipping>,
     pub home: Home,
@@ -202,6 +204,7 @@ impl App {
             panel: Panel::None,
             ask: None,
             note: None,
+            coming: None,
             wishes: vec![],
             clip: None,
             home: Home::default(),
@@ -540,7 +543,23 @@ impl App {
             self.note = None;
         }
         self.show.update(engine, now.as_ref().map(|song| song.id.as_str()));
+        self.wait();
         self.store.keep(&self.show.settings, false);
+    }
+
+    /// A scene that takes its time says so, for as long as it does. Nobody has to wonder whether a key was heard.
+    fn wait(&mut self) {
+        let Some(scene) = self.show.coming() else { return self.coming = None };
+        let since = match self.coming {
+            Some((id, since)) if id == scene.id => since,
+            _ => Instant::now(),
+        };
+        self.coming = Some((scene.id, since));
+        let said = format!("{} is getting ready.", scene.name);
+        let free = self.note.as_ref().is_none_or(|note| note.offer.is_none() && note.text.ends_with("is getting ready."));
+        if since.elapsed() > Duration::from_millis(700) && free {
+            self.note = Some(Note { text: said, until: Instant::now() + Duration::from_millis(600), offer: None });
+        }
     }
 
     /// What goes on whether or not anybody sees the window.

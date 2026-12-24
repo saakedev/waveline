@@ -11,6 +11,7 @@ publish = false
 
 [dependencies]
 stage = { path = "../stage" }
+studio = { path = "../studio" }
 glow = "0.17"
 glutin = "0.32"
 glutin-winit = "0.5"
