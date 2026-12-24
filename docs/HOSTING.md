@@ -10,6 +10,10 @@
 - **No `Cross-Origin-Embedder-Policy`**: Spotify’s player does not load under it.
 - **Caching:** files in `assets/` carry a hash and can be kept for good. `index.html` should not be.
 
+## Your own demo song
+
+"Play a demo" plays music Waveline makes itself. To greet people with a song you may use, name it while you build: `WAVELINE_SONG=song.mp3 cargo run -p page`. Its title and cover come from its tags.
+
 ## Your own Spotify login
 
 The login works without a server and without a client secret.

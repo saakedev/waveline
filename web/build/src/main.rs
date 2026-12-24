@@ -64,6 +64,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let [script, glue, program] = put("web", "start.js", &work)?;
     let index = read_to_string(page.join("index.html"))?
         .replace("{style}", &read_to_string(page.join("style.css"))?)
+        .replace("{song}", &song(&out)?)
         .replace("{script}", &format!("./assets/{script}"))
         .replace("{glue}", &format!("./assets/{glue}"))
         .replace("{program}", &format!("./assets/{program}"));
@@ -78,6 +79,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         serve::serve(&out)?;
     }
     Ok(())
+}
+
+/// `WAVELINE_SONG` can name a song of one's own for "Play a demo". Without one, Waveline plays what it makes itself.
+fn song(out: &Path) -> Result<String, Box<dyn Error>> {
+    let Some(from) = std::env::var_os("WAVELINE_SONG").map(PathBuf::from) else { return Ok(String::new()) };
+    let name = from.file_name().ok_or("WAVELINE_SONG is not a file")?;
+    create_dir_all(out.join("songs"))?;
+    copy(&from, out.join("songs").join(name))?;
+    Ok(format!("./songs/{}", name.to_string_lossy()))
 }
 
 fn home(name: &str, folder: &str) -> PathBuf {
