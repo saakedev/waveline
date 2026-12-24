@@ -421,11 +421,8 @@ pub(super) mod platform {
     use super::{split, PACE};
     use std::path::Path;
     use windows::core::{Result, HSTRING, PCWSTR};
-    use windows::Win32::Foundation::HGLOBAL;
     use windows::Win32::Media::MediaFoundation::*;
-    use windows::Win32::System::Com::StructuredStorage::{CreateStreamOnHGlobal, GetHGlobalFromStream};
-    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, IStream, COINIT_MULTITHREADED, STATFLAG_NONAME, STATSTG};
-    use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, IStream, COINIT_MULTITHREADED, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
     use windows::Win32::UI::Shell::SHCreateMemStream;
 
     /// Windows counts time in tenths of a microsecond.
@@ -485,7 +482,8 @@ pub(super) mod platform {
                 }
                 let (mut memory, mut to) = (None, None);
                 if file.is_none() {
-                    let stream = CreateStreamOnHGlobal(HGLOBAL::default(), true)?;
+                    // The other stream Windows has for this says it can't be written to.
+                    let stream = SHCreateMemStream(None).ok_or_else(windows::core::Error::from_thread)?;
                     to = Some(MFCreateMFByteStreamOnStream(&stream)?);
                     memory = Some(stream);
                     if let Some(wishes) = &wishes {
@@ -524,16 +522,17 @@ pub(super) mod platform {
 
         /// The whole video, when it was made in memory.
         pub fn bytes(self) -> Result<Vec<u8>> {
-            // SAFETY: the memory is only read while it is held, and no further than was written.
+            // SAFETY: as many bytes are read as there is room for.
             unsafe {
                 self.writer.Finalize()?;
                 let Some(stream) = &self.memory else { return Ok(vec![]) };
                 let mut about = STATSTG::default();
                 stream.Stat(&mut about, STATFLAG_NONAME)?;
-                let place = GetHGlobalFromStream(stream)?;
-                let from = GlobalLock(place).cast::<u8>().cast_const();
-                let bytes = if from.is_null() { vec![] } else { std::slice::from_raw_parts(from, about.cbSize as usize).to_vec() };
-                let _ = GlobalUnlock(place);
+                stream.Seek(0, STREAM_SEEK_SET, None)?;
+                let mut bytes = vec![0u8; about.cbSize as usize];
+                let mut read = 0;
+                stream.Read(bytes.as_mut_ptr().cast(), bytes.len() as u32, Some(&mut read)).ok()?;
+                bytes.truncate(read as usize);
                 Ok(bytes)
             }
         }
@@ -624,8 +623,25 @@ pub(super) mod platform {
         let _open = Library::open()?;
         // SAFETY: plain calls with values that live as long as the calls.
         unsafe {
-            let writer = MFCreateSinkWriterFromURL(&HSTRING::from(file), None, None)?;
+            // Otherwise the writer lets nobody go on who is ahead with the pictures or the sound, and here both come from one hand.
+            let mut wishes = None;
+            MFCreateAttributes(&mut wishes, 1)?;
+            if let Some(wishes) = &wishes {
+                wishes.SetUINT32(&MF_SINK_WRITER_DISABLE_THROTTLING, 1)?;
+            }
+            let writer = MFCreateSinkWriterFromURL(&HSTRING::from(file), None, wishes.as_ref())?;
             let (mut pictures, mut heard, mut began, mut told) = (None, None, 0.0, 0);
+            // The sound up to here, so that it lies next to its pictures in the file.
+            let mut speak = |until: f64, stream: Option<u32>| -> Result<()> {
+                let (Some((frames, rate)), Some(stream)) = (sound, stream) else { return Ok(()) };
+                let end = ((until * f64::from(rate)) as usize).min(frames.len());
+                while told < end {
+                    let piece = &frames[told..end.min(told + 4_800)];
+                    hear(&writer, stream, rate, told, piece)?;
+                    told += piece.len();
+                }
+                Ok(())
+            };
             for (bytes, long) in parts {
                 let stream = SHCreateMemStream(Some(bytes)).ok_or_else(windows::core::Error::from_thread)?;
                 let reader = MFCreateSourceReaderFromByteStream(&MFCreateMFByteStreamOnStream(&stream)?, None)?;
@@ -654,20 +670,15 @@ pub(super) mod platform {
                             sample.SetUINT64(&MFSampleExtension_DecodeTimestamp, (other as i64 + shift) as u64)?;
                         }
                         writer.WriteSample(to, &sample)?;
+                        // In whole tenths of a second, or it would come in crumbs.
+                        speak(((began + at as f64 / SECOND) * 10.0).floor() / 10.0, heard)?;
                     }
                     if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
                         break;
                     }
                 }
                 began += long;
-                if let (Some((frames, rate)), Some(stream)) = (sound, heard) {
-                    let end = ((began * f64::from(rate)) as usize).min(frames.len());
-                    while told < end {
-                        let piece = &frames[told..end.min(told + 4_800)];
-                        hear(&writer, stream, rate, told, piece)?;
-                        told += piece.len();
-                    }
-                }
+                speak(began, heard)?;
             }
             writer.Finalize()
         }
@@ -739,6 +750,24 @@ mod tests {
 
     fn sound(began: Instant, end: f64, rate: u32, frames: Vec<[f32; 2]>) -> Sound {
         Sound { at: began + Duration::from_secs_f64(end - LISTENING), rate, frames }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn videos_made_in_memory_become_one() {
+        let part = || {
+            let mut film = platform::Film::new(None, [640, 360], None).unwrap();
+            let dots = vec![90; 640 * 360 * 4];
+            (0..300).for_each(|i| film.picture(f64::from(i) / PACE, &dots).unwrap());
+            (std::sync::Arc::new(film.bytes().unwrap()), 5.0)
+        };
+        let parts = [part(), part()];
+        assert_eq!(&parts[0].0[4..8], b"ftyp");
+        let file = std::env::temp_dir().join(format!("waveline-test-{}.mp4", std::process::id()));
+        platform::join(&parts, Some((&vec![[0.1; 2]; 480_000], 48_000)), &file).unwrap();
+        let joined = std::fs::read(&file).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        assert!(joined.windows(4).any(|word| word == b"moov"));
     }
 
     #[test]

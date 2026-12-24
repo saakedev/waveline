@@ -6,15 +6,16 @@ use super::player::Sound;
 use stage::gl::Gl;
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
-use std::sync::Arc;
+use std::sync::mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, Sender, SyncSender};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 /// How much can be saved, and how long each of the short videos is, in seconds.
 pub const KEPT: f64 = 30.0;
 const PART: f64 = 5.0;
-/// Without a picture for this long, what comes next is another moment.
-const GAP: f64 = 0.5;
+/// Without a picture for this long, what comes next is another moment. A computer that was busy for a second is no reason
+/// to forget what came before: the last picture stays until the next one.
+const GAP: f64 = 3.0;
 /// What is older than this is no longer what has just been on.
 const OLD: f64 = 60.0;
 
@@ -24,12 +25,59 @@ pub struct Saved {
     pub silent: bool,
 }
 
+/// What is in a short video, or why there is none. It is empty until the video is finished.
+type Bytes = Arc<OnceLock<Result<Arc<Vec<u8>>, String>>>;
+
 /// A short video, and where it lies in time.
 #[derive(Clone)]
 struct Part {
     from: f64,
     long: f64,
-    bytes: Arc<Vec<u8>>,
+    bytes: Bytes,
+}
+
+/// Writes one short video, on a thread of its own. Opening an encoder can take a second, so the next one is always open
+/// already while this one still writes, and no picture is lost in between.
+#[cfg(windows)]
+struct Writer {
+    pictures: SyncSender<(f64, Vec<u8>)>,
+    bytes: Bytes,
+}
+
+#[cfg(windows)]
+impl Writer {
+    /// `wake` rings when it is ready.
+    fn new(size: [usize; 2], back: &Sender<Vec<u8>>, wake: Option<Sender<()>>) -> Result<Self, String> {
+        use super::clip::platform::Film;
+        let (pictures, come) = sync_channel::<(f64, Vec<u8>)>(4);
+        let (bytes, back) = (Bytes::default(), back.clone());
+        let done = bytes.clone();
+        let write = move || -> windows::core::Result<Vec<u8>> {
+            let mut film = Film::new(None, size, None)?;
+            if let Some(wake) = wake {
+                let _ = wake.send(());
+            }
+            // Nothing ever came when Waveline is closed or the shape changes.
+            let Ok(mut next) = come.recv() else { return Ok(vec![]) };
+            loop {
+                film.picture(next.0, &next.1)?;
+                let _ = back.send(next.1);
+                next = match come.recv() {
+                    Ok(next) => next,
+                    Err(_) => return film.bytes(),
+                };
+            }
+        };
+        let thread = std::thread::Builder::new().name("part".into()).spawn(move || {
+            let _ = done.set(write().map(Arc::new).map_err(|error| error.to_string()));
+        });
+        thread.map(|_| Self { pictures, bytes }).map_err(|error| error.to_string())
+    }
+
+    /// Why it stopped, if it did.
+    fn fault(&self) -> Result<(), String> {
+        self.bytes.get().map_or(Ok(()), |bytes| bytes.as_ref().map(drop).map_err(Clone::clone))
+    }
 }
 
 pub struct Before {
@@ -91,42 +139,46 @@ fn last(parts: &VecDeque<Part>, now: f64) -> Vec<Part> {
 
 #[cfg(windows)]
 fn keep(Desk { shots, back, wake, size }: &Desk, sound: &Receiver<Sound>, asked: &Receiver<PathBuf>, tell: &Sender<Saved>) -> Result<(), String> {
-    use super::clip::platform::Film;
-    let words = |error: windows::core::Error| error.to_string();
     let mut parts: VecDeque<Part> = VecDeque::new();
     let mut heard: VecDeque<Sound> = VecDeque::new();
-    // What is being written, when it began and when it ends so far.
-    let mut open: Option<(Film, f64, f64)> = None;
+    let mut spare = Writer::new(*size, back, Some(wake.clone()))?;
+    // What is being written, when it began and when it ends so far. A part lasts until the next one, or sound and picture
+    // would drift apart.
+    let mut open: Option<(Writer, f64, f64)> = None;
     let mut first: Option<Instant> = None;
-    // Waking the encoder can take a while, and that must not cost any pictures.
-    drop(Film::new(None, *size, None).map_err(words)?);
-    let _ = wake.send(());
-    let close = |open: &mut Option<(Film, f64, f64)>, parts: &mut VecDeque<Part>| -> Result<(), String> {
-        if let Some((film, from, end)) = open.take() {
-            parts.push_back(Part { from, long: end - from, bytes: Arc::new(film.bytes().map_err(words)?) });
+    // Letting go of a writer finishes its video.
+    let close = |open: &mut Option<(Writer, f64, f64)>, parts: &mut VecDeque<Part>| {
+        if let Some((writer, from, end)) = open.take() {
+            parts.push_back(Part { from, long: end - from, bytes: writer.bytes });
             while parts.len() > (KEPT / PART) as usize + 2 {
                 parts.pop_front();
             }
         }
-        Ok(())
     };
     loop {
         match shots.recv_timeout(Duration::from_millis(100)) {
             Ok(Shot { began, at, dots }) => {
                 first = Some(began);
-                if open.as_ref().is_some_and(|(_, from, end)| at - from >= PART - 0.5 / PACE || at - end > GAP) {
-                    close(&mut open, &mut parts)?;
+                if let Some((_, from, end)) = &mut open {
+                    let follows = at - *end < GAP;
+                    if follows {
+                        *end = at;
+                    }
+                    if at - *from >= PART - 0.5 / PACE || !follows {
+                        close(&mut open, &mut parts);
+                    }
                 }
                 if open.is_none() {
-                    open = Some((Film::new(None, *size, None).map_err(words)?, at, at));
+                    open = Some((std::mem::replace(&mut spare, Writer::new(*size, back, None)?), at, at));
                 }
-                if let Some((film, from, end)) = &mut open {
-                    film.picture(at - *from, &dots).map_err(words)?;
+                if let Some((writer, from, end)) = &mut open {
+                    if writer.pictures.send((at - *from, dots)).is_err() {
+                        writer.fault()?;
+                    }
                     *end = at + 1.0 / PACE;
                 }
-                let _ = back.send(dots);
             }
-            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Timeout) => spare.fault()?,
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         }
         heard.extend(sound.try_iter());
@@ -134,7 +186,7 @@ fn keep(Desk { shots, back, wake, size }: &Desk, sound: &Receiver<Sound>, asked:
             heard.pop_front();
         }
         for place in asked.try_iter() {
-            close(&mut open, &mut parts)?;
+            close(&mut open, &mut parts);
             let now = first.map_or(0.0, |first| first.elapsed().as_secs_f64());
             let (all, heard, tell) = (last(&parts, now), heard.iter().map(copy).collect::<Vec<_>>(), tell.clone());
             // Joining takes a moment, and in the meantime the next moment has begun.
@@ -162,7 +214,12 @@ fn join(parts: &[Part], began: Option<Instant>, heard: &[Sound], place: &std::pa
         return Saved { place: Err(NOTHING.into()), silent: true };
     };
     let track = track(began + Duration::from_secs_f64(first.from), last.from + last.long - first.from, heard);
-    let all: Vec<_> = parts.iter().map(|part| (part.bytes.clone(), part.long)).collect();
+    // The newest part may still be on its way.
+    let all: Result<Vec<_>, String> = parts.iter().map(|part| part.bytes.wait().clone().map(|bytes| (bytes, part.long))).collect();
+    let all = match all {
+        Ok(all) => all,
+        Err(why) => return Saved { place: Err(why), silent: true },
+    };
     let sound = track.as_ref().map(|track| (track.frames.as_slice(), Track::RATE));
     let place = settle("before", place, |file| super::clip::platform::join(&all, sound, file).map_err(|error| error.to_string()));
     Saved { place, silent: track.is_none() }
@@ -191,7 +248,7 @@ mod tests {
     use super::*;
 
     fn part(from: f64, long: f64) -> Part {
-        Part { from, long, bytes: Arc::default() }
+        Part { from, long, bytes: Bytes::default() }
     }
 
     #[test]
