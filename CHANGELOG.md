@@ -8,7 +8,7 @@ The numbers say how much is new:
 
 The app updates itself. The page has no number, it is always the newest.
 
-## Next
+## 1.3: Plug anything in
 
 **New**
 
