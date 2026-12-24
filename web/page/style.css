@@ -90,7 +90,7 @@ h1 { font-size: clamp(46px, 7.4vw, 140px); font-weight: 560; font-stretch: 118%;
 
 /* Each letter stretches up with its own pitch and keeps its place. */
 h1 span { display: inline-block; white-space: nowrap; }
-h1 i { --up: 0; display: inline-block; font-style: normal; transform-origin: 50% 78%; transform: scaleY(calc(1 + var(--up) * .34)); font-weight: calc(560 + var(--up) * 240); color: color-mix(in oklab, var(--now) calc(var(--up) * 55%), var(--white)); }
+h1 i { display: inline-block; font-style: normal; transform-origin: 50% 78%; will-change: transform; }
 /* The planet can be played. It says so until somebody does. */
 #start[data-near] { cursor: pointer; }
 #touch { position: absolute; right: var(--edge); top: 38%; display: flex; align-items: center; gap: 11px; padding: 11px 18px 11px 16px; border-radius: 22px; background: rgb(12 11 11 / .78); box-shadow: inset 0 0 0 1px var(--hair); font-size: 15px; font-weight: 560; color: var(--white); pointer-events: none; transition: opacity .6s; }
@@ -124,7 +124,7 @@ h1 i { --up: 0; display: inline-block; font-style: normal; transform-origin: 50%
 /* On the way from one part to the next, words can lie over the planet itself. */
 /* The dark behind the large words lies under all of them: letter by letter it would fall on the one before. */
 h1 { position: relative; z-index: 0; }
-h1[aria-label]::before { content: attr(aria-label); position: absolute; z-index: -1; inset: 0; color: transparent; text-shadow: 0 0 20px rgb(0 0 0 / .85); }
+h1[aria-label]::before { content: attr(aria-label); will-change: transform; position: absolute; z-index: -1; inset: 0; color: transparent; text-shadow: 0 0 20px rgb(0 0 0 / .85); }
 #start :is(h2, .pitch p, .part > p:not(.row), footer p, .saake-credit) { filter: drop-shadow(0 0 14px rgb(0 0 0 / .85)); }
 .right .part { justify-self: end; }
 .part h2 { font-size: clamp(36px, 4.6vw, 76px); font-weight: 580; font-stretch: 116%; letter-spacing: -.05em; line-height: .95; text-wrap: balance; }

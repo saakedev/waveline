@@ -34,7 +34,8 @@ const YOURS: Duration = Duration::from_secs(22);
 /// The large words at the top. Each letter listens to a pitch of its own, the first to the lowest.
 #[derive(Default)]
 struct Letters {
-    all: Vec<(HtmlElement, f64)>,
+    /// Each with its pitch, and how far up and how colourful it was in the last picture.
+    all: Vec<(HtmlElement, f64, [u8; 2])>,
     tried: bool,
 }
 
@@ -189,23 +190,32 @@ impl Letters {
             place.set_text_content(Some(&String::from_utf16_lossy(&[letter])));
             place.style().set_property("width", &format!("{wide:.4}em"))?;
             word.append_child(&place)?;
-            self.all.push((place, (i as f64 + 0.5) / many));
+            self.all.push((place, (i as f64 + 0.5) / many, [0; 2]));
         }
         word.set_attribute("aria-hidden", "true")?;
         head.append_child(&word)?;
         Ok(())
     }
 
-    fn move_to(&self, spectrum: &[f32]) {
-        for (letter, at) in &self.all {
+    /// Only ever stretches them, which costs a browser next to nothing. A letter this large that changes its weight has to be
+    /// drawn again every time, and a phone can't keep up with that.
+    fn move_to(&mut self, spectrum: &[f32], now: Color32) {
+        for (letter, at, was) in &mut self.all {
+            let at = *at;
             let heard = spectrum.get((at * spectrum.len() as f64) as usize).copied().unwrap_or(0.0);
             // What the planet always hears a little of leaves them where they are.
             let up = ((heard - 0.6) / 0.4).clamp(0.0, 1.0);
-            let said = format!("{:.0}", up * 100.0);
-            if letter.get_attribute("data-up").as_deref().unwrap_or("0") != said {
-                let _ = letter.set_attribute("data-up", &said);
-                let _ = letter.style().set_property("--up", &format!("{up:.2}"));
+            // A colour is painted, so there are only a few of them.
+            let is = [(up * 100.0) as u8, (up * 4.0).round() as u8];
+            if is[0] != was[0] {
+                let _ = letter.style().set_property("transform", &format!("scaleY({:.2})", 1.0 + up * 0.38));
             }
+            if is[1] != was[1] {
+                let tint = |own: u8, white: f32| white + (f32::from(own) - white) * f32::from(is[1]) * 0.15;
+                let _ =
+                    letter.style().set_property("color", &format!("rgb({:.0} {:.0} {:.0})", tint(now.r(), 255.0), tint(now.g(), 248.0), tint(now.b(), 238.0)));
+            }
+            *was = is;
         }
     }
 }
@@ -371,7 +381,7 @@ impl Page {
             self.read(app);
             if self.part == 0 {
                 let _ = self.letters.part();
-                self.letters.move_to(&app.frame.spectrum);
+                self.letters.move_to(&app.frame.spectrum, now);
             }
         }
         self.offer(app);
@@ -390,7 +400,9 @@ impl Page {
             }
             self.song = song;
         }
-        if shown && self.now != now {
+        // Every change of it makes the browser look at the whole page again, so the ones nobody can see are left out.
+        let far = |a: u8, b: u8| a.abs_diff(b) > 3;
+        if shown && (far(self.now.r(), now.r()) || far(self.now.g(), now.g()) || far(self.now.b(), now.b())) {
             self.now = now;
             let root: web_sys::HtmlElement = js::document().document_element().expect("a page").unchecked_into();
             let _ = root.style().set_property("--now", &format!("rgb({} {} {})", now.r(), now.g(), now.b()));

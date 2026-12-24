@@ -613,10 +613,23 @@ fn drops(window: &web_sys::Window) {
 /// The pointer carries a small light, and the edges of the HTML buttons near it catch it as the drawn ones do.
 fn light(event: &PointerEvent) {
     let Ok(all) = js::document().query_selector_all("#start:not([data-gone]) .lit, dialog[open] .lit") else { return };
-    for item in (0..all.length()).filter_map(|i| all.get(i)) {
+    let (x, y) = (f64::from(event.client_x()), f64::from(event.client_y()));
+    // All places first and only then what changes: one after the other the browser would work out the page anew for each.
+    let places = (0..all.length()).filter_map(|i| all.get(i)).map(|item| {
         let item: HtmlElement = item.unchecked_into();
         let area = item.get_bounding_client_rect();
-        let _ = item.style().set_property("--x", &format!("{:.0}px", f64::from(event.client_x()) - area.left()));
-        let _ = item.style().set_property("--y", &format!("{:.0}px", f64::from(event.client_y()) - area.top()));
+        let beside = |at: f64, from: f64, to: f64| (from - at).max(at - to).max(0.0);
+        let near = beside(x, area.left(), area.right()).hypot(beside(y, area.top(), area.bottom())) < 150.0;
+        (item, [x - area.left(), y - area.top()], near)
+    });
+    for (item, at, near) in places.collect::<Vec<_>>() {
+        let style = item.style();
+        if near {
+            let _ = style.set_property("--x", &format!("{:.0}px", at[0]));
+            let _ = style.set_property("--y", &format!("{:.0}px", at[1]));
+        } else if style.get_property_value("--x").is_ok_and(|was| !was.is_empty()) {
+            let _ = style.remove_property("--x");
+            let _ = style.remove_property("--y");
+        }
     }
 }
