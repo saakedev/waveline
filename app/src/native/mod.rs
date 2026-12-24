@@ -24,3 +24,12 @@ mod rehearsal;
 pub mod store;
 pub mod told;
 pub mod window;
+
+/// Opens an address in the browser somebody uses.
+pub fn open(address: &str) {
+    if cfg!(feature = "rehearsal") {
+        println!("would open {address}");
+    } else {
+        let _ = std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" }).arg(address).spawn();
+    }
+}

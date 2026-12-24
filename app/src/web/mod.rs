@@ -23,3 +23,8 @@ mod work;
 
 pub use window::start;
 pub use work::work;
+
+/// Opens an address in another tab.
+pub fn open(address: &str) {
+    let _ = js::window().open_with_url_and_target_and_features(address, "_blank", "noopener");
+}

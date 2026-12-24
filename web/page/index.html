@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Waveline: free music visualizer for Spotify, YouTube and any tab</title>
-  <meta name="description" content="See what you’re hearing. A free music visualizer in your browser: share the tab your music plays in, open your own songs, or use the microphone. Nothing to install, no account.">
+  <title>Waveline: free music visualizer for Windows, Spotify and YouTube</title>
+  <meta name="description" content="See what you’re hearing. A free, open source music visualizer. The Windows app hears everything your PC plays, or try it in your browser with any tab, your own songs or the microphone.">
   <link rel="canonical" href="https://studio.saake.dev/waveline/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Waveline">
   <meta property="og:url" content="https://studio.saake.dev/waveline/">
   <meta property="og:title" content="Waveline: see what you’re hearing">
-  <meta property="og:description" content="A free music visualizer in your browser. Share the tab your music plays in and watch the sound turn into light.">
+  <meta property="og:description" content="A free music visualizer for Windows and the browser. Play anything and watch the sound turn into light.">
   <meta property="og:image" content="https://studio.saake.dev/waveline/share.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -29,21 +29,94 @@
 <body>
   <canvas id="stage" aria-hidden="true"></canvas>
   <main id="start">
-    <div class="pitch">
-      <h1>See what you’re hearing.</h1>
-      <p class="tabs">Play music in any tab, share that tab, and Waveline turns its sound into light as it happens.</p>
-      <p class="alone">Open a song or let the microphone listen, and Waveline turns the sound into light as it happens.</p>
-      <p id="trouble" role="alert" hidden></p>
-    </div>
-    <div class="ways">
-      <button class="way first lit tabs" type="button" data-do="tab"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5V18A1.5 1.5 0 0 0 5 19.5h14a1.5 1.5 0 0 0 1.5-1.5V8.5zM3.5 8.5V6A1.5 1.5 0 0 1 5 4.5h6.5l2 4"/></svg><span><strong>Listen to a tab</strong><small>Spotify, YouTube, whatever is playing</small></span></button>
-      <button class="way lit" type="button" data-do="files"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V6l10-2v11.5M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/></svg><strong>Open your music</strong></button>
-      <button class="way lit" type="button" data-do="microphone"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a2.7 2.7 0 0 1 2.7 2.7v4.6a2.7 2.7 0 0 1-5.4 0V6.7A2.7 2.7 0 0 1 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V20.5"/></svg><strong>Use the microphone</strong></button>
-      <button class="way lit" type="button" data-do="play"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z"/></svg><strong dir="auto">Play a demo</strong></button>
-      <a class="way lit windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe" title="Hears everything this computer plays, with nothing to share"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><strong>Get the app for Windows</strong></a>
-      <p class="fine tabs">The sound never leaves this browser.</p>
-      <p class="fine alone">The sound never leaves this browser. Listening to other tabs needs Chrome or Edge on a computer.</p>
-    </div>
+    <nav id="links" aria-label="Waveline elsewhere">
+      <a class="chip lit star" href="https://github.com/saakedev/waveline" target="_blank" rel="noopener"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.160 19.490c.5.090.680-.220.680-.480v-1.700c-2.780.6-3.370-1.340-3.370-1.340-.450-1.160-1.110-1.470-1.110-1.470-.910-.620.070-.610.070-.610 1 .070 1.530 1.030 1.530 1.030.890 1.530 2.340 1.090 2.910.830.090-.650.350-1.090.630-1.340-2.220-.250-4.560-1.110-4.560-4.940 0-1.090.390-1.980 1.030-2.680-.1-.250-.450-1.270.1-2.650 0 0 .840-.270 2.750 1.030a9.600 9.600 0 0 1 5 0c1.910-1.300 2.750-1.030 2.750-1.030.550 1.380.2 2.400.1 2.650.640.7 1.030 1.590 1.030 2.680 0 3.840-2.340 4.690-4.570 4.940.360.310.680.920.680 1.850v2.750c0 .270.180.580.690.480A10 10 0 0 0 12 2z"/></svg><span class="wide">Star on GitHub</span><b data-stars aria-label="stars" hidden></b></a>
+      <a class="chip lit get windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe">Download<span class="wide">&nbsp;for Windows</span></a>
+    </nav>
+    <section class="hero" data-look="">
+      <div class="pitch">
+        <h1>See what you’re hearing.</h1>
+        <p class="windows">Play anything on your PC and Waveline turns its sound into light as it happens. Free, no account.</p>
+        <p class="elsewhere tabs">Play music in any tab, share that tab, and Waveline turns its sound into light as it happens.</p>
+        <p class="elsewhere alone">Open a song or let the microphone listen, and Waveline turns the sound into light as it happens.</p>
+        <p id="trouble" role="alert" hidden></p>
+      </div>
+      <div class="ways">
+        <a class="way app lit windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span><strong>Get Waveline for Windows</strong><small>Hears everything your PC plays</small></span></a>
+        <button class="way tab lit tabs" type="button" data-do="tab"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5V18A1.5 1.5 0 0 0 5 19.5h14a1.5 1.5 0 0 0 1.5-1.5V8.5zM3.5 8.5V6A1.5 1.5 0 0 1 5 4.5h6.5l2 4"/></svg><span><strong>Listen to a tab</strong><small class="windows">Try it here first, nothing to install</small><small class="elsewhere">Spotify, YouTube, whatever is playing</small></span></button>
+        <div class="more">
+          <button class="chip lit" type="button" data-do="files">Open your music</button>
+          <button class="chip lit" type="button" data-do="microphone">Microphone</button>
+          <button class="chip lit demo" type="button" data-do="play"><span dir="auto">Play a demo</span></button>
+        </div>
+        <p class="fine">The sound never leaves this computer.</p>
+      </div>
+      <a class="down" href="#looks" aria-label="What else it does"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.500l6 6 6-6"/></svg></a>
+    </section>
+    <section id="looks" data-look="acid">
+      <div class="part">
+        <h2>One planet, 31 skins.</h2>
+        <p>Press one. The planet behind this page puts it on, and keeps it when your music starts.</p>
+        <div class="looks">
+          <button class="look lit" type="button" data-do="wear bare" aria-pressed="false"><img src="./skins/bare.webp" alt="" width="400" height="225" loading="lazy">Bare</button>
+          <button class="look lit" type="button" data-do="wear acid" aria-pressed="false"><img src="./skins/acid.webp" alt="" width="400" height="225" loading="lazy">Acid trip</button>
+          <button class="look lit" type="button" data-do="wear temple" aria-pressed="false"><img src="./skins/temple.webp" alt="" width="400" height="225" loading="lazy">Temple</button>
+          <button class="look lit" type="button" data-do="wear wormhole" aria-pressed="false"><img src="./skins/wormhole.webp" alt="" width="400" height="225" loading="lazy">Wormhole</button>
+          <button class="look lit" type="button" data-do="wear north" aria-pressed="false"><img src="./skins/north.webp" alt="" width="400" height="225" loading="lazy">Northern sky</button>
+          <button class="look lit" type="button" data-do="wear pool" aria-pressed="false"><img src="./skins/pool.webp" alt="" width="400" height="225" loading="lazy">Black pool</button>
+          <button class="look lit" type="button" data-do="wear slick" aria-pressed="false"><img src="./skins/slick.webp" alt="" width="400" height="225" loading="lazy">Oil slick</button>
+          <button class="look lit" type="button" data-do="wear kaleido" aria-pressed="false"><img src="./skins/kaleido.webp" alt="" width="400" height="225" loading="lazy">Kaleidoscope</button>
+          <button class="look lit" type="button" data-do="wear window" aria-pressed="false"><img src="./skins/window.webp" alt="" width="400" height="225" loading="lazy">Rose window</button>
+        </div>
+      </div>
+    </section>
+    <section id="spooky" class="right" data-look="haunted">
+      <div class="part">
+        <h2>Feeling spooky?</h2>
+        <p>There is a switch for that. The colours drain, things start to follow you, and in a dark room somebody may be standing in the picture. Leave it off and nobody comes.</p>
+        <div class="looks">
+          <button class="look lit" type="button" data-do="wear haunted" aria-pressed="false"><img src="./skins/haunted.webp" alt="" width="400" height="225" loading="lazy">Haunted</button>
+          <button class="look lit" type="button" data-do="wear slaughter" aria-pressed="false"><img src="./skins/slaughter.webp" alt="" width="400" height="225" loading="lazy">Bloodbath</button>
+          <button class="look lit" type="button" data-do="wear curse" aria-pressed="false"><img src="./skins/curse.webp" alt="" width="400" height="225" loading="lazy">Cursed tape</button>
+          <button class="look lit" type="button" data-do="wear seance" aria-pressed="false"><img src="./skins/seance.webp" alt="" width="400" height="225" loading="lazy">Séance</button>
+          <button class="look lit" type="button" data-do="wear infested" aria-pressed="false"><img src="./skins/infested.webp" alt="" width="400" height="225" loading="lazy">Infested</button>
+          <button class="look lit" type="button" data-do="wear autopsy" aria-pressed="false"><img src="./skins/autopsy.webp" alt="" width="400" height="225" loading="lazy">Autopsy</button>
+        </div>
+      </div>
+    </section>
+    <section id="app" class="full" data-look="bare">
+      <div class="part">
+        <h2>The app does it better.</h2>
+        <p>A browser only hears what you share with it. The app for Windows hears your whole PC, opens listening, and stays out of your way.</p>
+        <table>
+          <thead><tr><td></td><th scope="col">In the browser</th><th scope="col">The app</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Hears</th><td>One tab, shared again every time</td><td>Everything your PC plays, or only Spotify</td></tr>
+            <tr><th scope="row">Starts</th><td>When you open the page</td><td>By itself, with Windows, if you like</td></tr>
+            <tr><th scope="row">On your desktop</th><td>Nothing</td><td>A living wallpaper, and a small player that floats on top</td></tr>
+            <tr><th scope="row">Saves</th><td>The next 15 seconds</td><td>Also the 30 seconds that just happened</td></tr>
+            <tr><th scope="row">When you walk away</th><td>Nothing</td><td>Your music gets the whole screen</td></tr>
+            <tr><th scope="row">Keyboard and mouse</th><td>Nothing</td><td>Glow in the colours of the music</td></tr>
+          </tbody>
+        </table>
+        <p class="row">
+          <a class="big lit windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg>Get Waveline for Windows</a>
+          <a class="big lit elsewhere" href="https://github.com/saakedev/waveline/releases/latest" target="_blank" rel="noopener"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg>See the Windows app</a>
+        </p>
+        <p class="fine">Free, 13 MB, no account. Windows may warn you, because the app is new and not signed yet: press <strong>More info</strong>, then <strong>Run anyway</strong>. Its code is open for everyone to read.</p>
+      </div>
+    </section>
+    <section id="open" data-look="temple">
+      <div class="part">
+        <h2>Free, and open.</h2>
+        <p>Waveline is open source and costs nothing. If it made your music look good, a star on GitHub is how other people find it.</p>
+        <p class="row">
+          <a class="big lit" href="https://github.com/saakedev/waveline" target="_blank" rel="noopener"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.200 4.100 1 5.800-5.200-2.700-5.200 2.700 1-5.800-4.200-4.100 5.800-.8z"/></svg>Star Waveline on GitHub<b data-stars aria-label="stars" hidden></b></a>
+          <button class="chip lit" type="button" data-do="top">Back to the top</button>
+        </p>
+        <p class="fine"><a href="https://github.com/saakedev/waveline/blob/main/docs/SCENES.md" target="_blank" rel="noopener">Make a scene</a> <a href="https://github.com/saakedev/waveline/issues/new/choose" target="_blank" rel="noopener">Report a problem</a> <a href="https://saake.dev/" target="_blank" rel="noopener">Made by Saake</a></p>
+      </div>
+    </section>
   </main>
   <canvas id="sheet" aria-hidden="true" hidden></canvas>
   <div id="twins" role="region" aria-label="Controls"></div>

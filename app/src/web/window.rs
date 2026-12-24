@@ -476,7 +476,7 @@ fn listen() {
     js::on(&window, "pointercancel", |_: PointerEvent| with(|shell| shell.events.push(Event::PointerGone)));
     js::on_active(&window, "wheel", |event: WheelEvent| {
         with(|shell| {
-            if shell.page.asks() || element(&event).is_some_and(|target| shell.page.has(&target)) {
+            if shell.page.asks() || shell.page.scrolls() || element(&event).is_some_and(|target| shell.page.has(&target)) {
                 return;
             }
             event.prevent_default();
@@ -551,6 +551,21 @@ fn key(event: &KeyboardEvent, pressed: bool) {
             return;
         }
         event.prevent_default();
+        let by = match key {
+            Key::ArrowDown => 0.25,
+            Key::ArrowUp => -0.25,
+            Key::PageDown => 1.0,
+            Key::PageUp => -1.0,
+            Key::End => 99.0,
+            Key::Home => -99.0,
+            _ => 0.0,
+        };
+        if by != 0.0 && shell.page.scrolls() {
+            if pressed {
+                shell.page.scroll(by);
+            }
+            return;
+        }
         shell.events.push(Event::Key { key, physical_key: None, pressed, repeat: event.repeat(), modifiers });
         if pressed {
             shell.now();
