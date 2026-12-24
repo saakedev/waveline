@@ -47,7 +47,7 @@ echo "A newer one moves in when Waveline is closed, and does not open it again"
 wait_with two
 "$home/newer/Waveline-Setup.exe" --renew rest
 soon cmp newer.exe "$app"
-if tasklist | grep -qi '^Waveline.exe'; then echo "it is open"; exit 1; fi
+if [ -n "$(tasklist | grep -i '^Waveline.exe' || true)" ]; then echo "it is open"; exit 1; fi
 
 echo "It moves out"
 "$app" --uninstall

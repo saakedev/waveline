@@ -18,7 +18,7 @@ The app updates itself. The page has no number, it is always the newest.
 
 **Better**
 
-- An update is checked and complete before the old version goes, so a power cut can't leave you without Waveline.
+- An update is downloaded and checked in full before the old version is touched.
 - Installing over the very first Waveline for Windows clears away the 250 MB it left behind.
 - A new start page, with everything the app does shown live.
 
