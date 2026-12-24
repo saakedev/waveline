@@ -449,7 +449,14 @@ fn listen() {
     let window = js::window();
     let place = |event: &PointerEvent| pos2(event.client_x() as f32, event.client_y() as f32);
     js::on(&window, "pointermove", move |event: PointerEvent| {
-        with(|shell| shell.events.push(Event::PointerMoved(place(&event))));
+        with(|shell| {
+            shell.events.push(Event::PointerMoved(place(&event)));
+            let over = element(&event).is_some_and(|target| shell.page.has(&target));
+            // A finger on its way scrolls. A mouse that is held down runs over the rings.
+            if event.pointer_type() != "touch" {
+                shell.page.touch(&shell.app, (!over).then_some(place(&event)), event.buttons() & 1 == 1);
+            }
+        });
         light(&event);
     });
     for (name, pressed) in [("pointerdown", true), ("pointerup", false)] {
@@ -466,6 +473,10 @@ fn listen() {
                     return;
                 }
                 let pos = place(&event);
+                // The browser calls it a press when a finger is lifted without having scrolled, and only then may there be a sound.
+                if button == PointerButton::Primary && pressed != (event.pointer_type() == "touch") {
+                    shell.page.touch(&shell.app, Some(pos), true);
+                }
                 let modifiers = held(event.ctrl_key(), event.alt_key(), event.shift_key(), event.meta_key());
                 shell.events.extend([Event::PointerMoved(pos), Event::PointerButton { pos, button, pressed, modifiers }]);
                 if !pressed {

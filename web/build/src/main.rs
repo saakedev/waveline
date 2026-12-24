@@ -81,7 +81,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// `WAVELINE_SONG` can name a song of one's own for "Play a demo". Without one, Waveline plays what it makes itself.
+/// `WAVELINE_SONG` can name a song of one's own for "Play a song". Without one, Waveline plays what it makes itself.
 fn song(out: &Path) -> Result<String, Box<dyn Error>> {
     let Some(from) = std::env::var_os("WAVELINE_SONG").map(PathBuf::from) else { return Ok(String::new()) };
     let name = from.file_name().ok_or("WAVELINE_SONG is not a file")?;

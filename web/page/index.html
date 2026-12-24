@@ -51,21 +51,23 @@
     <section id="hero" class="hero" data-look="">
       <div class="pitch">
         <h1>See what you’re hearing.</h1>
-        <p class="windows">A music visualizer with native Spotify support. Press play, and every beat, voice and drop turns into light as you hear it.</p>
-        <p class="elsewhere tabs">Play music in any tab, share that tab, and Waveline turns its sound into light as it happens.</p>
-        <p class="elsewhere alone">Open a song or let the microphone listen, and Waveline turns the sound into light as it happens.</p>
+        <p class="desks">Play any song and watch it come alive. Bass shoves, voices ripple, drops burst. Free, and nothing to sign up for.</p>
+        <p class="phones">Touch the planet, then play it a song. Free, and nothing to sign up for.</p>
         <p id="trouble" role="alert" hidden></p>
       </div>
       <div class="ways">
-        <a class="way app lit windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span><strong>Get the Windows app</strong><small>Native Spotify support, free, no account</small></span></a>
-        <button class="way tab lit tabs" type="button" data-do="tab"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5V18A1.5 1.5 0 0 0 5 19.5h14a1.5 1.5 0 0 0 1.5-1.5V8.5zM3.5 8.5V6A1.5 1.5 0 0 1 5 4.5h6.5l2 4"/></svg><span><strong><span class="windows">Try it right here</span><span class="elsewhere">Listen to a tab</span></strong><small class="windows">Share a tab that plays music</small><small class="elsewhere">Spotify, YouTube, whatever is playing</small></span></button>
+        <button class="way first lit" type="button" data-do="play" data-song="{song}"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 5.200v13.600c0 .8.900 1.300 1.600.900l10.800-6.800c.6-.4.6-1.300 0-1.700L9.100 4.300c-.7-.4-1.600.1-1.600.9z"/></svg><span><strong dir="auto">Play a song</strong><small>Hear it and see it, right here</small></span></button>
+        <a class="way app lit windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span><strong>Get the Windows app</strong><small>Hears Spotify by itself. Free, 13 MB</small></span></a>
+        <button class="way send lit elsewhere alone" type="button" data-do="send"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.500h16v10.500H4zM9 19.500h6M12 13.500v-5M9.500 10.500L12 8l2.500 2.500"/></svg><span><strong>Send it to my PC</strong><small>The full app is free, for Windows</small></span></button>
         <div class="more">
-          <button class="chip lit" type="button" data-do="files">Open your music</button>
+          <span class="or">Or with your music</span>
+          <button class="chip lit tabs" type="button" data-do="tab">A tab</button>
+          <button class="chip lit" type="button" data-do="files">A song file</button>
           <button class="chip lit" type="button" data-do="microphone">Microphone</button>
-          <button class="chip lit demo" type="button" data-do="play" data-song="{song}"><span dir="auto">Play a demo</span></button>
         </div>
-        <p class="fine">The sound never leaves <span class="windows">this computer</span><span class="elsewhere">your device</span>.</p>
+        <p class="fine">Nothing is recorded. The sound never leaves your device.</p>
       </div>
+      <p id="touch" aria-hidden="true"><i></i>Touch the planet</p>
       <a class="down" href="#app" aria-label="What the app does"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.500l6 6 6-6"/></svg></a>
     </section>
     <section id="app" data-look="">
@@ -77,6 +79,10 @@
             <div class="thing" data-on>
               <h3><button type="button" data-do="show spotify" aria-expanded="true">Native Spotify support</button></h3>
               <div class="says"><div><p>Press play in Spotify and the picture follows it. Only Spotify if you like, so no pings and no game noise get in, and the name of the song comes along.</p><p class="here">This page has to be given a tab, again every time.</p></div></div>
+            </div>
+            <div class="thing">
+              <h3><button type="button" data-do="show inputs" aria-expanded="false">Anything you plug in</button></h3>
+              <div class="says"><div><p>A mixer, a turntable, a guitar, a second pair of speakers. Pick it from the list and it lights up.</p><p class="here">This page only gets your usual microphone.</p></div></div>
             </div>
             <div class="thing">
               <h3><button type="button" data-do="show wallpaper" aria-expanded="false">A wallpaper that dances</button></h3>
@@ -107,6 +113,7 @@
             <canvas id="live" width="1120" height="700"></canvas>
             <div class="icons"><i></i><i></i><i></i><i></i></div>
             <div class="songs-of"><h4><svg viewBox="0 0 24 24"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.660 0 12 0zm5.521 17.340c-.240.359-.660.480-1.021.240-2.820-1.740-6.360-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.120-.421.180-.780.540-.9 4.560-1.021 8.520-.6 11.640 1.320.420.180.479.659.301 1.020zm1.440-3.300c-.301.420-.841.6-1.262.3-3.239-1.980-8.159-2.580-11.939-1.380-.479.120-1.020-.120-1.140-.6-.120-.480.120-1.021.6-1.141C9.6 9.9 15 10.561 18.720 12.840c.361.181.540.780.241 1.200zm.120-3.360C15.240 8.4 8.820 8.160 5.160 9.301c-.6.179-1.2-.181-1.380-.721-.180-.601.180-1.2.720-1.381 4.260-1.260 11.280-1.020 15.721 1.621.539.3.719 1.020.419 1.560-.299.421-1.020.599-1.559.300z"/></svg>Spotify</h4><p><i></i><b style="width:58%"></b></p><p class=on><i></i><b style="width:74%"></b></p><p><i></i><b style="width:46%"></b></p><p><i></i><b style="width:66%"></b></p><p><i></i><b style="width:52%"></b></p><div class="time"></div></div>
+            <div class="picks"><h4>Listen to</h4><p><i></i>Everything</p><p><i></i>Mixer</p><p><i></i>Record player</p><p><i></i>Guitar</p><p><i></i>Microphone</p></div>
             <div class="keep"><kbd>B</kbd><div class="time"></div><span>The last 30 seconds are in your videos.</span></div>
             <div class="bar"><i></i><i></i><i></i><i></i><i></i></div>
           </div>
@@ -128,6 +135,35 @@
           <button class="look lit" type="button" data-do="wear slick" aria-pressed="false"><img src="./skins/slick.webp" alt="" width="400" height="225" loading="lazy">Oil slick</button>
           <button class="look lit" type="button" data-do="wear kaleido" aria-pressed="false"><img src="./skins/kaleido.webp" alt="" width="400" height="225" loading="lazy">Kaleidoscope</button>
           <button class="look lit" type="button" data-do="wear window" aria-pressed="false"><img src="./skins/window.webp" alt="" width="400" height="225" loading="lazy">Rose window</button>
+        </div>
+      </div>
+    </section>
+    <section id="works" data-look="north">
+      <div class="part">
+        <h2>Does it work with</h2>
+        <div class="asks" role="group" aria-label="Does it work with">
+          <button type="button" data-do="ask spotify" data-about="spotify" aria-pressed="true" data-on>Spotify</button>
+          <button type="button" data-do="ask youtube" data-about="youtube" aria-pressed="false">YouTube</button>
+          <button type="button" data-do="ask apple-music" data-about="apple-music" aria-pressed="false">Apple Music</button>
+          <button type="button" data-do="ask rekordbox" data-about="rekordbox" aria-pressed="false">rekordbox</button>
+          <button type="button" data-do="ask vinyl" data-about="vinyl" aria-pressed="false">vinyl</button>
+          <button type="button" data-do="ask guitar" data-about="guitar" aria-pressed="false">my guitar</button>
+          <button type="button" data-do="ask voice" data-about="voice" aria-pressed="false">my voice</button>
+          <button type="button" data-do="ask games" data-about="games" aria-pressed="false">games</button>
+          <button type="button" data-do="ask mac" data-about="mac" aria-pressed="false">a Mac</button>
+          <button type="button" data-do="ask phone" data-about="phone" aria-pressed="false">my phone</button>
+        </div>
+        <div class="answers" aria-live="polite">
+          <p data-about="spotify" data-on><strong>Yes.</strong> The Windows app hears Spotify by itself, and the name of the song comes along. In the browser, play Spotify in another tab and share that tab.</p>
+          <p data-about="youtube"><strong>Yes.</strong> Share the tab it plays in, right here. The Windows app hears it without being asked.</p>
+          <p data-about="apple-music"><strong>Yes.</strong> The Windows app hears any app that makes a sound. It can listen to just that one, too.</p>
+          <p data-about="rekordbox"><strong>Yes, on Windows,</strong> as long as the sound runs through your PC. If your controller keeps it to itself, pick what your mixer sends back in as the input. Waveline listens to the sound; it doesn’t read your decks.</p>
+          <p data-about="vinyl"><strong>Yes.</strong> Plug the record player into your PC and pick that input. Or press Microphone and let it hear the room.</p>
+          <p data-about="guitar"><strong>Yes.</strong> Plug it in, pick the input in the Windows app, and play.</p>
+          <p data-about="voice"><strong>Yes.</strong> Press Microphone and sing. Nothing is recorded.</p>
+          <p data-about="games"><strong>Yes.</strong> The Windows app sees whatever your PC plays, and can stay on your second screen while you play.</p>
+          <p data-about="mac"><strong>In the browser.</strong> Chrome can share a tab, and the microphone and your own files work too. The app is only for Windows so far.</p>
+          <p data-about="phone"><strong>In the browser.</strong> The microphone hears the room, and your own files play here. Phones don’t let a page hear other apps.</p>
         </div>
       </div>
     </section>
@@ -162,6 +198,17 @@
       </footer>
     </section>
   </main>
+  <aside id="yours" aria-label="Your music" inert>
+    <button class="close" type="button" data-do="not now" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2>Now your music.</h2>
+    <p class="row">
+      <button class="chip lit tabs" type="button" data-do="tab">A tab</button>
+      <button class="chip lit" type="button" data-do="files">A song file</button>
+      <button class="chip lit" type="button" data-do="microphone">Microphone</button>
+      <button class="chip lit elsewhere alone" type="button" data-do="send">Send it to my PC</button>
+      <a class="chip lit get windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe">Get the app</a>
+    </p>
+  </aside>
   <canvas id="sheet" aria-hidden="true" hidden></canvas>
   <div id="twins" role="region" aria-label="Controls"></div>
   <dialog id="guide" aria-labelledby="guide-title">

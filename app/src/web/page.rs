@@ -2,10 +2,11 @@
 //! is about to ask.
 
 use super::music::Music;
+use super::notes::{self, Notes};
 use super::{js, spotify, store};
 use crate::app::{App, Panel};
 use crate::sound::{Source, Trouble};
-use egui::Color32;
+use egui::{Color32, Pos2};
 use stage::lights::Stops;
 use stage::skins::{Skin, SKINS};
 use std::cell::Cell;
@@ -13,16 +14,29 @@ use std::rc::Rc;
 use studio::queue::Kind;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{spawn_local, JsFuture};
-use web_sys::{CanvasRenderingContext2d, Element, HtmlCanvasElement, HtmlDialogElement, HtmlElement, Response};
+use web_sys::{CanvasRenderingContext2d, Element, FontFaceSetLoadStatus, HtmlCanvasElement, HtmlDialogElement, HtmlElement, Response};
 use web_time::{Duration, Instant};
 
 /// Where the code lives says how many people gave it a star.
 const HUB: &str = "https://api.github.com/repos/saakedev/waveline";
 
+/// What the large button says when there is no song of one's own.
+const PLAY: &str = "Play a song";
+
 /// How long the desk shows one thing before it goes on to the next.
 const TURN: Duration = Duration::from_secs(7);
 /// The keyboard and the mouse take their colours from this many parts of the sound.
 const COLUMNS: usize = 24;
+
+/// How long the song that comes with the page plays before it says that anything else could, too.
+const YOURS: Duration = Duration::from_secs(22);
+
+/// The large words at the top. Each letter listens to a pitch of its own, the first to the lowest.
+#[derive(Default)]
+struct Letters {
+    all: Vec<(HtmlElement, f64)>,
+    tried: bool,
+}
 
 /// The desk that shows what the app does, with what is on the stage in it.
 struct Desk {
@@ -67,6 +81,16 @@ pub struct Page {
     picked: bool,
     worn: Option<&'static str>,
     music: Music,
+    letters: Letters,
+    stage: HtmlCanvasElement,
+    /// What the planet is played on, once somebody does, and the ring that was struck last.
+    notes: Option<Notes>,
+    struck: Option<usize>,
+    /// The words that ask for a song of one's own, since when the one of this page plays, and whether they were there.
+    yours: Element,
+    since: Option<Instant>,
+    ours: bool,
+    asked: bool,
     /// Somebody just came back from Spotify's own page.
     back: bool,
 }
@@ -82,6 +106,25 @@ fn mark(what: &Element, name: &str, on: bool) {
 fn every(what: &str) -> Vec<Element> {
     let Ok(all) = js::document().query_selector_all(what) else { return vec![] };
     (0..all.length()).filter_map(|at| all.get(at)?.dyn_into().ok()).collect()
+}
+
+/// Whoever is on a phone gets the address over to their computer, any way they like.
+fn send(app: &mut App) {
+    const PLACE: &str = "https://wavelineapp.com/";
+    let hands = js::window().navigator();
+    let words = find("#start [data-do=send] small");
+    let call =
+        |to: &JsValue, name: &str, with: &JsValue| js::get(to, name).dyn_into::<js_sys::Function>().ok().and_then(|run| run.call1(to, with).ok()).is_some();
+    let what = js::object([("title", "Waveline".into()), ("text", "The music visualizer for my PC".into()), ("url", PLACE.into())]);
+    if call(&hands, "share", &what) {
+        return;
+    }
+    let copied = call(&js::get(&hands, "clipboard"), "writeText", &PLACE.into());
+    let said = if copied { "Copied. Paste it to yourself." } else { "Open wavelineapp.com on your PC." };
+    words.set_text_content(Some(said));
+    if app.is_on() {
+        app.say(said);
+    }
 }
 
 /// Without an answer the page just says nothing about it.
@@ -106,6 +149,64 @@ fn short(stars: f64) -> String {
         format!("{stars:.0}")
     } else {
         format!("{:.1}k", stars / 1000.0).replace(".0k", "k")
+    }
+}
+
+impl Letters {
+    /// Every letter gets a place of its own, as wide as it was, so that one can grow without moving the others.
+    fn part(&mut self) -> Result<(), JsValue> {
+        let page = js::document();
+        // Before the typeface is here they are all another width.
+        if self.tried || page.fonts().status() != FontFaceSetLoadStatus::Loaded {
+            return Ok(());
+        }
+        self.tried = true;
+        let head = find("#hero h1");
+        let (Some(text), words) = (head.first_child(), head.text_content().unwrap_or_default()) else { return Ok(()) };
+        let size = page.default_view().and_then(|view| view.get_computed_style(&head).ok()?).and_then(|style| style.get_property_value("font-size").ok());
+        let size: f64 = size.and_then(|size| size.trim_end_matches("px").parse().ok()).unwrap_or(100.0);
+        let range = page.create_range()?;
+        let mut widths = vec![];
+        for (i, letter) in words.encode_utf16().enumerate() {
+            range.set_start(&text, i as u32)?;
+            range.set_end(&text, i as u32 + 1)?;
+            widths.push((letter, range.get_bounding_client_rect().width() / size));
+        }
+        let many = widths.len() as f64;
+        head.set_text_content(None);
+        // Read aloud it is still one sentence.
+        head.set_attribute("aria-label", &words)?;
+        let mut word = page.create_element("span")?;
+        for (i, (letter, wide)) in widths.into_iter().enumerate() {
+            if letter == u16::from(b' ') {
+                word.set_attribute("aria-hidden", "true")?;
+                head.append_child(&word)?;
+                head.append_child(&page.create_text_node(" "))?;
+                word = page.create_element("span")?;
+                continue;
+            }
+            let place: HtmlElement = page.create_element("i")?.unchecked_into();
+            place.set_text_content(Some(&String::from_utf16_lossy(&[letter])));
+            place.style().set_property("width", &format!("{wide:.4}em"))?;
+            word.append_child(&place)?;
+            self.all.push((place, (i as f64 + 0.5) / many));
+        }
+        word.set_attribute("aria-hidden", "true")?;
+        head.append_child(&word)?;
+        Ok(())
+    }
+
+    fn move_to(&self, spectrum: &[f32]) {
+        for (letter, at) in &self.all {
+            let heard = spectrum.get((at * spectrum.len() as f64) as usize).copied().unwrap_or(0.0);
+            // What the planet always hears a little of leaves them where they are.
+            let up = ((heard - 0.6) / 0.4).clamp(0.0, 1.0);
+            let said = format!("{:.0}", up * 100.0);
+            if letter.get_attribute("data-up").as_deref().unwrap_or("0") != said {
+                let _ = letter.set_attribute("data-up", &said);
+                let _ = letter.style().set_property("--up", &format!("{up:.2}"));
+            }
+        }
     }
 }
 
@@ -192,7 +293,7 @@ impl Page {
             start: find("#start"),
             desk: Desk::new(),
             guide: find("#guide").unchecked_into(),
-            last: find("#start [data-do=play] span"),
+            last: find("#start [data-do=play] strong"),
             shown: None,
             behind: None,
             song: None,
@@ -205,13 +306,21 @@ impl Page {
             picked: false,
             worn: None,
             music: Music::new(),
+            letters: Letters::default(),
+            stage: find("#stage").unchecked_into(),
+            notes: None,
+            struck: None,
+            yours: find("#yours"),
+            since: None,
+            ours: false,
+            asked: false,
             back: spotify::start(),
         }
     }
 
     /// Whether what the pointer or the keys reach is HTML and not something that is drawn.
     pub fn has(&self, target: &Element) -> bool {
-        target.closest("#start button, #start a, dialog, #music").ok().flatten().is_some()
+        target.closest("#start button, #start a, dialog, #music, #yours").ok().flatten().is_some()
     }
 
     /// Whether the start is what the wheel and the arrow keys move.
@@ -245,6 +354,11 @@ impl Page {
             mark(&self.start, "inert", !shown);
             if !shown {
                 self.guide.close();
+                // The song has the floor now.
+                if let Some(notes) = self.notes.take() {
+                    notes.close();
+                }
+                app.touch.borrow_mut().point(None);
             }
             self.tell(shown);
         }
@@ -255,16 +369,25 @@ impl Page {
         }
         if shown {
             self.read(app);
+            if self.part == 0 {
+                let _ = self.letters.part();
+                self.letters.move_to(&app.frame.spectrum);
+            }
         }
+        self.offer(app);
         // Without it there are the ones Waveline plays by itself.
         if self.brings.get() == Bring::Failed && self.demo.take().is_some() {
-            self.last.set_text_content(Some("Play a demo"));
+            self.last.set_text_content(Some(PLAY));
             app.play_demo();
         }
         // Songs from an earlier visit are still in the queue.
         let song = app.songs.queue.current().filter(|track| matches!(track.kind, Kind::File(_))).map(|track| track.title.clone());
         if self.song != song {
-            self.last.set_text_content(Some(&song.as_ref().map_or("Play a demo".into(), |title| format!("Play “{title}”"))));
+            self.last.set_text_content(Some(&song.as_ref().map_or(PLAY.into(), |title| format!("Play “{title}”"))));
+            // What it is called is nobody else's business, so whoever counts presses is told that it is somebody's own.
+            if let Ok(Some(button)) = self.last.closest("button") {
+                mark(&button, "data-own", song.is_some());
+            }
             self.song = song;
         }
         if shown && self.now != now {
@@ -283,6 +406,72 @@ impl Page {
         self.music.show(app);
         if let Some((source, why)) = app.trouble.take() {
             self.trouble(app, &source, why);
+        }
+    }
+
+    /// Once the song that comes with the page had its moment, it asks for one of theirs. Once, and never over anything else.
+    fn offer(&mut self, app: &App) {
+        let plays = self.ours && app.is_own() && app.panel == Panel::None && app.songs.playing();
+        if !app.is_on() {
+            self.since = None;
+        } else if plays && self.since.is_none() {
+            self.since = Some(Instant::now());
+        }
+        if plays && !self.asked && self.since.is_some_and(|since| since.elapsed() > YOURS) {
+            self.asked = true;
+            mark(&self.yours, "data-on", true);
+            mark(&self.yours, "inert", false);
+        } else if !plays && self.yours.has_attribute("data-on") {
+            self.leave_be();
+        }
+    }
+
+    fn leave_be(&self) {
+        mark(&self.yours, "data-on", false);
+        mark(&self.yours, "inert", true);
+    }
+
+    /// How high on the planet a place on the screen is, from 0 at the bottom to 1 at the top.
+    fn height(&self, at: Pos2) -> Option<f64> {
+        let place = self.stage.get_bounding_client_rect();
+        let (wide, high) = (place.width().max(1.0), place.height().max(1.0));
+        // The same steps as in planet.vert, the other way round: halves of the height, up being up.
+        let mut x = ((f64::from(at.x) - place.left()) / wide * 2.0 - 1.0) * wide / high;
+        let mut y = 1.0 - (f64::from(at.y) - place.top()) / high * 2.0 - 0.07;
+        if wide < high {
+            let small = wide / high * 1.25;
+            (x, y) = (x / small, y / small);
+        }
+        const ROUND: f64 = 0.56;
+        // Its rings stand out, so a little beside it counts as well.
+        if x.hypot(y) > ROUND * 1.2 {
+            return None;
+        }
+        let lean = 0.42f64;
+        let up = (y * lean.cos() - x * lean.sin()) / ROUND;
+        Some((up * 0.5 + 0.5).clamp(0.0, 0.999))
+    }
+
+    /// The pointer is there, or nowhere. The planet is an instrument while nothing else plays.
+    pub fn touch(&mut self, app: &App, at: Option<Pos2>, pressed: bool) {
+        let plays = self.shown == Some(true) && self.behind == Some(false) && !self.asks() && self.parts[self.part].0.id() != "app";
+        let note = at.filter(|_| plays).and_then(|at| self.height(at)).map(notes::note);
+        // Rings rise where the notes are, so what is seen and what is heard are the same.
+        let middle = |note: usize| (note as f64 + 0.5) / notes::NOTES as f64;
+        app.touch.borrow_mut().point(note.map(middle));
+        mark(&self.start, "data-near", note.is_some());
+        let Some(note) = note.filter(|_| pressed) else { return self.struck = None };
+        // Held down, every ring sounds once on the way.
+        if self.struck.replace(note) == Some(note) {
+            return;
+        }
+        app.touch.borrow_mut().strike(middle(note));
+        mark(&self.start, "data-played", true);
+        if self.notes.is_none() {
+            self.notes = Notes::new().ok();
+        }
+        if let Some(notes) = &self.notes {
+            let _ = notes.strike(note, app.show.settings.volume);
         }
     }
 
@@ -382,7 +571,25 @@ impl Page {
             self.desk.turns = false;
             return self.desk.show(at);
         }
+        if let Some(about) = what.strip_prefix("ask ") {
+            for part in every("#works [data-about]") {
+                let on = part.get_attribute("data-about").as_deref() == Some(about);
+                mark(&part, "data-on", on);
+                if part.tag_name() == "BUTTON" {
+                    let _ = part.set_attribute("aria-pressed", if on { "true" } else { "false" });
+                }
+            }
+            return;
+        }
+        if self.yours.has_attribute("data-on") {
+            self.leave_be();
+            self.ours = false;
+            if what == "files" {
+                return app.choose_instead();
+            }
+        }
         match what {
+            "send" => send(app),
             "top" => self.start.set_scroll_top(0),
             "tab" => app.listen(Source::Tab),
             "choose" => {
@@ -396,6 +603,7 @@ impl Page {
             "play" => match &self.demo {
                 Some(place) if self.brings.get() == Bring::No => {
                     self.brings.set(Bring::Now);
+                    self.ours = true;
                     self.last.set_text_content(Some("One moment…"));
                     let (place, brings, to) = (place.clone(), self.brings.clone(), app.await_song());
                     spawn_local(async move {

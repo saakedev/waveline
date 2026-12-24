@@ -11,6 +11,7 @@ use crate::songs::Songs;
 use crate::sound::{Device, Player, Source, State, Trouble, RATE};
 use stage::lights::Stops;
 use stage::skins::Skin;
+use stage::song::Touch;
 use stage::{Engine, Frame};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -159,6 +160,8 @@ pub struct App {
     live: Rc<Cell<bool>>,
     /// Nothing is on and somebody looks at the start: the stage moves to a song nobody hears.
     pub ghost: Rc<Cell<bool>>,
+    /// Whoever plays the planet by hand meanwhile.
+    pub touch: Rc<RefCell<Touch>>,
     hearing: Rc<RefCell<Hearing>>,
     /// The last picture's music and colours, for whatever moves with it.
     pub frame: Frame,
@@ -205,6 +208,7 @@ impl App {
             store,
             live: Rc::default(),
             ghost: Rc::default(),
+            touch: Rc::default(),
             hearing: Rc::new(RefCell::new(Hearing::new(f64::from(RATE)))),
             frame: Frame::default(),
             stops: [[1.0; 3]; 5],
@@ -239,14 +243,19 @@ impl App {
     /// What the stage asks before every picture: what is heard, and whether anything is.
     pub fn reader(&self) -> impl FnMut(&mut Frame, f64) -> bool + 'static {
         let (live, hearing, tail, ahead) = (self.live.clone(), self.hearing.clone(), self.ear.share(), self.ahead.clone());
-        let (ghost, mut greeting) = (self.ghost.clone(), stage::song::greeting());
+        let (ghost, touch, mut greeting) = (self.ghost.clone(), self.touch.clone(), stage::song::greeting());
         move |frame, now| {
             if live.get() {
                 let tail = tail.lock().unwrap_or_else(PoisonError::into_inner).clone();
                 hearing.borrow_mut().read(&tail, frame, now);
             }
             frame.ahead = ahead.get();
-            live.get() || ghost.get() && greeting(frame, now)
+            if live.get() || !ghost.get() {
+                return live.get();
+            }
+            let greets = greeting(frame, now);
+            touch.borrow_mut().lay(frame, now);
+            greets
         }
     }
 
@@ -306,6 +315,13 @@ impl App {
     pub fn choose(&mut self, folder: bool) {
         self.plays = !self.is_on();
         choose(folder, &self.chosen.0);
+    }
+
+    /// The same, and what is on makes room for it.
+    #[cfg(target_arch = "wasm32")]
+    pub fn choose_instead(&mut self) {
+        self.choose(false);
+        self.plays = true;
     }
 
     /// A song is on its way and is to be played when it is here.

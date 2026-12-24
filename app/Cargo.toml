@@ -42,7 +42,7 @@ web-sys = { version = "0.3", features = [
   "AddEventListenerOptions", "AnalyserNode", "AudioBuffer", "AudioBufferSourceNode", "AudioContext", "AudioContextOptions",
   "AudioContextState", "AudioDestinationNode", "AudioNode", "AudioParam", "Blob", "BlobEvent", "BlobPropertyBag", "CanvasGradient", "CanvasRenderingContext2d", "ChannelSplitterNode",
   "CssStyleDeclaration", "DataTransfer", "DataTransferItem", "DataTransferItemList", "DedicatedWorkerGlobalScope",
-  "DisplayMediaStreamConstraints", "Document", "DomRect", "DragEvent", "Element", "Event", "EventTarget", "File", "FileList",
+  "DelayNode", "DisplayMediaStreamConstraints", "Document", "DomRect", "DragEvent", "DynamicsCompressorNode", "FontFace", "FontFaceSet", "FontFaceSetLoadStatus", "OscillatorNode", "OscillatorType", "Range", "Node", "Text", "Element", "Event", "EventTarget", "File", "FileList",
   "FileReaderSync", "FileSystemEntry", "GainNode", "Gamepad", "GamepadButton", "GamepadMappingType", "HtmlAnchorElement",
   "HtmlCanvasElement", "HtmlDialogElement", "HtmlElement", "HtmlHeadElement", "HtmlInputElement", "HtmlMediaElement", "HtmlVideoElement", "IdbDatabase", "ImageBitmap", "ImageData", "console",
   "Crypto", "Headers", "History", "RequestInit", "SubtleCrypto", "UrlSearchParams",

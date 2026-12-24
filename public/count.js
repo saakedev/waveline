@@ -30,7 +30,7 @@ export function count(name, data) {
 // These are presses, not promises: whether a download arrived or a star was given, only GitHub knows.
 const PRESSED = {
   files: 'Pressed Open your music', microphone: 'Pressed Microphone', choose: 'Pressed Choose the tab',
-  computer: 'Pressed Hear this computer', 'log-in': 'Pressed Spotify login',
+  computer: 'Pressed Hear this computer', send: 'Pressed Send it to my PC', 'log-in': 'Pressed Spotify login',
 };
 // Before anything else hears of the press: the button may be gone right after it.
 document.addEventListener('click', event => {
@@ -40,12 +40,17 @@ document.addEventListener('click', event => {
   else if (/github\.com\/saakedev\/waveline\/?$/.test(link) && /star/i.test(to.ariaLabel ?? to.textContent)) count('Clicked star');
   else if (link.includes('github.com/saakedev/waveline')) count('Opened GitHub');
   else if (does.startsWith('wear ')) count('Changed the look', { look: does.slice(5) });
-  // The button carries the title of somebody's own song once there is one. That title stays here.
-  else if (does === 'play') count(event.target.closest('[data-do]').textContent.trim() === 'Play a demo' ? 'Pressed Play a demo' : 'Pressed Play own music');
+  // Somebody asked whether it works with something, out of a list of our own.
+  else if (does.startsWith('ask ')) count('Asked if it works with', { what: does.slice(4) });
+  else if (does === 'play') count(event.target.closest('[data-do]').hasAttribute('data-own') ? 'Pressed Play own music' : 'Pressed Play a demo');
   else if (Object.hasOwn(PRESSED, does)) count(PRESSED[does]);
 }, true);
 
 if (!returning) count();
+
+// Whether anybody finds out that the planet can be played. Once a visit, and not which notes.
+const first = document.getElementById('start');
+if (first) new MutationObserver((_, seen) => { if (first.hasAttribute('data-played')) { seen.disconnect(); count('Played the planet'); } }).observe(first, { attributeFilter: ['data-played'] });
 
 // How long the music ran while somebody was looking, in rough steps.
 const start = document.getElementById('start'), steps = [1, 5, 15, 30, 60];

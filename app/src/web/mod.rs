@@ -9,6 +9,7 @@ mod js;
 mod letters;
 mod mirror;
 mod music;
+mod notes;
 pub mod pads;
 mod page;
 pub mod pictures;
