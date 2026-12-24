@@ -80,9 +80,11 @@ void count(vec2 soon, vec2 near, inout vec4 view) {
   // Fast movement in many directions hovers around those lines, so it counts sooner than the rule asks.
   bool up = soon.x >= .17 || (near.x >= .17 && near.x > near.y * 1.3), down = soon.y >= .17 || (near.y >= .17 && near.y > near.x * 1.3);
   bool bright = view.x < view.w, dim = view.w < view.x;
-  // When a pattern turns over, half of it brightens every time.
+  // When a pattern turns over, half of it brightens every time. It ends neither bright nor dark, so whatever comes next
+  // counts: taken for bright, it would let one flash too many through.
   bool turned = soon.x >= .17 && soon.y >= .17;
-  if (turned || (up && !bright)) view = vec4(0., view.xy, view.w);
+  if (turned) view = vec4(0., view.xy, 0.);
+  else if (up && !bright) view = vec4(0., view.xy, view.w);
   else if (down && !dim) view.w = 0.;
 }
 void main() {

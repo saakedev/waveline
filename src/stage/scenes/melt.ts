@@ -25,6 +25,10 @@ float fbm2(vec2 p) {
 
 const BANDS = `
 ${HELPERS}
+// How far the bands and the eyes have run. Added up picture by picture: time multiplied by something that changes
+// would race the faster the longer it has been on.
+uniform vec2 gone;
+
 // Compute psychedelic blacklight contour bands, counter-rotating eye spirals, and throat echoes from baked surf data.
 vec3 evalBands(vec2 p, vec4 surf, vec2 eyeC, float flowT, float bandFreq, float pull, float burst, float blink, float restVal, float dripExtra, float isTwins, out float ridgeOut) {
   float h = surf.r;
@@ -52,7 +56,7 @@ vec3 evalBands(vec2 p, vec4 surf, vec2 eyeC, float flowT, float bandFreq, float 
   float dripZone = fall(-.22, -.88, p.y) * fall(.62, .05, abs(p.x)) * edgeMask;
 
   // Contour coordinate = 3D relief height + flowing lava phase + marbled warp + eye suction during build-up.
-  float lavaFlow = -flowT * (.30 + pull * .55) + p.y * (.50 + dripZone * 1.15);
+  float lavaFlow = -gone.x + p.y * (.50 + dripZone * 1.15);
   float phase = h * bandFreq + lavaFlow + (w.x * 1.25 + w.y * .95) * mix(1.0, .28, pull) + pull * eDist * 6.8;
 
   float fBand = fract(phase);
@@ -94,7 +98,7 @@ vec3 evalBands(vec2 p, vec4 surf, vec2 eyeC, float flowT, float bandFreq, float 
     vec2 eUV = (p - vec2(eyeSide * eyeC.x, eyeC.y)) / (isTwins > .5 ? .105 : .120);
     float r = max(length(eUV), .02);
     float ang = atan(eUV.y, eUV.x);
-    float spin = flowT * (2.4 + pull * 3.4) * eyeSide;
+    float spin = gone.y * eyeSide;
     float sPhase = log(r) * 3.1 + (ang * 3. + spin) / TAU;
     float sBand = smoothstep(.05, .42, sin(sPhase * TAU));
     // Crisp dilated black pupil staring dead at the viewer.
@@ -714,6 +718,8 @@ export default function create({ gl, make, full, solid, target, pair, canvas, fr
   };
 
   let fromForm = 0, toForm = 0, lastChapter = -1, morph = 1;
+  // How far the bands and the eyes have run.
+  let gone: [number, number] = [0, 0];
   let flowT = 0, wobble = 0, wobbleVel = 0;
   let jaw = 0.08, eyeOpen = 0.62, blink = 0, lastBlinkTime = -10;
   let wasDrop = 0, plungeT = 99, plungeEye = 1, plungeOld = 0, plungeNew = 1, dropCount = 0;
@@ -759,7 +765,9 @@ export default function create({ gl, make, full, solid, target, pair, canvas, fr
       wobble = Math.max(-1.6, Math.min(1.6, wobble + wobbleVel * Math.min(dt, 0.04)));
 
       const flowSpeed = rest > 0.6 ? 0.08 : 0.34 + energy * 0.92 + tension * 0.72 + drop * 0.85 + bass * 0.28;
+      const pull = Math.max(0, Math.min(1, tension * (1 - plungeActive * 0.85)));
       flowT += dt * flowSpeed;
+      gone = [gone[0] + dt * flowSpeed * (.30 + pull * .55), gone[1] + dt * flowSpeed * (2.4 + pull * 3.4)];
       // Outward with the beat; in a build-up they are sucked back in.
       ripple += dt * (0.12 + energy * 0.3 + kick * 0.5 + burst * 1.6 - tension * 1.1);
 
@@ -779,7 +787,6 @@ export default function create({ gl, make, full, solid, target, pair, canvas, fr
       blink += (wantBlink - blink) * (1 - Math.exp(-dt / (rest > 0.5 ? 0.85 : 0.09)));
 
       const bandFreq = 11.5 + tension * 12.0 + burst * 4.5 - rest * 3.8 + 1.2 * Math.sin(flowT * 0.19);
-      const pull = Math.max(0, Math.min(1, tension * (1 - plungeActive * 0.85)));
       const offX = rest * 0.30 + 0.08 * Math.sin(flowT * 0.17) + wobble * 0.028;
       const offY = rest * 0.12 + (tall ? 0.10 : 0.06) + 0.028 * Math.sin(flowT * 0.13 + 1.1) - kick * 0.036;
       const zoom = (tall ? 1.04 : 0.98) + tension * 0.22 + kick * 0.035 - rest * 0.10;
@@ -811,6 +818,7 @@ export default function create({ gl, make, full, solid, target, pair, canvas, fr
         aSet.prev(fb.read.texture, 2);
         aSet.surfTex(surf.texture, 3);
         aSet.forms([SHAPES[fromForm], SHAPES[toForm], morph, rest]);
+        aSet.gone(gone);
         aSet.motion([flowT, wobble, jaw, eyeOpen]);
         aSet.state([blink, bandFreq, pull, burst]);
         aSet.cam([offX, offY, zoom, dripExtra]);
@@ -829,6 +837,7 @@ export default function create({ gl, make, full, solid, target, pair, canvas, fr
       if (surf) dSet.surfTex(surf.texture, 2);
       if (fb) dSet.melted(fb.read.texture, 3);
       dSet.forms([SHAPES[fromForm], SHAPES[toForm], morph, rest]);
+      dSet.gone(gone);
       dSet.motion([flowT, wobble, jaw, eyeOpen]);
       dSet.state([blink, bandFreq, pull, burst]);
       dSet.cam([offX, offY, zoom, dripExtra]);
