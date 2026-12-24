@@ -8,6 +8,12 @@ The numbers say how much is new:
 
 The app updates itself. The page has no number, it is always the newest.
 
+## Next
+
+**New**
+
+- Feeling spooky? Somebody may now stand in the picture in the normal window too. Rarely, and only if you switched it on.
+
 ## 1.2: Updates by itself
 
 **New**

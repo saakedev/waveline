@@ -36,7 +36,7 @@ None of them right? Mix your own from 14 lights, 7 trails and 20 textures, or le
 
 ## Feeling spooky?
 
-There is a switch for that. The colours drain, things start to follow you, and in a dark room somebody may be standing in the picture. Leave it off and nobody comes.
+There is a switch for that. The colours drain, things start to follow you, and once in a while somebody is standing in the picture. Leave it off and nobody comes.
 
 | ![Haunted](docs/images/haunted.webp) | ![Bloodbath](docs/images/bloodbath.webp) | ![Stairs](docs/images/stairs.webp) |
 | :---: | :---: | :---: |

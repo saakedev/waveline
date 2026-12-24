@@ -169,7 +169,7 @@ fn cards<'a>(face: &mut Face, ui: &Ui, from: Rect, row: usize, all: impl Iterato
 /// Everything somebody needs to change how it looks: what is on, and what it wears.
 fn looks(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     let spooky = app.show.settings.spooky;
-    let about = if WEB { "Darker skins, darker scenes." } else { "Darker skins, darker scenes, and somebody may come." };
+    let about = "Darker skins, darker scenes, and somebody may come.";
     let (pressed, mut y) = switch(ui, from, from.top(), "Feeling spooky?", about, ["No", "Yes"], spooky);
     if let Some(on) = pressed {
         app.show.set_spooky(on);
