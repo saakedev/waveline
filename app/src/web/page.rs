@@ -173,6 +173,12 @@ impl Desk {
     }
 }
 
+/// Whoever follows a link in Instagram or TikTok gets a small browser of theirs, with no address bar to allow anything in.
+fn inside_an_app() -> bool {
+    let name = js::window().navigator().user_agent().unwrap_or_default();
+    ["Instagram", "FBAN", "FBAV", "TikTok", "musical_ly", "BytedanceWebview"].iter().any(|app| name.contains(app))
+}
+
 fn skin(id: &str) -> Option<&'static Skin> {
     SKINS.iter().find(|skin| skin.id == id)
 }
@@ -325,6 +331,9 @@ impl Page {
     fn trouble(&self, app: &mut App, source: &Source, why: Trouble) {
         if *source == Source::Microphone {
             return app.say(match why {
+                Trouble::Refused | Trouble::Failed if inside_an_app() => {
+                    "This app keeps the microphone to itself. Open the page in Safari or Chrome, from the menu at the top."
+                }
                 Trouble::Refused => "The microphone is blocked. Allow it in your browser’s address bar, then try again.",
                 Trouble::Missing => "No microphone was found. Connect one and try again.",
                 Trouble::Taken => "Another app is using the microphone. Close it and try again.",
