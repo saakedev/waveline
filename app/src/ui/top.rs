@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 const STEPS: usize = 96;
 
-/// The planet's edge, lit from behind. At rest it is always this one shape; with music it gives way to the sound.
+/// The planet's edge, lit from behind. It never stands still: at rest it turns slowly, and with music it gives way to the sound.
 pub struct Mark {
     swell: f32,
     turn: f32,
@@ -31,12 +31,7 @@ impl Mark {
         let (dt, level, kick) = (frame.dt as f32, frame.level as f32, frame.kick as f32);
         let aim = if frame.signal { 0.7 + level * 1.1 + kick * 0.7 } else { 1.0 };
         self.swell += (aim - self.swell) * if aim > self.swell { 0.3 } else { 0.07 };
-        if frame.signal {
-            self.turn += dt * (0.35 + level * 1.4);
-        } else {
-            // It turns back the short way and rests.
-            self.turn = self.turn.sin().atan2(self.turn.cos()) * (-dt * 2.5).exp();
-        }
+        self.turn += dt * if frame.signal { 0.6 + level * 1.8 } else { 0.5 };
         let points: Vec<Pos2> = (0..STEPS)
             .map(|i| {
                 let a = i as f32 / STEPS as f32 * TAU;
@@ -49,9 +44,11 @@ impl Mark {
             .collect();
         let unit = area.width() / 80.0;
         for (wide, strength) in [(15.0, 0.1), (11.0, 0.14), (7.5, 0.24), (4.6, 1.0)] {
+            let turn = self.turn;
             let light = move |_: Rect, at: Pos2| {
-                let from = area.min + vec2(17.0, 7.0) * unit;
-                let way = vec2(40.0, 66.0) * unit;
+                // The light goes round as well, half as fast.
+                let way = Vec2::angled(1.026 + turn * 0.5) * 77.0 * unit;
+                let from = area.center() - way / 2.0;
                 mix_light(((at - from).dot(way) / way.length_sq()).clamp(0.0, 1.0)).gamma_multiply(strength)
             };
             ui.painter()
@@ -73,9 +70,9 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect) {
             maximize(ui);
         }
     }
-    let mark = Rect::from_center_size(pos2(screen.left() + edge + 20.0, 38.0), Vec2::splat(40.0));
+    let mark = Rect::from_center_size(pos2(screen.left() + edge + 24.0, 38.0), Vec2::splat(54.0));
     face.mark.show(app, ui, mark);
-    put(ui, pos2(mark.right() + 12.0, 38.0), Align2::LEFT_CENTER, voice(21.0, 640.0, 112.0, -0.02).job("Waveline", WHITE));
+    put(ui, pos2(mark.right() + 10.0, 38.0), Align2::LEFT_CENTER, voice(25.0, 640.0, 112.0, -0.02).job("Waveline", WHITE));
 
     let mut x = screen.right();
     let buttons = [(Icon::Close, "Close"), (Icon::Maximize, "Maximize or restore"), (Icon::Minimize, "Minimize")];

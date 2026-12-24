@@ -4,6 +4,7 @@ mod asks;
 mod deck;
 mod panel;
 mod parts;
+mod signed;
 mod small;
 mod top;
 mod welcome;

@@ -1,7 +1,7 @@
 //! What opens at the right: the scenes and skins, what to listen to, and the keys.
 
 use super::parts::{chip, chips, choice, heading, press_on, put, rainbow, ring, round, row, signs, size_of, slider, text, warmth};
-use super::Face;
+use super::{signed, Face};
 use crate::app::{App, Ask, Panel, Wish, HUB, SPOTIFY};
 use crate::here::ear::{can, ABOUT, REST};
 use crate::icons::Icon;
@@ -263,6 +263,9 @@ fn mix(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
         .max(y + 36.0)
 }
 
+/// A page is always the newest one, so only the app has a number.
+const NAME: &str = if WEB { "Waveline" } else { concat!("Waveline ", env!("CARGO_PKG_VERSION")) };
+
 /// What Waveline does, on the computer it is installed on and on other screens.
 fn settings(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     let (left, mut y) = (from.left(), from.top());
@@ -288,7 +291,7 @@ fn settings(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     if let Some(at) = pressed {
         app.go_dark(Some(TRIPS[at]));
     }
-    y = heading(ui, pos2(left, end + 26.0), concat!("Waveline ", env!("CARGO_PKG_VERSION")));
+    y = heading(ui, pos2(left, end + 26.0), NAME);
     y = text(ui, pos2(left, y + 4.0), from.width(), SMALL, SOFT, "Free and open source. A star on GitHub helps other people find it.") + 12.0;
     let ways = [(Some(Icon::Star), "Star it on GitHub", false), (None, "Report a problem", false)];
     let (pressed, end) = signs(ui, Rect::from_min_max(pos2(left, y), from.max), &ways, face.now);
@@ -297,7 +300,7 @@ fn settings(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
         Some(_) => crate::here::open(&format!("{HUB}/issues/new/choose")),
         None => {}
     }
-    end
+    signed::show(ui, pos2(left, end + 14.0))
 }
 
 /// What only an installed Waveline can do.
@@ -390,8 +393,8 @@ fn home(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     }
 
     if app.home.updates {
-        let about = "Twice a day Waveline asks GitHub for a newer version. It only moves in when you say so.";
-        let (pressed, below) = switch(ui, from, end + 24.0, "Look for updates", about, usual, own.newer);
+        let about = "New versions come from GitHub and move in when you close Waveline, open it, or nobody is there. Never during a song.";
+        let (pressed, below) = switch(ui, from, end + 24.0, "Update by itself", about, usual, own.newer);
         if let Some(on) = pressed {
             app.show.settings.own.newer = on;
         }
