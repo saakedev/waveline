@@ -15,7 +15,7 @@ Waveline turns music into light on true black. People put it on a big TV in a da
 
 ## What made the good ones good
 
-Watch these files; each found one idea that scares or hypnotises: `strings.rs` (a face and hands press through a wall of strings; when it withdraws only its eyes stay), `cobra.rs` (it strikes the lens on the drop, and the place changes while its mouth covers the screen), `skull.rs` (you fall through the socket and land among fourteen singing heads), `fever.rs` (the world burns away along ragged edges, then another seeps in), `lure.rs` (the pretty light is bait), `bloom.rs` (every stalk ends in an eye, and the drop opens them all).
+Watch these files; each found one idea that scares or hypnotises: `planet.rs` (every ring is a pitch, so you see the song in its shape), `crowd.rs` (everybody has their back to you, until the drop), `strings.rs` (a face and hands press through a wall of strings; when it withdraws only its eyes stay), `melt.rs` (a face made of moving lines that sings along), `stairs.rs` (a stair with no end, and you are not alone on it).
 
 - **Something happens to the viewer**, not just in front of them. It comes at them, passes over them, swallows them, notices them.
 - **What happens leaves a mark.** After the drop the place is different and stays so until the next part: broken pieces, more of them, another side of it, another scale. Never the same thing again a bit brighter.
@@ -25,7 +25,7 @@ Watch these files; each found one idea that scares or hypnotises: `strings.rs` (
 
 ## How one is built
 
-One Rust file in `stage/src/scenes/` and its shaders in `stage/shaders/`, shaped like `planet.rs` (points), `skull.rs` (grains that find a solid shape, break apart and come home), or `fever.rs` (one shader over the whole picture). Add no packages and load no pictures.
+One Rust file in `stage/src/scenes/` and its shaders in `stage/shaders/`, shaped like `planet.rs` (points), `strings.rs` (threads) or `melt.rs` (one shader over the whole picture). Add no packages and load no pictures.
 
 ```rust
 //! What it is, in a sentence.

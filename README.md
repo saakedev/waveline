@@ -1,88 +1,101 @@
-<p align="center"><img src="public/mark.svg" width="88" alt=""></p>
-<h1 align="center">Waveline</h1>
-<p align="center"><strong>See what you’re hearing.</strong><br>Waveline turns the music you are playing into light, for a dark room and a big screen.</p>
-<p align="center">
-  <a href="https://studio.saake.dev/waveline/"><strong>Open Waveline</strong></a> &nbsp;·&nbsp;
-  <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><strong>Get the app for Windows</strong></a> &nbsp;·&nbsp;
-  <a href="docs/SCENES.md">Make a scene</a>
-</p>
-<p align="center"><a href="https://github.com/saakedev/waveline/actions/workflows/ci.yml"><img src="https://github.com/saakedev/waveline/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/saakedev/waveline" alt="MIT License"></a></p>
+<a href="https://studio.saake.dev/waveline/"><img src="docs/images/hero.webp" width="100%" alt="Waveline: see what you’re hearing. A planet of light moves with a song and changes from fire to acid, gold, northern lights, water and ghosts."></a>
 
-![A planet of light melting into the next scene as the song breaks open](docs/images/hero.webp)
+<h1 align="center">Waveline</h1>
+
+<p align="center">
+  <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><img src="docs/images/download.png" height="52" alt="Download for Windows"></a>&nbsp;
+  <a href="https://studio.saake.dev/waveline/"><img src="docs/images/try.png" height="52" alt="Try it in your browser"></a>
+</p>
+
+<p align="center">
+  Play anything on your PC and watch it turn into light.<br>
+  Spotify, YouTube, games, all of it. Free, no account, nothing leaves your computer.
+</p>
+
+<p align="center">
+  <a href="https://github.com/saakedev/waveline/stargazers"><img src="https://img.shields.io/github/stars/saakedev/waveline?style=flat&color=fff8ee&labelColor=181615" alt="Stars"></a>
+  <a href="https://github.com/saakedev/waveline/releases/latest"><img src="https://img.shields.io/github/v/release/saakedev/waveline?style=flat&color=fff8ee&labelColor=181615" alt="Latest version"></a>
+  <a href="https://github.com/saakedev/waveline/actions/workflows/ci.yml"><img src="https://github.com/saakedev/waveline/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/saakedev/waveline?style=flat&color=fff8ee&labelColor=181615" alt="MIT licence"></a>
+</p>
 
 > [!WARNING]
 > **Waveline moves fast and can flash.** It holds large flashes back in every scene, which lowers the risk for people with photosensitive epilepsy but does not remove it. The strobe is off until you switch it on.
 
-## Play something
+## One planet, 31 skins
 
-| | What it hears | What you do |
+It is made of seventy thousand grains, and every ring of it is a pitch. Bass shoves the bottom out, voices ripple through the middle, bright sounds throw sparks off the top. Then you dress it.
+
+| ![Bare](docs/images/bare.webp) | ![Temple](docs/images/temple.webp) | ![Northern sky](docs/images/north.webp) |
+| :---: | :---: | :---: |
+| Bare | Temple | Northern sky |
+| ![Black pool](docs/images/pool.webp) | ![Wormhole](docs/images/wormhole.webp) | ![Oil slick](docs/images/slick.webp) |
+| Black pool | Wormhole | Oil slick |
+
+None of them right? Mix your own from 14 lights, 7 trails and 20 textures, or let the cover of the song pick the colours.
+
+## Feeling spooky?
+
+There is a switch for that. The colours drain, things start to follow you, and in a dark room somebody may be standing in the picture. Leave it off and nobody comes.
+
+| ![Haunted](docs/images/haunted.webp) | ![Bloodbath](docs/images/bloodbath.webp) | ![Stairs](docs/images/stairs.webp) |
+| :---: | :---: | :---: |
+| Haunted | Bloodbath | Stairs |
+
+## Get the app
+
+The page is for trying it. The app is the real thing.
+
+| | In the browser | The app for Windows |
 | --- | --- | --- |
-| **[The app for Windows](https://github.com/saakedev/waveline/releases/latest)** | Everything the computer plays, or only one app, such as Spotify | Open it and play something |
-| **[In the browser](https://studio.saake.dev/waveline/)**, Chrome or Edge on a computer | One tab, or the whole computer | Press **Listen to a tab** and leave the sound switched on in the window that opens |
-| **Any modern browser**, phones too | Your own files, the microphone or the built-in demos | Open a file, or press **Play a demo** |
+| **Hears** | One tab, shared again every time | Everything your PC plays, or only Spotify |
+| **Starts** | When you open the page | By itself, with Windows, if you like |
+| **On your desktop** | | A living wallpaper, and a small player that floats on top |
+| **Saves** | The next 15 seconds | Also the 30 seconds that just happened. Press <kbd>B</kbd> |
+| **When you walk away** | | Your music gets the whole screen |
+| **Keyboard and mouse** | | Glow along, through Windows, Razer Synapse or [OpenRGB](https://openrgb.org) |
 
-No account, no sign-up. The sound stays on your computer: nothing is uploaded or measured. The app asks GitHub twice a day whether there is a newer version, and you can switch that off.
+[Download it](https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe), open it, play something. That is all.
 
-The app is new and not signed yet, so Windows may say it protected your PC. **More info**, then **Run anyway** opens it.
+The app is not signed yet, so Windows may say it protected your PC. Press **More info**, then **Run anyway**. Everything it does is in this repository, and every release comes with a checksum. Twice a day it asks GitHub for a newer version, and you can switch that off.
 
-## What it does
+## It listens to the song
 
-- **21 scenes and 31 skins.** A planet that bursts, a cobra that strikes on the drop, a stair with no end, a skull you fall through. Each scene is built around one song’s worth of change, not a loop.
-- **It knows the song.** Waveline finds the beat, the build-up and the parts of a song. With your own files it reads ahead, so the picture holds its breath before the drop.
-- **TV mode.** Only the picture, over the whole screen, changing with the music. A second window can go on the TV while you keep the controls. Arrow keys work like a remote.
-- **Take a trip.** 15, 30 or 60 minutes that start gently, go a long way out and bring you back.
-- **Somebody may be standing there.** Only in the dark, and you can keep them out.
-- **Clips.** Save fifteen seconds as a video, wide or tall. Music that isn’t yours is left out of the sound.
+Waveline finds the beat, the tempo, the build-up and the parts of a song, live. It holds its breath before the drop and breaks something open when it lands. Give it your own files and it reads ahead, so it knows the drop is coming before you do.
 
-The app for Windows also does this, all of it off until you switch it on:
-
-- **Living wallpaper.** The picture moves behind your desktop icons, and rests under windows and games.
-- **The screen while you’re away.** When music plays and nobody touches anything, it fills the screen. Move the mouse and everything is as you left it.
-- **The last 30 seconds.** Something looked great? Press **B**, or **Ctrl Alt B** in any app, and it is a video.
-- **Small player.** Press **W**. It stays on top of everything, wherever you put it.
-- **Keyboard and mouse lights.** They follow the scene, through Windows Dynamic Lighting, Razer Synapse or [OpenRGB](https://openrgb.org).
-- **Next to the clock.** It can start with Windows and stay there. **Ctrl Alt W** opens and hides it.
-
-| | | |
-| --- | --- | --- |
-| ![Skull](docs/images/skull.webp) | ![Cobra](docs/images/cobra.webp) | ![Mushrooms](docs/images/mushrooms.webp) |
-| ![Stairs](docs/images/stairs.webp) | ![Melt](docs/images/melt.webp) | ![Fever](docs/images/fever.webp) |
+Put it on the TV with <kbd>M</kbd> and use the arrow keys as a remote. Or take a trip: 15, 30 or 60 minutes that start gently, go a long way out and bring you back.
 
 ## Build it yourself
 
-Waveline is written in [Rust](https://rustup.rs), the app and the page alike. On Windows you also need the Visual Studio C++ build tools.
+It is all [Rust](https://rustup.rs), the app and the page alike. On Windows you also need the Visual Studio C++ build tools.
 
 ```sh
 git clone https://github.com/saakedev/waveline.git
 cd waveline
 cargo run --release -p waveline        # the app
-cargo run -p page -- --serve            # the page, at http://localhost:5188 and as static files in dist/
+cargo run -p page -- --serve            # the page, at http://localhost:5188
 ```
-
-## How it is put together
 
 | Folder | |
 | --- | --- |
-| [`studio/`](studio) | The ears: beat, tempo and the parts of a song, the queue, the demos, and the director that picks scenes to suit the music |
-| [`stage/`](stage) | The light: scenes, skins, the melt between scenes and the flash limiter, on OpenGL or WebGL 2 |
-| [`app/`](app) | Waveline itself: the controls, and what the app and the page each do their own way |
+| [`studio/`](studio) | The ears: beat, tempo, the parts of a song, and the director that picks what fits |
+| [`stage/`](stage) | The light: scenes, skins and the flash limiter, on OpenGL or WebGL 2 |
+| [`app/`](app) | Waveline itself, and what the app and the page each do their own way |
 | [`web/`](web) | The page, and the tool that puts it together |
 | [`bench/`](bench) | Films scenes, measures them and counts flashes |
 
-[How it works](docs/HOW-IT-WORKS.md) goes deeper. [Hosting](docs/HOSTING.md) says what a server has to allow.
+[How it works](docs/HOW-IT-WORKS.md) goes deeper, and [Hosting](docs/HOSTING.md) says what a server has to allow.
 
-## Take part
+## Make it better
 
-New scenes are the best thing you can bring: [Make a scene](docs/SCENES.md) explains what makes one good and gives you everything a song can tell it. For anything else, start with [CONTRIBUTING.md](CONTRIBUTING.md). Found something broken? [Open an issue](https://github.com/saakedev/waveline/issues/new/choose).
+- **Make a scene.** The best thing you can bring. [Here is how](docs/SCENES.md).
+- **Bring it to macOS or Linux.** Hearing the whole computer only works on Windows so far. It is one file: [`app/src/native/ear.rs`](app/src/native/ear.rs).
+- **Found something broken?** [Tell me](https://github.com/saakedev/waveline/issues/new/choose).
 
-The app only hears the whole computer on Windows so far. Help with macOS and Linux is very welcome: it is one file, [`app/src/native/ear.rs`](app/src/native/ear.rs).
+If it made your music look good, **give it a star**. That is how other people find it.
 
-## About Spotify
+## Small print
 
-You don’t need to log in to see Spotify’s music: play it in a tab and share that tab. The page also has a Spotify login that plays your playlists right there. It is limited to a few invited accounts, because Spotify only opens it to everybody after a review.
-
-Waveline is not affiliated with Spotify, YouTube or anyone else named here.
-
-## Licence
+Waveline is not affiliated with Spotify, YouTube or anyone else named here. The page also has a Spotify login for a few invited accounts, because Spotify only opens it to everybody after a review. You don’t need it: share the tab or use the app.
 
 [MIT](LICENSE). [What others made](THIRD-PARTY.md) keeps its own licence. The typeface is [Mona Sans](https://github.com/github/mona-sans), under the SIL Open Font License.
