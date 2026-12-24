@@ -296,6 +296,7 @@ fn tools(face: &Face, app: &mut App, ui: &Ui, room: Rect, small: bool) {
         _ if own => "Listen".to_string(),
         Some(Source::App(program)) => app.called(program),
         Some(Source::Microphone) => "Microphone".to_string(),
+        Some(Source::Device(device)) => device.parts().0.to_string(),
         Some(Source::Tab) => "A tab".to_string(),
         Some(Source::Here) => "Spotify".to_string(),
         _ => "Everything".to_string(),

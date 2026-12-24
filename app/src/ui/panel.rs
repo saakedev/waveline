@@ -1,13 +1,13 @@
 //! What opens at the right: the scenes and skins, what to listen to, and the keys.
 
-use super::parts::{chip, chips, choice, heading, press_on, put, rainbow, ring, round, row, signs, size_of, slider, text, warmth};
+use super::parts::{chip, chips, choice, heading, press_on, put, rainbow, ring, round, row, row_as, signs, size_of, slider, text, warmth};
 use super::{signed, Face};
 use crate::app::{App, Ask, Panel, Wish, HUB, SPOTIFY};
 use crate::here::ear::{can, ABOUT, REST};
 use crate::icons::Icon;
 use crate::keys::SHORTCUTS;
 use crate::playing::COVER;
-use crate::sound::Source;
+use crate::sound::{Source, Way};
 use crate::theme::{film, voice, Voice, BODY, FAINT, HEAD, LABEL, SMALL, SOFT, WHITE};
 use crate::WEB;
 use egui::epaint::StrokeKind;
@@ -416,7 +416,8 @@ fn hear(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     let sign = |source: &Source| match source {
         Source::Microphone => Icon::Mic,
         Source::Tab | Source::Here | Source::App(_) => Icon::App,
-        Source::Everything => Icon::Loud,
+        Source::Device(device) if device.way == Way::Room => Icon::Mic,
+        Source::Everything | Source::Device(_) => Icon::Loud,
     };
     let mut all: Vec<(Source, String, &str)> = REST.iter().map(|(source, name, about)| (source.clone(), (*name).to_string(), *about)).collect();
     if !WEB {
@@ -448,6 +449,43 @@ fn hear(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
         }
         y += 62.0;
     }
+    if WEB {
+        return y;
+    }
+
+    let mut devices = app.devices();
+    if let Some(Source::Device(chosen)) = &now {
+        // The same one has another number in another socket, and stays in the list when it is unplugged.
+        match devices.iter().position(|device| device.id == chosen.id).or_else(|| devices.iter().position(|device| device.is(chosen))) {
+            Some(at) => devices[at] = chosen.clone(),
+            None => devices.push(chosen.clone()),
+        }
+    }
+    let (out, into): (Vec<_>, Vec<_>) = devices.into_iter().partition(|device| device.way == Way::Out);
+    let parts = [
+        ("Plugged in", "A mixer, a turntable, a guitar: pick what it comes in on. Its sound goes nowhere but into the picture.", into),
+        // With one pair of speakers this says the same as everything.
+        ("One output", "Only what plays there, also when Windows uses another one for the rest.", if out.len() > 1 { out } else { vec![] }),
+    ];
+    for (title, about, devices) in parts {
+        if devices.is_empty() {
+            continue;
+        }
+        y = heading(ui, pos2(from.left(), y + 20.0), title) + 4.0;
+        y = text(ui, pos2(from.left(), y), from.width(), SMALL, FAINT, about) + 12.0;
+        for device in devices {
+            let (name, about) = device.parts();
+            let (name, about, id) = (name.to_string(), about.to_string(), device.id.clone());
+            let source = Source::Device(device);
+            let area = Rect::from_min_size(pos2(from.left(), y), vec2(from.width(), 58.0));
+            // Two of the same kind have the same name.
+            let on = now.as_ref() == Some(&source);
+            if row_as(ui, area, &id, sign(&source), &name, &about, on, face.now).clicked() {
+                app.listen(source);
+            }
+            y += 62.0;
+        }
+    }
     y
 }
 
@@ -471,6 +509,9 @@ fn queue(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     let own = app.is_own();
     if app.is_on() && !own {
         let words = match (app.ear.source(), app.on().filter(|on| on.song.is_some())) {
+            (Some(Source::Device(device)), _) if device.way != Way::Out => {
+                format!("Waveline hears what comes in on {}. Nothing there says which song it is or what comes next.", device.parts().0)
+            }
             (Some(Source::Microphone), _) => "Waveline hears the room, so it cannot know the song or what comes next.".to_string(),
             (_, Some(on)) => format!("“{}” is playing. What comes next stays in the app that plays it.", on.title),
             _ => "Waveline hears the sound, but nothing says which song it is or what comes next.".to_string(),

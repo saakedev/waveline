@@ -3,7 +3,7 @@
 
 use super::js::{self, get, object, set};
 use super::spotify;
-use crate::sound::{Player, Source, State, Trouble, RATE};
+use crate::sound::{Device, Player, Source, State, Trouble, RATE};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -313,7 +313,7 @@ fn wire(stream: MediaStream, quiet: bool) -> Result<Heard, JsValue> {
     Ok(Heard { context, stream, sides, ours, lift: both })
 }
 
-/// A page can't see which apps there are.
+/// A page can't see which apps there are, or what is plugged in.
 #[derive(Default)]
 pub struct Players;
 
@@ -323,6 +323,10 @@ impl Players {
     }
 
     pub fn known(&self) -> Vec<Player> {
+        vec![]
+    }
+
+    pub fn devices(&self) -> Vec<Device> {
         vec![]
     }
 }

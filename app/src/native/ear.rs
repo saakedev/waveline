@@ -1,7 +1,8 @@
-//! Hears what this computer plays, the moment it plays it: all of it, one app alone, or the microphone.
+//! Hears what this computer plays, the moment it plays it: all of it, one app alone, the microphone, or whatever else is
+//! plugged in.
 //! Nothing is recorded or kept: only the last tenth of a second is held, and the next one writes over it.
 
-use crate::sound::{Player, Source, State, Trouble, RATE};
+use crate::sound::{Device, Player, Source, State, Trouble, RATE};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -109,10 +110,20 @@ struct Hearer {
     hear: Box<dyn Fn(&[f32]) + Send>,
 }
 
-/// The apps that can be listened to alone, the ones that play first.
+/// Some devices have many lines, a mixer eight or ten. All of them count: the odd ones left, the even ones right.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn fold(sound: &[f32], lines: usize, into: &mut Vec<f32>) {
+    for moment in sound.chunks_exact(lines) {
+        let side = |first: usize| moment.iter().skip(first).step_by(2).sum::<f32>();
+        // A single line is heard on both sides.
+        into.extend(if lines == 1 { [moment[0]; 2] } else { [side(0), side(1)] });
+    }
+}
+
+/// The apps that can be listened to alone, the ones that play first, and what is plugged in.
 #[derive(Default)]
 pub struct Players {
-    found: Arc<Mutex<Vec<Player>>>,
+    found: Arc<Mutex<(Vec<Player>, Vec<Device>)>>,
     looked: Option<Instant>,
 }
 
@@ -123,7 +134,7 @@ impl Players {
             self.looked = Some(Instant::now());
             let place = self.found.clone();
             let _ = std::thread::Builder::new().name("players".into()).spawn(move || {
-                let found = platform::players();
+                let found = (platform::players(), platform::devices());
                 *open(&place) = found;
             });
         }
@@ -131,7 +142,11 @@ impl Players {
     }
 
     pub fn known(&self) -> Vec<Player> {
-        open(&self.found).clone()
+        open(&self.found).0.clone()
+    }
+
+    pub fn devices(&self) -> Vec<Device> {
+        open(&self.found).1.clone()
     }
 }
 
@@ -158,17 +173,20 @@ fn tone(hearer: &Hearer) {
 
 #[cfg(windows)]
 mod platform {
-    use super::{Hearer, Player, Source, State, RATE};
+    use super::{fold, Hearer, Player, Source, State, RATE};
+    use crate::sound::{Device, Way};
     use std::collections::HashMap;
     use std::sync::mpsc::{channel, Sender};
     use std::time::{Duration, Instant};
     use windows::core::{implement, Interface, Ref, Result, GUID, HRESULT, HSTRING, PWSTR};
-    use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_TIMEOUT};
+    use windows::Win32::Foundation::{CloseHandle, HANDLE, PROPERTYKEY, WAIT_TIMEOUT};
     use windows::Win32::Media::Audio::*;
     use windows::Win32::Media::KernelStreaming::WAVE_FORMAT_EXTENSIBLE;
     use windows::Win32::Media::Multimedia::KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
     use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
-    use windows::Win32::System::Com::StructuredStorage::{PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0, PROPVARIANT_0_0_0};
+    use windows::Win32::System::Com::StructuredStorage::{
+        PropVariantToStringAlloc, PropVariantToUInt32WithDefault, PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0, PROPVARIANT_0_0_0,
+    };
     use windows::Win32::System::Com::*;
     use windows::Win32::System::Diagnostics::ToolHelp::*;
     use windows::Win32::System::Threading::*;
@@ -179,6 +197,10 @@ mod platform {
     /// How often it checks that it still listens to the right thing.
     const LOOK: Duration = Duration::from_millis(500);
     const FLOAT: GUID = KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
+    /// What a device is called: `Line In (USB Audio)`.
+    const CALLED: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0), pid: 14 };
+    /// What it looks like: a microphone, a headset, a socket.
+    const LOOKS: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0x1da5d803_d492_4edd_8c23_e0c0ffee7f0e), pid: 0 };
 
     /// Listens until nobody wants it any more, and moves along: headphones in, speakers off, the app closed and opened.
     pub fn follow(source: &Source, hearer: &Hearer) {
@@ -203,7 +225,10 @@ mod platform {
 
     /// What it listens to, to notice when that is gone.
     enum Place {
-        Device(IMMDeviceEnumerator, EDataFlow, HSTRING),
+        /// The one Windows uses now, which can become another.
+        Usual(IMMDeviceEnumerator, EDataFlow, HSTRING),
+        /// The one somebody chose, for as long as it is plugged in.
+        Chosen(IMMDevice),
         Process(HANDLE),
     }
 
@@ -211,12 +236,14 @@ mod platform {
         place: Place,
         client: IAudioClient,
         capture: IAudioCaptureClient,
+        /// How many lines the sound comes in on.
+        lines: usize,
     }
 
     impl Tap {
         unsafe fn open(source: &Source) -> Result<Self> {
             let gone = || windows::core::Error::from_hresult(HRESULT(-1));
-            let (place, client, flags) = match source {
+            let (place, client, flags): (_, IAudioClient, _) = match source {
                 Source::App(program) => {
                     let id = Processes::now()?.root_of(program).ok_or_else(gone)?;
                     let process = OpenProcess(PROCESS_SYNCHRONIZE, false, id)?;
@@ -230,10 +257,34 @@ mod platform {
                     let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
                     let device = devices.GetDefaultAudioEndpoint(flow, eConsole)?;
                     let id = name(&device)?;
-                    (Place::Device(devices, flow, id), device.Activate(CLSCTX_ALL, None)?, flags)
+                    (Place::Usual(devices, flow, id), device.Activate(CLSCTX_ALL, None)?, flags)
+                }
+                Source::Device(wanted) => {
+                    let device = plugged_in(wanted).ok_or_else(gone)?;
+                    if wanted.way != Way::Out {
+                        // Asked for only two, Windows would leave out what it can't place, such as the way back from a mixer.
+                        if let Some(tap) = Self::open_lines(&device) {
+                            return Ok(tap);
+                        }
+                    }
+                    let client = device.Activate(CLSCTX_ALL, None)?;
+                    (Place::Chosen(device), client, if wanted.way == Way::Out { AUDCLNT_STREAMFLAGS_LOOPBACK } else { 0 })
                 }
             };
-            let format = stereo(RATE);
+            Self::begin(place, client, flags, &stereo(RATE))
+        }
+
+        /// Every line of a device that has more than two.
+        unsafe fn open_lines(device: &IMMDevice) -> Option<Self> {
+            let client: IAudioClient = device.Activate(CLSCTX_ALL, None).ok()?;
+            let mix = client.GetMixFormat().ok()?;
+            let (lines, long) = ((*mix).nChannels, (*mix).cbSize);
+            let mask = if long >= 22 { (*mix.cast::<WAVEFORMATEXTENSIBLE>()).dwChannelMask } else { 0 };
+            CoTaskMemFree(Some(mix.cast()));
+            (lines > 2).then(|| Self::begin(Place::Chosen(device.clone()), client, 0, &floats(RATE, lines, mask)).ok())?
+        }
+
+        unsafe fn begin(place: Place, client: IAudioClient, flags: u32, format: &WAVEFORMATEXTENSIBLE) -> Result<Self> {
             client.Initialize(
                 AUDCLNT_SHAREMODE_SHARED,
                 flags | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
@@ -245,7 +296,7 @@ mod platform {
             )?;
             let capture = client.GetService()?;
             client.Start()?;
-            Ok(Self { place, client, capture })
+            Ok(Self { place, client, capture, lines: format.Format.nChannels.into() })
         }
 
         /// Comes back when nobody listens any more, or when the sound should be looked for again.
@@ -272,7 +323,8 @@ mod platform {
 
         unsafe fn gone(&self) -> bool {
             match &self.place {
-                Place::Device(devices, flow, id) => {
+                Place::Chosen(device) => device.GetState().is_ok_and(|state| state != DEVICE_STATE_ACTIVE),
+                Place::Usual(devices, flow, id) => {
                     devices.GetDefaultAudioEndpoint(*flow, eConsole).and_then(|device| name(&device)).is_ok_and(|now| now != *id)
                 }
                 Place::Process(process) => WaitForSingleObject(*process, 0) != WAIT_TIMEOUT,
@@ -283,11 +335,16 @@ mod platform {
             while self.capture.GetNextPacketSize()? > 0 {
                 let (mut data, mut frames, mut flags) = (std::ptr::null_mut(), 0, 0);
                 self.capture.GetBuffer(&mut data, &mut frames, &mut flags, None, None)?;
-                let count = frames as usize * 2;
+                let frames_here = frames as usize;
                 if flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 || data.is_null() {
-                    heard.resize(heard.len() + count, 0.0);
+                    heard.resize(heard.len() + frames_here * 2, 0.0);
                 } else {
-                    heard.extend_from_slice(std::slice::from_raw_parts(data.cast::<f32>(), count));
+                    let sound = std::slice::from_raw_parts(data.cast::<f32>(), frames_here * self.lines);
+                    if self.lines == 2 {
+                        heard.extend_from_slice(sound);
+                    } else {
+                        fold(sound, self.lines, heard);
+                    }
                 }
                 self.capture.ReleaseBuffer(frames)?;
             }
@@ -432,6 +489,52 @@ mod platform {
         Ok(())
     }
 
+    /// Everything that is plugged in and switched on, what comes in first.
+    pub fn devices() -> Vec<Device> {
+        // SAFETY: called from threads of our own, where setting COM up twice does no harm.
+        unsafe {
+            let ours = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
+            let mut found: Vec<Device> = [eCapture, eRender].into_iter().filter_map(|flow| every(flow).ok()).flatten().map(|(_, device)| device).collect();
+            if ours {
+                CoUninitialize();
+            }
+            // Sockets before microphones, and then by name.
+            found.sort_by_key(|device| (device.way == Way::Out, device.way == Way::Room, device.name.to_lowercase()));
+            found
+        }
+    }
+
+    unsafe fn every(flow: EDataFlow) -> Result<Vec<(IMMDevice, Device)>> {
+        let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        let all = devices.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
+        Ok((0..all.GetCount()?).filter_map(|i| all.Item(i).ok()).filter_map(|device| described_as(&device, flow).ok().map(|about| (device, about))).collect())
+    }
+
+    unsafe fn described_as(device: &IMMDevice, flow: EDataFlow) -> Result<Device> {
+        let about = device.OpenPropertyStore(STGM_READ)?;
+        let called = PropVariantToStringAlloc(&about.GetValue(&CALLED)?)?;
+        let words = called.to_hstring().to_string();
+        CoTaskMemFree(Some(called.as_ptr().cast()));
+        // Whatever Windows does not know the looks of may well be a microphone.
+        let looks = about.GetValue(&LOOKS).map_or(UnknownFormFactor.0 as u32, |looks| PropVariantToUInt32WithDefault(&looks, UnknownFormFactor.0 as u32));
+        let socket = [LineLevel, SPDIF, DigitalAudioDisplayDevice, UnknownDigitalPassthrough].iter().any(|kind| kind.0 as u32 == looks);
+        let way = if flow == eRender {
+            Way::Out
+        } else if socket {
+            Way::In
+        } else {
+            Way::Room
+        };
+        Ok(Device { id: name(device)?.to_string(), name: words, way })
+    }
+
+    /// The device somebody chose, or the one of the same name when it was plugged into another socket.
+    unsafe fn plugged_in(wanted: &Device) -> Option<IMMDevice> {
+        let mut all = every(if wanted.way == Way::Out { eRender } else { eCapture }).ok()?;
+        let at = all.iter().position(|(_, device)| device.id == wanted.id).or_else(|| all.iter().position(|(_, device)| device.is(wanted)))?;
+        Some(all.swap_remove(at).0)
+    }
+
     /// The name an app gives itself, or the one of its file.
     unsafe fn called(id: u32, program: &str) -> String {
         let path = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id).ok().and_then(|process| {
@@ -477,19 +580,23 @@ mod platform {
     }
 
     pub fn stereo(rate: u32) -> WAVEFORMATEXTENSIBLE {
+        // Front left and front right.
+        floats(rate, 2, 3)
+    }
+
+    fn floats(rate: u32, lines: u16, mask: u32) -> WAVEFORMATEXTENSIBLE {
         WAVEFORMATEXTENSIBLE {
             Format: WAVEFORMATEX {
                 wFormatTag: WAVE_FORMAT_EXTENSIBLE as u16,
-                nChannels: 2,
+                nChannels: lines,
                 nSamplesPerSec: rate,
-                nAvgBytesPerSec: rate * 8,
-                nBlockAlign: 8,
+                nAvgBytesPerSec: rate * 4 * u32::from(lines),
+                nBlockAlign: 4 * lines,
                 wBitsPerSample: 32,
                 cbSize: 22,
             },
             Samples: WAVEFORMATEXTENSIBLE_0 { wValidBitsPerSample: 32 },
-            // Front left and front right.
-            dwChannelMask: 3,
+            dwChannelMask: mask,
             SubFormat: FLOAT,
         }
     }
@@ -498,10 +605,34 @@ mod platform {
 #[cfg(not(windows))]
 mod platform {
     use super::{Hearer, Player, Source, State};
+    use crate::sound::Device;
     pub fn follow(_: &Source, hearer: &Hearer) {
         (hearer.tell)(State::Waiting);
     }
     pub fn players() -> Vec<Player> {
         vec![]
+    }
+    pub fn devices() -> Vec<Device> {
+        vec![]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fold;
+
+    #[test]
+    fn every_line_is_heard() {
+        let folded = |sound: &[f32], lines| {
+            let mut into = vec![];
+            fold(sound, lines, &mut into);
+            into
+        };
+        assert_eq!(folded(&[0.5, -0.25], 1), [0.5, 0.5, -0.25, -0.25]);
+        // The third pair of a mixer, which nothing else plays on.
+        assert_eq!(folded(&[0.0, 0.0, 0.0, 0.0, 0.75, -0.5], 6), [0.75, -0.5]);
+        assert_eq!(folded(&[0.25, 0.0, 0.5], 3), [0.75, 0.0]);
+        // What is not whole yet waits for nobody.
+        assert_eq!(folded(&[1.0; 5], 4).len(), 2);
     }
 }

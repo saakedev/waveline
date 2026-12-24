@@ -275,7 +275,13 @@ pub fn rainbow(ui: &Ui, area: Rect, radius: f32, stops: &Stops) {
 
 /// One of the ways to begin, or a row in a list: a sign, a name and a word about it.
 pub fn row(ui: &Ui, area: Rect, icon: Icon, name: &str, about: &str, on: bool, now: Color32) -> Response {
-    let response = press_on(ui, area, ("row", name), name, on);
+    row_as(ui, area, name, icon, name, about, on, now)
+}
+
+/// The same for a list in which two can have the same name.
+#[allow(clippy::too_many_arguments)]
+pub fn row_as(ui: &Ui, area: Rect, id: &str, icon: Icon, name: &str, about: &str, on: bool, now: Color32) -> Response {
+    let response = press_on(ui, area, ("row", id), name, on);
     let warm = warmth(ui, &response);
     ui.painter().rect_filled(area, 14.0, if on { WHITE } else { film(0.07 * warm) });
     let (words, faint) = if on { (INK, INK.gamma_multiply(0.7)) } else { (mix(SOFT, WHITE, warm), FAINT) };

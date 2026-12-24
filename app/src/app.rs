@@ -8,7 +8,7 @@ use crate::here::store::Store;
 use crate::here::told::Told;
 use crate::playing::{Cover, Press, Song};
 use crate::songs::Songs;
-use crate::sound::{Player, Source, State, Trouble, RATE};
+use crate::sound::{Device, Player, Source, State, Trouble, RATE};
 use stage::lights::Stops;
 use stage::skins::Skin;
 use stage::{Engine, Frame};
@@ -229,12 +229,9 @@ impl App {
             return app;
         }
         // Somebody who opened it to see the music has already said so once.
-        match app.show.settings.hears.clone().as_str() {
-            "" => {}
-            // Where somebody is asked first, that must not happen out of nowhere.
-            _ if ASKS => {}
-            "everything" => app.listen(Source::Everything),
-            program => app.listen(Source::App(program.to_string())),
+        // Where somebody is asked first, that must not happen out of nowhere.
+        if let Some(source) = Source::from_kept(&app.show.settings.hears).filter(|_| !ASKS) {
+            app.listen(source);
         }
         app
     }
@@ -349,13 +346,8 @@ impl App {
         self.songs.pause();
         self.own = false;
         self.hearing.borrow_mut().forget();
-        let (only, hears) = match source {
-            Source::Everything => (None, "everything".to_string()),
-            Source::App(program) => (Some(program.clone()), program.clone()),
-            Source::Tab | Source::Here | Source::Microphone => (None, String::new()),
-        };
-        self.desk.press(Press::Only(only));
-        self.show.settings.hears = hears;
+        self.desk.press(Press::Only(if let Source::App(program) = source { Some(program.clone()) } else { None }));
+        self.show.settings.hears = source.kept();
         self.live.set(true);
         self.silent = 0.0;
         self.song = None;
@@ -432,6 +424,11 @@ impl App {
         self.players.look()
     }
 
+    /// What is plugged in and can be listened to.
+    pub fn devices(&self) -> Vec<Device> {
+        self.players.devices()
+    }
+
     /// What an app is called, by the name of its program.
     pub fn called(&self, program: &str) -> String {
         let known = self.players.known().into_iter().find(|player| player.program == program);
@@ -464,13 +461,16 @@ impl App {
             Source::Tab => ("Listening to a tab".to_string(), "there".to_string()),
             Source::Here => ("Spotify".to_string(), String::new()),
             Source::Microphone => ("Listening to the microphone".to_string(), String::new()),
+            Source::Device(device) => (format!("Listening to {}", device.parts().0), "there".to_string()),
         };
         let waits = self.ear.state() == State::Waiting;
         let detail = match source {
             Source::App(program) if waits => format!("{} isn’t open yet. Open it, press play and it lights up.", self.called(program)),
             Source::Microphone if waits => "No microphone was found. Connect one and it carries on.".to_string(),
+            Source::Device(device) if waits => format!("{} isn’t plugged in. Connect it and it carries on.", device.parts().0),
             Source::Everything if waits => "No speakers or headphones were found. Connect some and it carries on.".to_string(),
             Source::Microphone if self.silent > 3.0 => "It’s quiet in here.".to_string(),
+            Source::Device(_) if self.silent > 3.0 && source.comes_in() => "Nothing comes in yet. Play something into it and it lights up.".to_string(),
             Source::Here if self.silent > 3.0 => "Choose something to play.".to_string(),
             _ if self.silent > 3.0 => format!("Nothing is playing yet. Press play {there} and it lights up."),
             _ => "Live".to_string(),
@@ -547,7 +547,7 @@ impl App {
         self.stops = engine.stops();
         self.silent = if self.live.get() && self.frame.level < 0.004 { self.silent + self.frame.dt } else { 0.0 };
         self.song =
-            if self.is_own() { self.songs.song() } else { self.desk.now().filter(|_| self.live.get() && self.ear.source() != Some(&Source::Microphone)) };
+            if self.is_own() { self.songs.song() } else { self.desk.now().filter(|_| self.live.get() && !self.ear.source().is_some_and(Source::comes_in)) };
         let now = self.song.clone().filter(|song| song.playing);
         if let Some(song) = &self.song {
             // The cover can come a moment after the name.
