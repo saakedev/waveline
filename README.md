@@ -1,10 +1,10 @@
-<a href="https://studio.saake.dev/waveline/"><img src="docs/images/hero.webp" width="100%" alt="Waveline: see what you’re hearing. A planet of light moves with a song and changes from fire to acid, gold, northern lights, water and ghosts."></a>
+<a href="https://wavelineapp.com/"><img src="docs/images/hero.webp" width="100%" alt="Waveline: see what you’re hearing. A planet of light moves with a song and changes from fire to acid, gold, northern lights, water and ghosts."></a>
 
 <h1 align="center">Waveline</h1>
 
 <p align="center">
   <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><img src="docs/images/download.png" height="52" alt="Download for Windows"></a>&nbsp;
-  <a href="https://studio.saake.dev/waveline/"><img src="docs/images/try.png" height="52" alt="Try it in your browser"></a>
+  <a href="https://wavelineapp.com/"><img src="docs/images/try.png" height="52" alt="Try it in your browser"></a>
 </p>
 
 <p align="center">

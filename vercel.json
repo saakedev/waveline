@@ -5,6 +5,6 @@
   "buildCommand": "",
   "outputDirectory": "public",
   "redirects": [
-    { "source": "/(.*)", "has": [{ "type": "host", "value": "waveline.vercel.app" }], "destination": "https://studio.saake.dev/waveline/", "permanent": false }
+    { "source": "/(.*)", "has": [{ "type": "host", "value": "waveline.vercel.app" }], "destination": "https://wavelineapp.com/", "permanent": false }
   ]
 }

@@ -3,6 +3,6 @@
 
 **Have Waveline already?** From 1.2 on it updates by itself. Coming from an older one, open the file below once.
 
-**New here?** Download `Waveline-Setup.exe` and open it. No account, nothing else to install. It is made and tested on Windows 11. It is not signed yet, so Windows may say it protected your PC: press **More info**, then **Run anyway**. Or [try it in the browser](https://studio.saake.dev/waveline/).
+**New here?** Download `Waveline-Setup.exe` and open it. No account, nothing else to install. It is made and tested on Windows 11. It is not signed yet, so Windows may say it protected your PC: press **More info**, then **Run anyway**. Or [try it in the browser](https://wavelineapp.com/).
 
 Waveline moves fast and can flash. It holds large flashes back, which lowers the risk for people with photosensitive epilepsy but does not remove it.
