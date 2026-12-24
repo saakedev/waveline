@@ -41,7 +41,7 @@ fn unpack(text: &[u16]) -> Vec<PathBuf> {
 }
 
 #[cfg(windows)]
-pub use platform::{already, Clock};
+pub use platform::{already, end_other, Clock};
 
 #[cfg(windows)]
 mod platform {
@@ -51,10 +51,10 @@ mod platform {
     use std::sync::mpsc::{channel, Receiver, Sender};
     use std::sync::{Arc, Mutex, PoisonError};
     use windows::core::{w, HSTRING, PCWSTR};
-    use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, WPARAM};
+    use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, WPARAM};
     use windows::Win32::System::DataExchange::COPYDATASTRUCT;
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::System::Threading::CreateMutexW;
+    use windows::Win32::System::Threading::{CreateMutexW, OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
     use windows::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT};
     use windows::Win32::UI::Shell::{Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW};
     use windows::Win32::UI::WindowsAndMessaging::*;
@@ -62,10 +62,27 @@ mod platform {
     /// A test must never talk to the Waveline somebody uses, so it goes by another name.
     const NAME: PCWSTR = if cfg!(feature = "rehearsal") { w!("WavelineRehearsal") } else { w!("saake.dev.Waveline") };
     const PLACES: usize = 0x5741_5645;
+    const END: usize = 0x5741_5646;
     /// Something happened to the icon, and something about it changed.
     const ICON: u32 = WM_APP + 1;
     const CHANGED: u32 = WM_APP + 2;
     const SAY: u32 = WM_APP + 3;
+
+    /// Asks the Waveline that is open to end, and waits until it has, so that another can take its place.
+    pub fn end_other() {
+        // SAFETY: the letter outlives the call, and what is opened is closed again.
+        unsafe {
+            let Ok(other) = FindWindowW(NAME, None) else { return };
+            let mut whose = 0;
+            GetWindowThreadProcessId(other, Some(&raw mut whose));
+            let Ok(process) = OpenProcess(PROCESS_SYNCHRONIZE, false, whose) else { return };
+            let letter = COPYDATASTRUCT { dwData: END, cbData: 0, lpData: std::ptr::null_mut() };
+            SendMessageTimeoutW(other, WM_COPYDATA, WPARAM(0), LPARAM(&raw const letter as isize), SMTO_ABORTIFHUNG, 3000, None);
+            // A video that is being saved may still take a moment.
+            WaitForSingleObject(process, 12_000);
+            let _ = CloseHandle(process);
+        }
+    }
 
     /// Whether Waveline is open already. Then that one gets what this one was opened with, and comes up.
     pub fn already(given: &[PathBuf], quiet: bool) -> bool {
@@ -308,6 +325,9 @@ mod platform {
                         let long = letter.cbData as usize / 2;
                         let places = if long == 0 { vec![] } else { unpack(std::slice::from_raw_parts(letter.lpData.cast::<u16>(), long)) };
                         call(if places.is_empty() { Call::Up } else { Call::Given(places) });
+                    }
+                    if letter.dwData == END {
+                        call(Call::Quit);
                     }
                     return LRESULT(1);
                 }

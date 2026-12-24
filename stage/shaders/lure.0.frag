@@ -135,12 +135,22 @@ float scars(vec3 hp) {
   return s1 + s2 + s3;
 }
 
-vec3 toHead(vec3 p) {
-  vec3 q = (p - headPos) / headScale;
-  q = rotZ(-headRot.z) * q;
-  q = rotX(-headRot.x) * q;
-  q = rotY(-headRot.y) * q;
-  return q;
+// Which way the head and the jaw are turned, and the plane the stalk lies in: the same for every step of every ray.
+mat3 headTurn, jawTurn, jawBack;
+vec3 stalkSide;
+void prepare() {
+  headTurn = rotY(-headRot.y) * rotX(-headRot.x) * rotZ(-headRot.z);
+  jawTurn = rotX(-jawOpen * .78);
+  jawBack = rotX(jawOpen * .78);
+  vec3 across = cross(bulbPos - stalkBase, vec3(0., stalkArc, .24));
+  stalkSide = across / max(length(across), 1e-5);
+}
+
+vec3 toHead(vec3 p) { return headTurn * ((p - headPos) / headScale); }
+
+// No tooth of a row and no gum is nearer than this. It costs next to nothing, and most of the time it is enough.
+float rowAway(vec3 p, float rx, float rz, float yBase, float reach, float thick) {
+  return max(abs(length(vec2(p.x / rx, p.z / rz)) - 1.) * min(rx, rz) - thick, abs(p.y - yBase) - reach);
 }
 
 // Returns vec3(dist, matId, aux): 0 skin, 1 tooth, 2 eye, 3 stalk, 4 gum, 5 torn membrane
@@ -179,16 +189,19 @@ vec3 mapPredator(vec3 p) {
   head = smin(head, upLid, .048);
   head = smin(head, lowLid, .048);
 
-  // Warty, deeply folded, scarred real anglerfish skin relief!
-  vec3 w = h * 3.1 + .65 * sin(h.yzx * 2.8 + .7);
-  float folds = (sin(w.y * 4.8 + w.z * 2.4) * sin(w.x * 3.6 - w.y * 2.0)) * .042 * smoothstep(-1.1, .75, h.z);
-  float sc = scars(h);
-  head += folds + warts3(h) * 1.35 * smoothstep(-1.2, .7, h.z) - sc * .036;
+  // Warty, deeply folded, scarred real anglerfish skin relief! From far away it makes no difference.
+  float sc = 0.;
+  if (head < .8) {
+    vec3 w = h * 3.1 + .65 * sin(h.yzx * 2.8 + .7);
+    float folds = (sin(w.y * 4.8 + w.z * 2.4) * sin(w.x * 3.6 - w.y * 2.0)) * .042 * smoothstep(-1.1, .75, h.z);
+    sc = scars(h);
+    head += folds + warts3(h) * 1.35 * smoothstep(-1.2, .7, h.z) - sc * .036;
+  }
 
   // Massive hinged angular lower mandible swinging WIDE downward
   vec3 hinge = vec3(0., -.18, -.62);
   vec3 jp = h - hinge;
-  jp = rotX(-jawOpen * .78) * jp;
+  jp = jawTurn * jp;
   jp += hinge;
   vec3 jm = vec3(abs(jp.x), jp.yz);
 
@@ -198,26 +211,32 @@ vec3 mapPredator(vec3 p) {
   float jaw = smin(smin(lowerRim, lowerSide, .15), chin, .17);
   float lowerCav = ellip(jp - vec3(0., -.14, .22), vec3(.89, .46, 1.18));
   jaw = smax(jaw, -lowerCav, .12);
-  vec3 jw = jp * 4.0 + .6 * sin(jp.zxy * 3.2 + .5);
-  jaw += (sin(jw.y * 4.6 + jw.z * 2.9) * sin(jw.x * 3.7)) * .022 * smoothstep(-.5, .98, jp.z) + warts3(jp) * 1.15;
+  if (jaw < .8) {
+    vec3 jw = jp * 4.0 + .6 * sin(jp.zxy * 3.2 + .5);
+    jaw += (sin(jw.y * 4.6 + jw.z * 2.9) * sin(jw.x * 3.7)) * .022 * smoothstep(-.5, .98, jp.z) + warts3(jp) * 1.15;
+  }
 
   vec3 res = vec3(smin(head, jaw, .08), 0., sc);
 
   // Smooth taut torn fleshy ligaments stretching across the gaping jaw corner (ZERO flat-plane artifacts!)
   vec3 upCorner1 = vec3(.84, .02, -.04);
-  vec3 loCorner1 = hinge + rotX(jawOpen * .78) * (vec3(.88, -.36, -.02) - hinge);
+  vec3 loCorner1 = hinge + jawBack * (vec3(.88, -.36, -.02) - hinge);
   float lig1 = coneSeg(m, upCorner1, loCorner1, .028, .018);
   vec3 upCorner2 = vec3(.94, -.04, -.26);
-  vec3 loCorner2 = hinge + rotX(jawOpen * .78) * (vec3(.98, -.30, -.28) - hinge);
+  vec3 loCorner2 = hinge + jawBack * (vec3(.98, -.30, -.28) - hinge);
   float lig2 = coneSeg(m, upCorner2, loCorner2, .036, .024);
   float lig = min(lig1, lig2);
   if (lig < res.x) res = vec3(lig, 5., .75);
 
   // Swollen scalloped wet gum mounds smoothly fused under the tooth sockets (matId = 4)
-  float ug = gumRidge(h, .82, .82, .13, 1.3);
-  if (ug < res.x) res = vec3(ug, 4., 1.);
-  float lg = gumRidge(jp, .90, 1.04, -.41, 7.1);
-  if (lg < res.x) res = vec3(lg, 4., 0.);
+  if (rowAway(h, .82, .82, .13, .1, .13) < res.x) {
+    float ug = gumRidge(h, .82, .82, .13, 1.3);
+    if (ug < res.x) res = vec3(ug, 4., 1.);
+  }
+  if (rowAway(jp, .90, 1.04, -.41, .1, .13) < res.x) {
+    float lg = gumRidge(jp, .90, 1.04, -.41, 7.1);
+    if (lg < res.x) res = vec3(lg, 4., 0.);
+  }
 
   // Deep wet cloudy blind eyeball with moving pupil (matId = 2)
   vec3 eyePos = eyeC + vec3(.028, -.004, .016);
@@ -225,12 +244,18 @@ vec3 mapPredator(vec3 p) {
   if (eye < res.x) res = vec3(eye, 2., h.x >= 0. ? 1. : -1.);
 
   // Glassy, crooked, uneven, partly-broken viperfish fangs (matId = 1)
-  vec2 ut = toothRow(h, .82, .82, .14, -1., 14., .60, .023, 2.3, .08, .38);
-  if (ut.x < res.x) res = vec3(ut.x, 1., ut.y);
-  vec2 lt = toothRow(jp, .90, 1.04, -.42, 1., 12., .80, .027, 13.7, .16, .44);
-  if (lt.x < res.x) res = vec3(lt.x, 1., lt.y);
-  vec2 ut2 = toothRow(h, .60, .60, .20, -1., 9., .40, .017, 29.1, -.04, .28);
-  if (ut2.x < res.x) res = vec3(ut2.x, 1., ut2.y);
+  if (rowAway(h, .82, .82, .14, .90, .55) < res.x) {
+    vec2 ut = toothRow(h, .82, .82, .14, -1., 14., .60, .023, 2.3, .08, .38);
+    if (ut.x < res.x) res = vec3(ut.x, 1., ut.y);
+  }
+  if (rowAway(jp, .90, 1.04, -.42, 1.20, .60) < res.x) {
+    vec2 lt = toothRow(jp, .90, 1.04, -.42, 1., 12., .80, .027, 13.7, .16, .44);
+    if (lt.x < res.x) res = vec3(lt.x, 1., lt.y);
+  }
+  if (rowAway(h, .60, .60, .20, .60, .40) < res.x) {
+    vec2 ut2 = toothRow(h, .60, .60, .20, -1., 9., .40, .017, 29.1, -.04, .28);
+    if (ut2.x < res.x) res = vec3(ut2.x, 1., ut2.y);
+  }
 
   return vec3(res.x * headScale, res.y, res.z);
 }
@@ -253,6 +278,8 @@ float mapStalk(vec3 p) {
 
 vec3 mapAll(vec3 p) {
   vec3 d = mapPredator(p);
+  // It is bent, but it lies flat.
+  if (abs(dot(p - stalkBase, stalkSide)) - .017 > d.x) return d;
   float s = mapStalk(p);
   if (s < d.x) d = vec3(s, 3., 0.);
   return d;
@@ -299,6 +326,7 @@ vec3 calcThroatNormal(vec3 p) {
 }
 
 void main() {
+  prepare();
   vec2 sp = pixel() / size * 2. - 1.;
   sp.x *= aspect;
   sp += shake * .018;

@@ -22,6 +22,7 @@ studio = { path = "../studio", features = ["files"] }
 egui = { version = "0.38.1", default-features = false }
 egui_glow = "0.38.1"
 glow = "0.17"
+serde_json = "1"
 web-time = "1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -35,7 +36,6 @@ rfd = "0.18"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"
-serde_json = "1"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = [
@@ -57,23 +57,30 @@ web-sys = { version = "0.3", features = [
 [target.'cfg(windows)'.dependencies]
 windows-core = "0.62"
 windows = { version = "0.62", features = [
+  "Devices_Enumeration",
+  "Devices_Lights",
   "Foundation",
+  "Foundation_Collections",
   "Media",
   "Media_Control",
   "Storage_Streams",
+  "UI",
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
   "Win32_Media_Audio",
   "Win32_Media_KernelStreaming",
   "Win32_Media_MediaFoundation",
   "Win32_Media_Multimedia",
+  "Win32_Networking_WinHttp",
   "Win32_Security",
+  "Win32_Security_Cryptography",
   "Win32_Storage_FileSystem",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_DataExchange",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_LibraryLoader",
+  "Win32_System_Memory",
   "Win32_System_Power",
   "Win32_System_Registry",
   "Win32_System_SystemInformation",

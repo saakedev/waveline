@@ -3,9 +3,12 @@
 
 use super::super::away::{self, Away, Room, Turn};
 use super::super::backdrop::{busy, room, Backdrop, Often};
+use super::super::before::{Before, NOTHING};
 use super::super::clock::{Call, Clock, Now};
+use super::super::lamps::{self, Lamps};
+use super::super::newer::{Newer, Watch};
 use super::Open;
-use crate::app::{Ask, Panel, Wish};
+use crate::app::{Ask, Note, Offer, Panel};
 use crate::keys::Do;
 use glutin::context::PossiblyCurrentGlContext;
 use std::time::{Duration, Instant};
@@ -38,6 +41,9 @@ struct Was {
 pub struct Around {
     pub backdrop: Option<Backdrop>,
     pub clock: Option<Clock>,
+    pub lamps: Option<Lamps>,
+    watch: Option<Watch>,
+    newer: Option<Newer>,
     /// The window is closed, and Waveline goes on without it.
     pub closed: bool,
     away: Away,
@@ -56,10 +62,15 @@ pub struct Around {
 }
 
 impl Around {
-    pub fn new(clock: Option<Clock>, closed: bool) -> Self {
+    /// `hung` says that there was a wallpaper last time. Then it is worth waiting for the desktop, which may not be there yet
+    /// right after somebody signed in.
+    pub fn new(clock: Option<Clock>, closed: bool, hung: bool) -> Self {
         Self {
             backdrop: None,
             clock,
+            lamps: None,
+            watch: None,
+            newer: None,
             closed,
             away: Away::default(),
             back: None,
@@ -67,10 +78,15 @@ impl Around {
             busy: false,
             look: Often::new(Duration::from_secs(1)),
             again: Often::new(Duration::from_secs(3)),
-            hung: false,
+            hung,
             said: false,
             next: Instant::now(),
         }
+    }
+
+    /// Whether this Waveline can put a newer one in its place.
+    pub fn can_renew(&self) -> bool {
+        folder().is_some()
     }
 
     /// Somebody can see the wallpaper, and the computer has nothing more important to do.
@@ -84,6 +100,14 @@ impl Around {
         self.next = (self.next + Duration::from_secs_f64(1.0 / pace)).clamp(now, now + Duration::from_millis(50));
         std::thread::sleep(self.next - now);
     }
+}
+
+/// Where a newer Waveline would wait.
+fn folder() -> Option<std::path::PathBuf> {
+    #[cfg(windows)]
+    return super::super::install::newer();
+    #[cfg(not(windows))]
+    None
 }
 
 impl Open {
@@ -107,6 +131,8 @@ impl Open {
         }
         self.paper();
         self.empty_room();
+        self.light_up();
+        self.look_for_newer();
         // Neither a question nor a list has room in the small player.
         if self.app.home.small && (self.app.ask.is_some() || self.app.panel != Panel::None) {
             self.small();
@@ -131,6 +157,7 @@ impl Open {
                 ("end", _) => self.closing = true,
                 ("call", "window") => self.answer(Call::Window),
                 ("call", "close") => self.close(),
+                ("lamps", _) => println!("glowing: {:?}", self.app.home.lamps),
                 ("call", "small") => self.answer(Call::Small),
                 ("call", "backdrop") => self.answer(Call::Backdrop),
                 ("call", "play") => self.answer(Call::Play),
@@ -174,7 +201,7 @@ impl Open {
                     self.small();
                 }
             }
-            Call::Before => self.app.wishes.push(Wish::Before),
+            Call::Before => self.app.save_before(),
             Call::Quit => self.closing = true,
             Call::Given(places) => {
                 self.come_up();
@@ -246,6 +273,64 @@ impl Open {
         let _ = self.context.make_current(&self.surface);
     }
 
+    /// Looks for a newer Waveline, and says so once when there is one.
+    fn look_for_newer(&mut self) {
+        if self.app.home.updates && self.app.show.settings.own.newer && self.around.watch.is_none() {
+            self.around.watch = folder().and_then(Watch::new);
+        }
+        let Some(newer) = self.around.watch.as_ref().and_then(Watch::ready) else { return };
+        let text = format!("Waveline {} is ready.", newer.version);
+        self.app.home.newer = Some(newer.version.clone());
+        self.around.newer = Some(newer);
+        self.app.note = Some(Note { text, until: Instant::now() + Duration::from_secs(12), offer: Some(Offer::Renew) });
+    }
+
+    /// Starts the newer one, which waits until this one has ended, takes its place and opens.
+    pub fn renew(&mut self) {
+        let Some(newer) = &self.around.newer else { return };
+        if cfg!(feature = "rehearsal") {
+            println!("would open {}", newer.file.display());
+            self.closing = true;
+            return;
+        }
+        match std::process::Command::new(&newer.file).spawn() {
+            Ok(_) => self.closing = true,
+            Err(why) => {
+                eprintln!("the newer one did not open: {why}");
+                self.app.say("The update could not start. You can get it from the website instead.");
+            }
+        }
+    }
+
+    pub fn starts(&mut self, on: bool) {
+        #[cfg(windows)]
+        if super::super::install::set_starts(on).is_ok() {
+            self.app.home.starts = on;
+        } else {
+            self.app.say("Windows did not allow that.");
+        }
+        #[cfg(not(windows))]
+        let _ = on;
+    }
+
+    /// Has the lights of the computer follow the scene for as long as there is music.
+    fn light_up(&mut self) {
+        let wanted = self.app.show.settings.own.lamps && self.app.is_on();
+        if wanted != self.around.lamps.is_some() {
+            self.around.lamps = if wanted { Lamps::new().ok() } else { None };
+        }
+        let frame = &self.app.frame;
+        self.app.home.lamps = self
+            .around
+            .lamps
+            .as_ref()
+            .map(|lamps| {
+                lamps.aim(lamps::glow(&self.app.stops, &frame.spectrum, if frame.signal { frame.level } else { 0.0 }));
+                lamps.found()
+            })
+            .unwrap_or_default();
+    }
+
     /// Takes the screen when there is music and nobody is there, and gives it back.
     fn empty_room(&mut self) {
         let dt = self.last.elapsed().as_secs_f64().min(0.5);
@@ -291,6 +376,59 @@ impl Open {
                 self.window.set_window_level(WindowLevel::Normal);
             }
             None => {}
+        }
+    }
+
+    /// Keeps the last thirty seconds, for as long as somebody wants that.
+    pub fn look_back(&mut self, picture: Option<(Option<glow::Framebuffer>, [i32; 2])>, now: Instant) {
+        let (wanted, tall) = (self.app.show.settings.own.before, self.app.show.settings.own.tall);
+        if self.before.as_ref().is_some_and(|before| !wanted || before.tall != tall) {
+            self.before = None;
+        }
+        // It begins with the first picture there is, not while nothing is on.
+        if let (true, None, Some(_), true) = (wanted, &self.before, picture, self.app.is_on()) {
+            match Before::new(self.engine.gl(), tall, self.app.songs.player.record()) {
+                Ok(before) => self.before = Some(before),
+                Err(why) => self.stop_looking_back(&why.to_string()),
+            }
+        }
+        let Some(before) = &mut self.before else {
+            self.app.home.kept = None;
+            return;
+        };
+        if let Some((from, size)) = picture.filter(|_| self.app.is_on()) {
+            before.take(from, size, now);
+        }
+        self.app.home.kept = Some(before.kept(now));
+        let Some(saved) = before.saved() else { return };
+        let words = match &saved.place {
+            Ok(_) => "The last 30 seconds are in your videos.",
+            Err(why) if why == NOTHING => "Nothing has been on yet. Play something first.",
+            Err(_) => "The last 30 seconds could not be saved.",
+        };
+        // Somebody who isn't looking at the window has to hear of it somewhere else.
+        if let Some(clock) = self.around.clock.as_ref().filter(|_| !self.window.has_focus()) {
+            clock.say(words);
+        }
+        match saved.place {
+            Err(why) if why != NOTHING => self.stop_looking_back(&why),
+            Err(_) => self.app.say(words),
+            place => self.app.clipped(place.map(Some), saved.silent),
+        }
+    }
+
+    fn stop_looking_back(&mut self, why: &str) {
+        eprintln!("the last seconds are not kept: {why}");
+        (self.before, self.app.show.settings.own.before) = (None, false);
+        self.app.say("The last 30 seconds could not be kept on this computer.");
+    }
+
+    pub fn save_before(&mut self) {
+        let place = super::clip::place(&self.app.clip_title());
+        if let (Some(before), Some(place)) = (&mut self.before, place) {
+            before.save(place);
+        } else {
+            self.app.say("Nothing has been on yet. Play something first.");
         }
     }
 

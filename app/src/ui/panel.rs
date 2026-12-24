@@ -322,14 +322,87 @@ fn home(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
         app.wishes.push(Wish::Small);
     }
 
-    y = part(y + 36.0 + 26.0, "Close button", "Next to the clock Waveline keeps playing, and one press brings it back.");
+    y = part(
+        y + 36.0 + 26.0,
+        "The last 30 seconds",
+        if app.home.keys[1] {
+            "Something looked great? Press B, or Ctrl Alt B in any app, and it is a video."
+        } else {
+            "Something looked great? Press B and it is a video."
+        },
+    );
+    let (pressed, mut end) = choose(y, &[("Remember them", own.before), ("Don’t", !own.before)]);
+    if let Some(at) = pressed {
+        app.show.settings.own.before = at == 0;
+    }
+    if app.home.kept.is_some_and(|kept| kept > 1.0) {
+        let (pressed, below) = signs(ui, Rect::from_min_max(pos2(left, end + 8.0), from.max), &[(Some(Icon::Clip), "Save them now", false)], face.now);
+        if pressed.is_some() {
+            app.wishes.push(Wish::Before);
+        }
+        end = below;
+    }
+
+    y = part(end + 26.0, "Shape of your videos", "Clips and the last 30 seconds, as large as Reels, Shorts and TikTok want them.");
+    let (pressed, end) = choose(y, &[("Wide", !own.tall), ("Tall, for phones", own.tall)]);
+    if let Some(at) = pressed.filter(|_| app.clip.is_none()) {
+        app.show.settings.own.tall = at == 1;
+    }
+
+    y = part(end + 26.0, "Keyboard and mouse lights", "They glow in the colours of the scene and move with the music, softly.");
+    let (pressed, mut end) = choose(y, &[("Glow along", own.lamps), ("Leave them", !own.lamps)]);
+    if let Some(at) = pressed {
+        app.show.settings.own.lamps = at == 0;
+    }
+    if own.lamps {
+        let words = if !app.is_on() {
+            "They start with the music.".to_string()
+        } else if app.home.lamps.is_empty() {
+            "No lights found yet. Waveline finds what Windows lists under Dynamic Lighting, and what Razer Synapse or OpenRGB looks after while it is open."
+                .to_string()
+        } else {
+            format!("Glowing now: {}.", app.home.lamps.join(", "))
+        };
+        end = text(ui, pos2(left, end + 10.0), room, SMALL, FAINT, &words);
+    }
+
+    y = part(end + 26.0, "Close button", "Next to the clock Waveline keeps playing, and one press brings it back.");
     let (pressed, end) = choose(y, &[("Closes Waveline", !own.stays), ("Moves it next to the clock", own.stays)]);
     if let Some(at) = pressed {
         app.show.settings.own.stays = at == 1;
     }
     let words =
         if app.home.keys[0] { "Ctrl Alt W opens and hides it from any app." } else { "Another app already uses Ctrl Alt W, so only the icon opens it." };
-    text(ui, pos2(left, end + 10.0), room, SMALL, FAINT, words)
+    let end = text(ui, pos2(left, end + 10.0), room, SMALL, FAINT, words);
+
+    y = part(end + 26.0, "Start with Windows", "It waits next to the clock and listens to what you listened to last.");
+    let starts = app.home.starts;
+    let (pressed, mut end) = choose(y, &[("Start with Windows", starts), ("Only when I open it", !starts)]);
+    if let Some(at) = pressed.filter(|at| (*at == 0) != starts) {
+        app.wishes.push(Wish::Starts(at == 0));
+    }
+
+    if app.home.updates {
+        y = part(
+            end + 26.0,
+            "Updates",
+            "Twice a day Waveline asks GitHub whether there is a newer version, and gets it ready. It only moves in when you say so.",
+        );
+        let (pressed, below) = choose(y, &[("Look for updates", own.newer), ("Don’t look", !own.newer)]);
+        if let Some(at) = pressed {
+            app.show.settings.own.newer = at == 0;
+        }
+        end = below;
+        if let Some(version) = app.home.newer.clone() {
+            let name = format!("Restart as Waveline {version}");
+            let (pressed, below) = choose(end + 8.0, &[(&name, false)]);
+            if pressed.is_some() {
+                app.wishes.push(Wish::Renew);
+            }
+            end = below;
+        }
+    }
+    text(ui, pos2(left, end + 16.0), room, SMALL, FAINT, concat!("Waveline ", env!("CARGO_PKG_VERSION")))
 }
 
 fn hear(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {

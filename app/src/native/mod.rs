@@ -4,6 +4,7 @@
 pub mod away;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub mod backdrop;
+pub mod before;
 pub mod choose;
 pub mod clip;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -13,6 +14,8 @@ pub mod desk;
 pub mod ear;
 #[cfg(windows)]
 pub mod install;
+pub mod lamps;
+pub mod newer;
 pub mod pads;
 pub mod pictures;
 pub mod player;

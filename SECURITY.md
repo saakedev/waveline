@@ -4,4 +4,4 @@ Please report a weakness privately, with [a security advisory](https://github.co
 
 The newest release is the one that gets fixes.
 
-**What Waveline can reach:** the page runs in the browser and has no server of its own. The Windows app hears what the computer plays and reads which song is on; both stay on the computer. It opens no website and reads no files other than the ones you open.
+**What Waveline can reach:** the page runs in the browser and has no server of its own. The Windows app hears what the computer plays and reads which song is on; both stay on the computer. It reads no files other than the ones you open. Twice a day it asks GitHub whether there is a newer version, downloads that and compares its SHA-256; it moves in only when you say so, and you can switch this off. When you let it colour your keyboard, it talks to Razer Synapse or OpenRGB on the same computer.

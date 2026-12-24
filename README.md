@@ -21,7 +21,7 @@
 | **[In the browser](https://studio.saake.dev/waveline/)**, Chrome or Edge on a computer | One tab, or the whole computer | Press **Listen to a tab** and leave the sound switched on in the window that opens |
 | **Any modern browser**, phones too | Your own files, the microphone or the built-in demos | Open a file, or press **Play a demo** |
 
-No account, no sign-up. The sound stays on your computer: nothing is uploaded, recorded or measured.
+No account, no sign-up. The sound stays on your computer: nothing is uploaded or measured. The app asks GitHub twice a day whether there is a newer version, and you can switch that off.
 
 The app is new and not signed yet, so Windows may say it protected your PC. **More info**, then **Run anyway** opens it.
 
@@ -32,7 +32,16 @@ The app is new and not signed yet, so Windows may say it protected your PC. **Mo
 - **TV mode.** Only the picture, over the whole screen, changing with the music. A second window can go on the TV while you keep the controls. Arrow keys work like a remote.
 - **Take a trip.** 15, 30 or 60 minutes that start gently, go a long way out and bring you back.
 - **Somebody may be standing there.** Only in the dark, and you can keep them out.
-- **Clips.** Save fifteen seconds as a video. Music that isn’t yours is left out of the sound.
+- **Clips.** Save fifteen seconds as a video, wide or tall. Music that isn’t yours is left out of the sound.
+
+The app for Windows also does this, all of it off until you switch it on:
+
+- **Living wallpaper.** The picture moves behind your desktop icons, and rests under windows and games.
+- **The screen while you’re away.** When music plays and nobody touches anything, it fills the screen. Move the mouse and everything is as you left it.
+- **The last 30 seconds.** Something looked great? Press **B**, or **Ctrl Alt B** in any app, and it is a video.
+- **Small player.** Press **W**. It stays on top of everything, wherever you put it.
+- **Keyboard and mouse lights.** They follow the scene, through Windows Dynamic Lighting, Razer Synapse or [OpenRGB](https://openrgb.org).
+- **Next to the clock.** It can start with Windows and stay there. **Ctrl Alt W** opens and hides it.
 
 | | | |
 | --- | --- | --- |

@@ -490,6 +490,14 @@ mod platform {
             }
         }
 
+        /// It ends, as it does when the program behind it breaks down.
+        pub fn gone() {
+            for one in super::desktop().iter().filter(|one| one.parent == 0) {
+                // SAFETY: only ever a window of this program.
+                let _ = unsafe { PostMessageW(Some(HWND(one.window as *mut _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+            }
+        }
+
         /// What lies in it now, from front to back.
         pub fn tell() {
             let all = super::desktop();

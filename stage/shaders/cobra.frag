@@ -96,6 +96,8 @@ Snake snake(vec3 p, vec3 at, vec3 foot, float open_, float spread, float lick) {
 
   vec3 q = vec3(dot(p - at, r), dot(p - at, u), dot(p - at, f)), m = vec3(abs(q.x), q.yz);
   s.q = q;
+  // Down here only the neck can be the nearest. The head, its jaws and what is in them are too far away.
+  if (length(q) - (lick > .02 ? .95 : .62) > body + .08) { s.d = body; return s; }
   float top = ball(m - vec3(.085, .005, -.09), vec3(.115, .095, .17));
   top = join(top, ball(q - vec3(0., .02, .02), vec3(.14, .095, .23)), .05);
   top = join(top, ball(q - vec3(0., -.005, .21), vec3(.092, .062, .15)), .06);
@@ -163,7 +165,8 @@ Snake snakes(vec3 p, out bool side) {
 float world(vec3 p, out Snake s, out Body b, out bool side) {
   s = snakes(p, side);
   b = Body(9., 0., 0., .1, vec2(0.));
-  if (p.y > .42) return min(s.d, p.y - .22);
+  // Nothing in the pit reaches higher than this, so it can't be nearer than the snake.
+  if (p.y > .42 || (p.y - .3) * .85 > s.d) return min(s.d, p.y - .22);
   b = pit(p);
   return min(s.d, b.d * .85);
 }

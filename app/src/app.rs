@@ -74,6 +74,8 @@ pub enum Offer {
     Undo,
     /// Open the folder a file is in.
     Show(PathBuf),
+    /// Close, and come back as the newer Waveline.
+    Renew,
 }
 
 /// A video of the picture that is being made.
@@ -108,6 +110,10 @@ pub enum Wish {
     Small,
     /// Saves what has just been on.
     Before,
+    /// Opens when somebody signs in, or not any more.
+    Starts(bool),
+    /// Ends, and lets the newer one take over.
+    Renew,
     Close,
 }
 
@@ -120,6 +126,14 @@ pub struct Home {
     pub keys: [bool; 2],
     /// Seconds of what has just been on that can still be saved.
     pub kept: Option<f64>,
+    /// The keyboards, mice and strips that glow along.
+    pub lamps: Vec<String>,
+    /// It opens when somebody signs in.
+    pub starts: bool,
+    /// It is installed, so it can put a newer one in its place.
+    pub updates: bool,
+    /// The version of a newer Waveline that is ready to move in.
+    pub newer: Option<String>,
 }
 
 pub struct App {
@@ -362,6 +376,16 @@ impl App {
     /// What a clip of what is on now is called after.
     pub fn clip_title(&self) -> String {
         self.on().and_then(|on| on.song).filter(|_| self.is_own()).map_or_else(|| "live".to_string(), |song| song.title)
+    }
+
+    /// Saves what has just been on, or begins to keep it when nobody asked for that yet.
+    pub fn save_before(&mut self) {
+        if self.show.settings.own.before {
+            self.wishes.push(Wish::Before);
+        } else {
+            self.show.settings.own.before = true;
+            self.say("From now on Waveline remembers the last 30 seconds. Press B whenever something was worth keeping.");
+        }
     }
 
     pub fn clipped(&mut self, done: Result<Option<PathBuf>, String>, silent: bool) {

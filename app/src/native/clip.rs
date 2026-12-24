@@ -15,7 +15,7 @@ pub const SECONDS: f64 = 15.0;
 /// The longer and the shorter side of a video, at most, and its pictures a second.
 const LONGER: f64 = 1920.0;
 const SHORTER: f64 = 1080.0;
-const PACE: f64 = 60.0;
+pub(super) const PACE: f64 = 60.0;
 /// Pictures on their way from the graphics card, and pictures waiting to be written.
 const READING: usize = 4;
 const WAITING: usize = 24;
@@ -31,14 +31,15 @@ struct Reading {
     at: f64,
 }
 
-struct Shot {
+pub(super) struct Shot {
     /// When the first picture was shown, and how long after it this one was.
-    began: Instant,
-    at: f64,
-    dots: Vec<u8>,
+    pub began: Instant,
+    pub at: f64,
+    pub dots: Vec<u8>,
 }
 
-pub struct Clip {
+/// Fetches pictures from the graphics card without making it wait, and hands them to whoever writes them down.
+pub(super) struct Camera {
     gl: Gl,
     /// The picture in the size of the video.
     small: Target,
@@ -47,12 +48,24 @@ pub struct Clip {
     /// Gone once there are pictures enough.
     pictures: Option<SyncSender<Shot>>,
     empty: Receiver<Vec<u8>>,
-    done: Receiver<Result<PathBuf, String>>,
     /// Rings once there is something to write to. Waking an encoder can take seconds the first time.
     ready: Receiver<()>,
     began: Option<Instant>,
     /// The number of the next picture, sixty to a second.
     next: f64,
+}
+
+/// The other end of a camera: the pictures, where they go when they are written down, and what to ring once that can begin.
+pub(super) struct Desk {
+    pub shots: Receiver<Shot>,
+    pub back: Sender<Vec<u8>>,
+    pub wake: Sender<()>,
+    pub size: [usize; 2],
+}
+
+pub struct Clip {
+    camera: Camera,
+    done: Receiver<Result<PathBuf, String>>,
     pub silent: bool,
 }
 
@@ -65,7 +78,52 @@ fn fit([width, height]: [f64; 2]) -> [f64; 2] {
 impl Clip {
     /// Starts one. `sound` brings what is heard of a song of one's own.
     pub fn new(gl: Gl, size: [f64; 2], sound: Option<Receiver<Sound>>, place: PathBuf) -> std::io::Result<Self> {
-        let [width, height] = fit(size);
+        let (camera, desk) = Camera::new(gl, fit(size))?;
+        let (tell, done) = channel();
+        let silent = sound.is_none();
+        std::thread::Builder::new().name("clip".into()).spawn(move || {
+            let _ = tell.send(write(&desk, sound.as_ref(), &place));
+        })?;
+        Ok(Self { camera, done, silent })
+    }
+
+    /// Seconds that are still to come, or none while it is being finished.
+    pub fn left(&self, now: Instant) -> Option<f64> {
+        self.camera.pictures.as_ref().map(|_| (SECONDS - self.camera.since(now)).max(0.0))
+    }
+
+    /// Takes the picture that has just been drawn, until there are enough.
+    pub fn take(&mut self, from: Option<glow::Framebuffer>, size: [i32; 2], now: Instant) {
+        if self.camera.since(now) >= SECONDS {
+            self.finish();
+        } else {
+            self.camera.take(from, size, now);
+        }
+    }
+
+    /// Nothing new comes in from here on.
+    pub fn finish(&mut self) {
+        self.camera.finish();
+    }
+
+    /// The video, once it is written.
+    pub fn done(&self) -> Option<Result<PathBuf, String>> {
+        match self.done.try_recv() {
+            Ok(done) => Some(done),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => Some(Err("it stopped".into())),
+        }
+    }
+
+    /// Waits for it, but not for ever.
+    pub fn wait(mut self) {
+        self.finish();
+        let _ = self.done.recv_timeout(Duration::from_secs(6));
+    }
+}
+
+impl Camera {
+    pub fn new(gl: Gl, [width, height]: [f64; 2]) -> std::io::Result<(Self, Desk)> {
         let small = Target::new(&gl, width, height, Kind::Plain);
         let bytes = small.width * small.height * 4;
         let mut buffers = vec![];
@@ -81,18 +139,14 @@ impl Clip {
         }
         let (pictures, shots) = sync_channel(WAITING);
         let (back, empty) = channel();
-        let (tell, done) = channel();
         let (wake, ready) = channel();
-        let (size, silent) = ([small.width as usize, small.height as usize], sound.is_none());
-        std::thread::Builder::new().name("clip".into()).spawn(move || {
-            let _ = tell.send(write(size, &wake, &shots, &back, sound.as_ref(), &place));
-        })?;
-        Ok(Self { gl, small, reading: VecDeque::new(), buffers, pictures: Some(pictures), empty, done, ready, began: None, next: 0.0, silent })
+        let desk = Desk { shots, back, wake, size: [small.width as usize, small.height as usize] };
+        Ok((Self { gl, small, reading: VecDeque::new(), buffers, pictures: Some(pictures), empty, ready, began: None, next: 0.0 }, desk))
     }
 
-    /// Seconds that are still to come, or none while it is being finished.
-    pub fn left(&self, now: Instant) -> Option<f64> {
-        self.pictures.as_ref().map(|_| (SECONDS - self.began.map_or(0.0, |began| (now - began).as_secs_f64())).max(0.0))
+    /// Seconds since the first picture.
+    pub fn since(&self, now: Instant) -> f64 {
+        self.began.map_or(0.0, |began| (now - began).as_secs_f64())
     }
 
     /// Takes the picture that has just been drawn, and passes on the ones that have arrived.
@@ -105,9 +159,6 @@ impl Clip {
         // A faster screen gives more pictures than a video needs.
         if self.pictures.is_none() || at * PACE + 0.5 < self.next {
             return;
-        }
-        if at >= SECONDS {
-            return self.finish();
         }
         // When the graphics card is behind, one picture is left out.
         let Some(buffer) = self.buffers.pop() else { return };
@@ -131,29 +182,13 @@ impl Clip {
         }
     }
 
-    /// Nothing new comes in from here on.
     pub fn finish(&mut self) {
         self.arrive(true);
         self.pictures = None;
     }
 
-    /// The video, once it is written.
-    pub fn done(&self) -> Option<Result<PathBuf, String>> {
-        match self.done.try_recv() {
-            Ok(done) => Some(done),
-            Err(TryRecvError::Empty) => None,
-            Err(TryRecvError::Disconnected) => Some(Err("it stopped".into())),
-        }
-    }
-
-    /// Waits for it, but not for ever.
-    pub fn wait(mut self) {
-        self.finish();
-        let _ = self.done.recv_timeout(Duration::from_secs(6));
-    }
-
     /// Fetches the pictures the graphics card is done with, or all of them.
-    fn arrive(&mut self, all: bool) {
+    pub fn arrive(&mut self, all: bool) {
         let bytes = (self.small.width * self.small.height * 4) as usize;
         let gl = &self.gl;
         while let Some(first) = self.reading.front() {
@@ -186,7 +221,7 @@ impl Clip {
     }
 }
 
-impl Drop for Clip {
+impl Drop for Camera {
     fn drop(&mut self) {
         // SAFETY: nobody uses these any more, and the context is still there.
         unsafe {
@@ -206,17 +241,14 @@ fn free(folder: &Path, name: &str) -> PathBuf {
 }
 
 /// Writes pictures and sound for as long as they come. `place` is the folder and the name without its ending.
-fn write(
-    size: [usize; 2],
-    wake: &Sender<()>,
-    shots: &Receiver<Shot>,
-    back: &Sender<Vec<u8>>,
-    sound: Option<&Receiver<Sound>>,
-    place: &Path,
-) -> Result<PathBuf, String> {
-    // Nobody should find half a video, so it is put in its place when it is whole.
-    let half = std::env::temp_dir().join(format!("waveline-{}.mp4", std::process::id()));
-    let written = film(size, wake, shots, back, sound, &half).and_then(|()| {
+fn write(desk: &Desk, sound: Option<&Receiver<Sound>>, place: &Path) -> Result<PathBuf, String> {
+    settle("clip", place, |half| film(desk, sound, half))
+}
+
+/// Has a video made, and puts it where it belongs. Nobody should find half a video, so that only happens when it is whole.
+pub(super) fn settle(kind: &str, place: &Path, make: impl FnOnce(&Path) -> Result<(), String>) -> Result<PathBuf, String> {
+    let half = std::env::temp_dir().join(format!("waveline-{kind}-{}.mp4", std::process::id()));
+    let written = make(&half).and_then(|()| {
         let folder = place.parent().ok_or("no folder")?;
         std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
         let to = free(folder, &place.file_name().unwrap_or_default().to_string_lossy());
@@ -228,15 +260,8 @@ fn write(
     written
 }
 
-fn film(
-    size: [usize; 2],
-    wake: &Sender<()>,
-    shots: &Receiver<Shot>,
-    back: &Sender<Vec<u8>>,
-    sound: Option<&Receiver<Sound>>,
-    file: &Path,
-) -> Result<(), String> {
-    let mut film = platform::Film::new(file, size, sound.map(|_| Track::RATE)).map_err(|error| error.to_string())?;
+fn film(Desk { shots, back, wake, size }: &Desk, sound: Option<&Receiver<Sound>>, file: &Path) -> Result<(), String> {
+    let mut film = platform::Film::new(Some(file), *size, sound.map(|_| Track::RATE)).map_err(|error| error.to_string())?;
     let _ = wake.send(());
     let (mut track, mut told, mut end, mut first) = (Track::new(), 0, 0.0, None);
     while let Ok(Shot { began, at, dots }) = shots.recv() {
@@ -260,8 +285,8 @@ fn film(
 }
 
 /// The sound of a clip from its first picture on.
-struct Track {
-    frames: Vec<[f32; 2]>,
+pub(super) struct Track {
+    pub frames: Vec<[f32; 2]>,
     /// The last sound that came ran at another speed, and is fitted to this one.
     other: Option<Fitted>,
     /// How far it has come up after a silence, in frames.
@@ -269,15 +294,15 @@ struct Track {
 }
 
 impl Track {
-    const RATE: u32 = 48_000;
+    pub const RATE: u32 = 48_000;
     /// A sound that starts or stops at once would click.
     const EDGE: usize = 240;
 
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self { frames: vec![], other: None, risen: 0 }
     }
 
-    fn take(&mut self, sound: &Sound, began: Instant) {
+    pub fn take(&mut self, sound: &Sound, began: Instant) {
         let rate = f64::from(Self::RATE);
         let ended = sound.at.saturating_duration_since(began).as_secs_f64() - began.saturating_duration_since(sound.at).as_secs_f64() + LISTENING;
         let start = ((ended - sound.frames.len() as f64 / f64::from(sound.rate)) * rate) as i64;
@@ -322,7 +347,7 @@ impl Track {
     }
 
     /// Exactly as long as the pictures, and quiet at the end.
-    fn close(&mut self, seconds: f64) {
+    pub fn close(&mut self, seconds: f64) {
         let end = (seconds * f64::from(Self::RATE)) as usize;
         if self.frames.len() < end {
             self.fall();
@@ -392,12 +417,16 @@ fn split(dots: &[u8], [width, height]: [usize; 2], out: &mut [u8]) {
 }
 
 #[cfg(windows)]
-mod platform {
+pub(super) mod platform {
     use super::{split, PACE};
     use std::path::Path;
-    use windows::core::{Result, HSTRING};
+    use windows::core::{Result, HSTRING, PCWSTR};
+    use windows::Win32::Foundation::HGLOBAL;
     use windows::Win32::Media::MediaFoundation::*;
-    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
+    use windows::Win32::System::Com::StructuredStorage::{CreateStreamOnHGlobal, GetHGlobalFromStream};
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, IStream, COINIT_MULTITHREADED, STATFLAG_NONAME, STATSTG};
+    use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+    use windows::Win32::UI::Shell::SHCreateMemStream;
 
     /// Windows counts time in tenths of a microsecond.
     const SECOND: f64 = 10_000_000.0;
@@ -408,14 +437,16 @@ mod platform {
         pictures: u32,
         sound: Option<(u32, u32)>,
         size: [usize; 2],
+        /// Where it goes when it doesn't go into a file.
+        memory: Option<IStream>,
         _open: Library,
     }
 
     /// Open for as long as something of it is in use.
-    struct Library;
+    pub struct Library;
 
     impl Library {
-        fn open() -> Result<Self> {
+        pub fn open() -> Result<Self> {
             // SAFETY: both are closed again in `drop`, on the same thread.
             unsafe {
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -436,12 +467,13 @@ mod platform {
 
     impl Film {
         /// `rate` is the speed of the sound, when there is any.
-        pub fn new(file: &Path, size: [usize; 2], rate: Option<u32>) -> Result<Self> {
+        /// Without a file it stays in memory: see [`Film::bytes`].
+        pub fn new(file: Option<&Path>, size: [usize; 2], rate: Option<u32>) -> Result<Self> {
             // An encoder of a graphics card can refuse what the one of Windows takes.
             Self::open(file, size, rate, true).or_else(|_| Self::open(file, size, rate, false))
         }
 
-        fn open(file: &Path, size: [usize; 2], rate: Option<u32>, card: bool) -> Result<Self> {
+        fn open(file: Option<&Path>, size: [usize; 2], rate: Option<u32>, card: bool) -> Result<Self> {
             let open = Library::open()?;
             // SAFETY: plain calls with values that live as long as the calls.
             unsafe {
@@ -451,7 +483,17 @@ mod platform {
                     wishes.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, card.into())?;
                     wishes.SetUINT32(&MF_SINK_WRITER_DISABLE_THROTTLING, 1)?;
                 }
-                let writer = MFCreateSinkWriterFromURL(&HSTRING::from(file), None, wishes.as_ref())?;
+                let (mut memory, mut to) = (None, None);
+                if file.is_none() {
+                    let stream = CreateStreamOnHGlobal(HGLOBAL::default(), true)?;
+                    to = Some(MFCreateMFByteStreamOnStream(&stream)?);
+                    memory = Some(stream);
+                    if let Some(wishes) = &wishes {
+                        wishes.SetGUID(&MF_TRANSCODE_CONTAINERTYPE, &MFTranscodeContainerType_MPEG4)?;
+                    }
+                }
+                let name = file.map(HSTRING::from);
+                let writer = MFCreateSinkWriterFromURL(name.as_ref().map_or(PCWSTR::null(), |name| PCWSTR(name.as_ptr())), to.as_ref(), wishes.as_ref())?;
                 let looks = |kind| -> Result<IMFMediaType> {
                     let looks = MFCreateMediaType()?;
                     looks.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
@@ -472,47 +514,32 @@ mod platform {
                 let pictures = writer.AddStream(&out)?;
                 writer.SetInputMediaType(pictures, &looks(&MFVideoFormat_NV12)?, None)?;
                 let sound = match rate {
-                    Some(rate) => {
-                        let sounds = |kind| -> Result<IMFMediaType> {
-                            let sounds = MFCreateMediaType()?;
-                            sounds.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
-                            sounds.SetGUID(&MF_MT_SUBTYPE, kind)?;
-                            sounds.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16)?;
-                            sounds.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, rate)?;
-                            sounds.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, 2)?;
-                            Ok(sounds)
-                        };
-                        let out = sounds(&MFAudioFormat_AAC)?;
-                        out.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 24_000)?;
-                        let stream = writer.AddStream(&out)?;
-                        let plain = sounds(&MFAudioFormat_PCM)?;
-                        plain.SetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT, 4)?;
-                        plain.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, rate * 4)?;
-                        writer.SetInputMediaType(stream, &plain, None)?;
-                        Some((stream, rate))
-                    }
+                    Some(rate) => Some((sounds(&writer, rate)?, rate)),
                     None => None,
                 };
                 writer.BeginWriting()?;
-                Ok(Self { writer, pictures, sound, size, _open: open })
+                Ok(Self { writer, pictures, sound, size, memory, _open: open })
+            }
+        }
+
+        /// The whole video, when it was made in memory.
+        pub fn bytes(self) -> Result<Vec<u8>> {
+            // SAFETY: the memory is only read while it is held, and no further than was written.
+            unsafe {
+                self.writer.Finalize()?;
+                let Some(stream) = &self.memory else { return Ok(vec![]) };
+                let mut about = STATSTG::default();
+                stream.Stat(&mut about, STATFLAG_NONAME)?;
+                let place = GetHGlobalFromStream(stream)?;
+                let from = GlobalLock(place).cast::<u8>().cast_const();
+                let bytes = if from.is_null() { vec![] } else { std::slice::from_raw_parts(from, about.cbSize as usize).to_vec() };
+                let _ = GlobalUnlock(place);
+                Ok(bytes)
             }
         }
 
         fn sample(&self, stream: u32, at: f64, long: f64, bytes: usize, fill: impl FnOnce(&mut [u8])) -> Result<()> {
-            // SAFETY: the buffer is filled between lock and unlock, and exactly as many bytes as were asked for.
-            unsafe {
-                let buffer = MFCreateMemoryBuffer(bytes as u32)?;
-                let mut place = std::ptr::null_mut();
-                buffer.Lock(&mut place, None, None)?;
-                fill(std::slice::from_raw_parts_mut(place, bytes));
-                buffer.Unlock()?;
-                buffer.SetCurrentLength(bytes as u32)?;
-                let sample = MFCreateSample()?;
-                sample.AddBuffer(&buffer)?;
-                sample.SetSampleTime((at * SECOND) as i64)?;
-                sample.SetSampleDuration((long * SECOND) as i64)?;
-                self.writer.WriteSample(stream, &sample)
-            }
+            write(&self.writer, stream, at, long, bytes, fill)
         }
 
         pub fn picture(&mut self, at: f64, dots: &[u8]) -> Result<()> {
@@ -526,12 +553,7 @@ mod platform {
             let to = to.min(frames.len());
             while from < to {
                 let piece = &frames[from..to.min(from + 4_800)];
-                let time = |count: usize| count as f64 / f64::from(rate);
-                self.sample(stream, time(from), time(piece.len()), piece.len() * 4, |out| {
-                    for (value, two) in piece.iter().flatten().zip(out.chunks_exact_mut(2)) {
-                        two.copy_from_slice(&((value.clamp(-1.0, 1.0) * 32_767.0) as i16).to_le_bytes());
-                    }
-                })?;
+                hear(&self.writer, stream, rate, from, piece)?;
                 from += piece.len();
             }
             Ok(from)
@@ -540,6 +562,114 @@ mod platform {
         pub fn close(self) -> Result<()> {
             // SAFETY: nothing is written after this.
             unsafe { self.writer.Finalize() }
+        }
+    }
+
+    /// Makes room for sound in a video, and says under which number.
+    unsafe fn sounds(writer: &IMFSinkWriter, rate: u32) -> Result<u32> {
+        let looks = |kind| -> Result<IMFMediaType> {
+            // SAFETY: plain calls with values that live as long as the calls.
+            unsafe {
+                let looks = MFCreateMediaType()?;
+                looks.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
+                looks.SetGUID(&MF_MT_SUBTYPE, kind)?;
+                looks.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16)?;
+                looks.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, rate)?;
+                looks.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, 2)?;
+                Ok(looks)
+            }
+        };
+        // SAFETY: the same.
+        unsafe {
+            let out = looks(&MFAudioFormat_AAC)?;
+            out.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 24_000)?;
+            let stream = writer.AddStream(&out)?;
+            let plain = looks(&MFAudioFormat_PCM)?;
+            plain.SetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT, 4)?;
+            plain.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, rate * 4)?;
+            writer.SetInputMediaType(stream, &plain, None)?;
+            Ok(stream)
+        }
+    }
+
+    fn write(writer: &IMFSinkWriter, stream: u32, at: f64, long: f64, bytes: usize, fill: impl FnOnce(&mut [u8])) -> Result<()> {
+        // SAFETY: the buffer is filled between lock and unlock, and exactly as many bytes as were asked for.
+        unsafe {
+            let buffer = MFCreateMemoryBuffer(bytes as u32)?;
+            let mut place = std::ptr::null_mut();
+            buffer.Lock(&mut place, None, None)?;
+            fill(std::slice::from_raw_parts_mut(place, bytes));
+            buffer.Unlock()?;
+            buffer.SetCurrentLength(bytes as u32)?;
+            let sample = MFCreateSample()?;
+            sample.AddBuffer(&buffer)?;
+            sample.SetSampleTime((at * SECOND) as i64)?;
+            sample.SetSampleDuration((long * SECOND) as i64)?;
+            writer.WriteSample(stream, &sample)
+        }
+    }
+
+    /// Writes a piece of sound that begins at the frame `from`.
+    fn hear(writer: &IMFSinkWriter, stream: u32, rate: u32, from: usize, piece: &[[f32; 2]]) -> Result<()> {
+        let time = |count: usize| count as f64 / f64::from(rate);
+        write(writer, stream, time(from), time(piece.len()), piece.len() * 4, |out| {
+            for (value, two) in piece.iter().flatten().zip(out.chunks_exact_mut(2)) {
+                two.copy_from_slice(&((value.clamp(-1.0, 1.0) * 32_767.0) as i16).to_le_bytes());
+            }
+        })
+    }
+
+    /// Joins short videos that were made in memory to one, as they are. Each comes with how long it is.
+    pub fn join(parts: &[(std::sync::Arc<Vec<u8>>, f64)], sound: Option<(&[[f32; 2]], u32)>, file: &Path) -> Result<()> {
+        let _open = Library::open()?;
+        // SAFETY: plain calls with values that live as long as the calls.
+        unsafe {
+            let writer = MFCreateSinkWriterFromURL(&HSTRING::from(file), None, None)?;
+            let (mut pictures, mut heard, mut began, mut told) = (None, None, 0.0, 0);
+            for (bytes, long) in parts {
+                let stream = SHCreateMemStream(Some(bytes)).ok_or_else(windows::core::Error::from_thread)?;
+                let reader = MFCreateSourceReaderFromByteStream(&MFCreateMFByteStreamOnStream(&stream)?, None)?;
+                let which = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+                let looks = reader.GetNativeMediaType(which, 0)?;
+                reader.SetCurrentMediaType(which, None, &looks)?;
+                let to = if let Some(to) = pictures {
+                    to
+                } else {
+                    let to = writer.AddStream(&looks)?;
+                    writer.SetInputMediaType(to, &looks, None)?;
+                    if let Some((_, rate)) = sound {
+                        heard = Some(sounds(&writer, rate)?);
+                    }
+                    writer.BeginWriting()?;
+                    *pictures.insert(to)
+                };
+                loop {
+                    let (mut flags, mut at, mut sample) = (0, 0, None);
+                    reader.ReadSample(which, 0, None, Some(&mut flags), Some(&mut at), Some(&mut sample))?;
+                    if let Some(sample) = sample {
+                        let shift = (began * SECOND) as i64;
+                        sample.SetSampleTime(at + shift)?;
+                        // Pictures that are kept in another order carry a second time.
+                        if let Ok(other) = sample.GetUINT64(&MFSampleExtension_DecodeTimestamp) {
+                            sample.SetUINT64(&MFSampleExtension_DecodeTimestamp, (other as i64 + shift) as u64)?;
+                        }
+                        writer.WriteSample(to, &sample)?;
+                    }
+                    if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
+                        break;
+                    }
+                }
+                began += long;
+                if let (Some((frames, rate)), Some(stream)) = (sound, heard) {
+                    let end = ((began * f64::from(rate)) as usize).min(frames.len());
+                    while told < end {
+                        let piece = &frames[told..end.min(told + 4_800)];
+                        hear(&writer, stream, rate, told, piece)?;
+                        told += piece.len();
+                    }
+                }
+            }
+            writer.Finalize()
         }
     }
 
@@ -657,7 +787,7 @@ mod tests {
     fn a_video_with_its_sound() {
         let size = [640usize, 360];
         let file = std::env::temp_dir().join("waveline-test.mp4");
-        let mut film = platform::Film::new(&file, size, Some(48_000)).unwrap();
+        let mut film = platform::Film::new(Some(&file), size, Some(48_000)).unwrap();
         for i in 0..240 {
             let bright = if i % 60 < 6 { 255 } else { 20 };
             film.picture(f64::from(i) / 60.0, &vec![bright; size[0] * size[1] * 4]).unwrap();

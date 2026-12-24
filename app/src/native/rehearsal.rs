@@ -43,7 +43,7 @@ pub fn idle() -> Option<f64> {
 }
 
 /// What has nothing to do with the window.
-const OUTSIDE: [&str; 7] = ["idle", "busy", "call", "desktop", "tell", "state", "end"];
+const OUTSIDE: [&str; 10] = ["gone", "second", "lamps", "idle", "busy", "call", "desktop", "tell", "state", "end"];
 
 impl Script {
     pub fn new() -> Self {
@@ -59,16 +59,32 @@ impl Script {
         Self { lines, began: now, after: vec![], pictures: 0, slowest: 0.0, last: now, held: false }
     }
 
+    /// The next line, if it is time for it and it is one of these.
+    fn due(&mut self, which: impl Fn(&str) -> bool) -> Option<(String, String)> {
+        let (at, what, _) = self.lines.front()?;
+        if *at > self.began.elapsed().as_secs_f32() || !which(what) {
+            return None;
+        }
+        self.lines.pop_front().map(|(_, what, with)| (what, with))
+    }
+
     /// What goes on whether or not there is a window: everything that comes before the next thing somebody does in it.
     pub fn outside(&mut self) -> Vec<(String, String)> {
         let mut all = vec![];
-        while let Some((_, what, with)) = self.lines.pop_front_if(|(at, what, _)| OUTSIDE.contains(&what.as_str()) && *at <= self.began.elapsed().as_secs_f32())
-        {
+        while let Some((what, with)) = self.due(|what| OUTSIDE.contains(&what)) {
             match what.as_str() {
                 "idle" => *IDLE.lock().expect("nobody else fails") = with.parse().ok(),
                 "busy" => BUSY.store(with == "yes", Ordering::Relaxed),
+                // Another Waveline, opened while this one is.
+                "second" => {
+                    let me = std::env::current_exe().expect("this program");
+                    let other = std::process::Command::new(me).args(with.split_whitespace()).env_remove("WAVELINE_TEST_SCRIPT").spawn();
+                    std::thread::spawn(move || println!("the second one ended: {:?}", other.and_then(|mut other| other.wait())));
+                }
                 #[cfg(windows)]
                 "desktop" => super::backdrop::pretend::desktop(),
+                #[cfg(windows)]
+                "gone" => super::backdrop::pretend::gone(),
                 #[cfg(windows)]
                 "tell" => super::backdrop::pretend::tell(),
                 _ => all.push((what, with)),
@@ -156,7 +172,7 @@ impl Script {
 
     /// The same of the wallpaper, on the first screen it is on.
     pub fn paper(&mut self, gl: &glow::Context, size: [u32; 2]) {
-        while let Some((_, what, with)) = self.lines.pop_front_if(|(at, what, _)| what == "paper" && *at <= self.began.elapsed().as_secs_f32()) {
+        while let Some((what, with)) = self.due(|what| what == "paper") {
             self.after.push((what, with));
         }
         self.other("paper", gl, size);

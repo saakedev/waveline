@@ -162,7 +162,7 @@ impl App {
             }
             Do::Hold => self.show.settings.held = !self.show.settings.held,
             Do::Clip => self.toggle_clip(),
-            Do::Before => self.wishes.push(Wish::Before),
+            Do::Before => self.save_before(),
             Do::Small => self.wishes.push(Wish::Small),
             Do::Window => {}
             Do::FullScreen => self.wishes.push(Wish::ToggleFullScreen),

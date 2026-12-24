@@ -206,8 +206,8 @@ pub struct Sound {
 
 /// What the speakers are told, and what they say back.
 struct Desk {
-    /// Somebody records.
-    copies: Option<Sender<Sound>>,
+    /// Whoever records.
+    copies: Vec<Sender<Sound>>,
     supply: Option<Arc<Supply>>,
     playing: bool,
     volume: f64,
@@ -231,7 +231,7 @@ impl Player {
     /// What is heard goes into `tail` as it leaves the speakers.
     pub fn new(tail: Arc<Mutex<Tail>>) -> Self {
         let desk = Desk {
-            copies: None,
+            copies: vec![],
             supply: None,
             playing: false,
             volume: 0.8,
@@ -298,7 +298,7 @@ impl Player {
     /// Whatever is heard from now on goes there too, until nobody is there to take it.
     pub fn record(&self) -> Receiver<Sound> {
         let (to, sound) = channel();
-        open(&self.desk.0).copies = Some(to);
+        open(&self.desk.0).copies.push(to);
         sound
     }
 
@@ -424,8 +424,8 @@ fn play(speakers: &impl Speakers, desk: &(Mutex<Desk>, Condvar), tail: &Mutex<Ta
         let quiet = aim == 0.0 && feed.level == 0.0;
         {
             let mut now = open(&desk.0);
-            if !gone.is_empty() && now.copies.as_ref().is_some_and(|to| to.send(Sound { at: Instant::now(), rate: supply.rate, frames: gone }).is_err()) {
-                now.copies = None;
+            if !gone.is_empty() {
+                now.copies.retain(|to| to.send(Sound { at: Instant::now(), rate: supply.rate, frames: gone.clone() }).is_ok());
             }
             if now.jump.is_none() {
                 (now.heard, now.since) = (feed.place(), Instant::now());
@@ -643,7 +643,7 @@ mod tests {
     fn plays_to_the_end_without_speakers_and_says_so_once() {
         let tail = Arc::new(Mutex::new(Tail::new(64)));
         let desk = Desk {
-            copies: None,
+            copies: vec![],
             supply: Some(counted(8000, 1)),
             playing: true,
             volume: 1.0,
@@ -707,7 +707,7 @@ mod tests {
         // Played to its end and then once more, it begins again.
         let tail = Arc::new(Mutex::new(Tail::new(64)));
         let desk = Desk {
-            copies: None,
+            copies: vec![],
             supply: Some(supply.clone()),
             playing: true,
             volume: 1.0,

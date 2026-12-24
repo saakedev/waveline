@@ -2,6 +2,7 @@
 
 mod around;
 
+use super::before::Before;
 use super::clip::{self, Clip};
 use super::clock::Clock;
 use super::store::Store;
@@ -35,6 +36,8 @@ use winit::window::{CursorIcon, Fullscreen, ResizeDirection, Window, WindowId};
 const GRIP: f64 = 6.0;
 /// The most dots the wallpaper is made of.
 const PAPER: f64 = 1920.0 * 1080.0;
+/// A picture that stands upright.
+const TALL: [f64; 2] = [1080.0, 1920.0];
 
 /// `quiet` leaves the window closed, next to the clock, until somebody asks for it.
 pub fn run(given: Vec<PathBuf>, quiet: bool) -> Result<(), Box<dyn Error>> {
@@ -88,6 +91,10 @@ struct Open {
     /// The place it was last made for.
     fitted: [f64; 2],
     clip: Option<Clip>,
+    /// The last thirty seconds, when they are kept.
+    before: Option<Before>,
+    /// The picture stands upright, for a video that does.
+    tall: bool,
     pads: crate::pad::Pads,
     around: Around,
     /// The other window is wanted, or not any more.
@@ -237,8 +244,13 @@ impl Open {
         let test = cfg!(feature = "rehearsal");
         let asks = |name: &str| !test || std::env::var_os(name).is_some();
         let clock = if asks("WAVELINE_TEST_CLOCK") { Clock::new(asks("WAVELINE_TEST_KEYS")) } else { None };
+        #[cfg(windows)]
+        {
+            app.home.starts = super::install::starts();
+        }
         app.home.keys = clock.as_ref().map(|clock| clock.keys).unwrap_or_default();
-        let around = Around::new(clock, quiet);
+        let around = Around::new(clock, quiet, app.show.settings.own.backdrop);
+        app.home.updates = around.can_renew();
         let mut engine = Engine::new(stage, app.reader(), Box::new(crate::app::chance(0x9e37_79b9_7f4a_7c15)));
         engine.set_size(f64::from(size.width), f64::from(size.height));
         let mut glow = egui_glow::EguiGlow::new(events, Arc::new(controls), None, None, true);
@@ -257,6 +269,8 @@ impl Open {
             pace: Pace::default(),
             fitted: [f64::from(size.width.max(1)), f64::from(size.height.max(1))],
             clip: None,
+            before: None,
+            tall: false,
             pads: crate::pad::Pads::new(),
             around,
             wanted: None,
@@ -308,6 +322,9 @@ impl Open {
 
     /// The size of the largest place the picture goes to: the window or the TV, and the desktop.
     fn place(&self) -> [f64; 2] {
+        if self.tall {
+            return TALL;
+        }
         let size = self.wall.as_ref().map_or(&self.window, |wall| &wall.window).inner_size();
         let mut all = vec![];
         if self.wall.is_some() || self.in_sight() {
@@ -327,8 +344,8 @@ impl Open {
         let place = self.place();
         self.fitted = place;
         let size = self.pace.size(place);
-        self.picture =
-            (self.wall.is_some() || self.around.backdrop.is_some() || size != place).then(|| Target::new(&self.engine.gl(), size[0], size[1], Kind::Plain));
+        self.picture = (self.wall.is_some() || self.around.backdrop.is_some() || self.tall || size != place)
+            .then(|| Target::new(&self.engine.gl(), size[0], size[1], Kind::Plain));
         self.engine.screen = self.picture.as_ref().map(|picture| picture.fbo);
         self.engine.set_size(size[0], size[1]);
     }
@@ -421,6 +438,8 @@ impl Open {
         if let Some(clip) = &mut self.clip {
             return clip.finish();
         }
+        self.tall = self.app.show.settings.own.tall;
+        self.fit();
         let size = self.place();
         // Only a song of one's own is heard in it.
         let sound = self.app.is_own().then(|| self.app.songs.player.record());
@@ -430,12 +449,14 @@ impl Open {
         match made {
             Ok(clip) => {
                 self.clip = Some(clip);
-                self.app.show.calm = true;
                 if self.app.show.strobe {
                     self.app.say("The strobe rests while a clip is made.");
                 }
             }
-            Err(why) => self.app.clipped(Err(why), false),
+            Err(why) => {
+                self.tall = false;
+                self.app.clipped(Err(why), false);
+            }
         }
     }
 
@@ -450,7 +471,7 @@ impl Open {
         self.app.clip = Some(clip.left(now).map_or(Clipping::Saving, Clipping::Left));
         if let Some(done) = clip.done() {
             let silent = clip.silent;
-            (self.clip, self.app.clip, self.app.show.calm) = (None, None, false);
+            (self.clip, self.app.clip, self.tall) = (None, None, false);
             self.app.clipped(done.map(Some), silent);
         }
     }
@@ -507,7 +528,7 @@ impl Open {
         let hidden = !self.in_sight();
         // Out of sight there is nothing to draw, and no screen to wait for either.
         if hidden && self.wall.is_none() && !self.around.behind() {
-            self.around.breathe(if self.app.show.settings.own.away.is_some() { 30.0 } else { 20.0 });
+            self.around.breathe(if self.around.lamps.is_some() { 30.0 } else { 20.0 });
             let now = Instant::now();
             let dt = (now - self.last).as_secs_f64().min(0.1);
             self.last = now;
@@ -515,6 +536,7 @@ impl Open {
             self.engine.listen((now - self.began).as_secs_f64() * 1000.0, dt);
             self.app.update(&mut self.engine);
             self.film(None, now);
+            self.look_back(None, now);
             self.wishes();
             return;
         }
@@ -537,6 +559,9 @@ impl Open {
             None => (None, [size.width as i32, size.height as i32]),
         };
         self.film(Some(from), now);
+        self.look_back(Some(from), now);
+        // A video of a strobe would reach people nobody has asked.
+        self.app.show.calm = self.clip.is_some() || self.before.is_some();
         self.draw_wall();
         if let (Some(backdrop), Some(picture), true) = (&self.around.backdrop, &self.picture, self.around.behind()) {
             let gl = self.engine.gl();
@@ -557,7 +582,12 @@ impl Open {
             return;
         }
         if let Some(picture) = &self.picture {
-            lay(&self.engine.gl(), picture, [size.width as i32, size.height as i32]);
+            let size = [size.width as i32, size.height as i32];
+            if self.tall {
+                stand(&self.engine.gl(), picture, size);
+            } else {
+                lay(&self.engine.gl(), picture, size);
+            }
         }
 
         #[cfg(feature = "rehearsal")]
@@ -619,7 +649,18 @@ impl Open {
                     self.close();
                     continue;
                 }
-                Wish::Before => continue,
+                Wish::Before => {
+                    self.save_before();
+                    continue;
+                }
+                Wish::Starts(on) => {
+                    self.starts(on);
+                    continue;
+                }
+                Wish::Renew => {
+                    self.renew();
+                    continue;
+                }
             };
             if to != full {
                 if to && self.app.home.small {
@@ -633,7 +674,7 @@ impl Open {
     /// Takes down what is outside the window, while there is still something to draw with.
     fn leave(&mut self) {
         let _ = self.context.make_current(&self.surface);
-        (self.around.backdrop, self.around.clock) = (None, None);
+        (self.around.backdrop, self.around.clock, self.around.lamps) = (None, None, None);
     }
 }
 
@@ -642,6 +683,24 @@ fn lay(gl: &Gl, picture: &Target, size: [i32; 2]) {
     cover(gl, Some(picture.fbo), [picture.width, picture.height], None, size);
     // SAFETY: a number for the context that is current.
     unsafe { gl.viewport(0, 0, size[0], size[1]) };
+}
+
+/// Shows all of a picture that stands upright, the way it will be in the video, with nothing beside it.
+fn stand(gl: &Gl, picture: &Target, [width, height]: [i32; 2]) {
+    let scale = (f64::from(width) / f64::from(picture.width)).min(f64::from(height) / f64::from(picture.height));
+    let [wide, high] = [picture.width, picture.height].map(|side| (f64::from(side) * scale).round() as i32);
+    let (left, low) = ((width - wide) / 2, (height - high) / 2);
+    // SAFETY: plain copying from one place of this context to another.
+    unsafe {
+        gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        gl.disable(glow::SCISSOR_TEST);
+        gl.clear_color(0.0, 0.0, 0.0, 1.0);
+        gl.clear(glow::COLOR_BUFFER_BIT);
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(picture.fbo));
+        gl.blit_framebuffer(0, 0, picture.width, picture.height, left, low, left + wide, low + high, glow::COLOR_BUFFER_BIT, glow::LINEAR);
+        gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        gl.viewport(0, 0, width, height);
+    }
 }
 
 /// Copies a picture so that it fills another place; what is too much is cut off evenly.
