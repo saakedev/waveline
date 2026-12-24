@@ -53,6 +53,63 @@ pub fn greeting() -> impl FnMut(&mut Frame, f64) -> bool {
     }
 }
 
+/// Somebody plays the planet like an instrument while nothing else is on: the ring under the pointer rises, and one that
+/// is struck jumps up and rings out.
+#[derive(Default)]
+pub struct Touch {
+    near: Option<f64>,
+    /// Where the raised ring is, on its way to the pointer, and how far up it has come.
+    at: f64,
+    up: f64,
+    /// What was struck, and how many seconds ago.
+    struck: Vec<(f64, f64)>,
+    last: Option<f64>,
+}
+
+impl Touch {
+    /// What the pointer is on, from the lowest ring at 0 to the highest at 1.
+    pub fn point(&mut self, pitch: Option<f64>) {
+        if self.up < 0.02 {
+            self.at = pitch.unwrap_or(self.at);
+        }
+        self.near = pitch;
+    }
+
+    pub fn strike(&mut self, pitch: f64) {
+        self.struck.retain(|(other, _)| (other - pitch).abs() > 0.01);
+        self.struck.push((pitch, 0.0));
+        if self.struck.len() > 6 {
+            self.struck.remove(0);
+        }
+    }
+
+    /// Lays it over what the start moves to by itself.
+    pub fn lay(&mut self, frame: &mut Frame, now: f64) {
+        let dt = ((now - self.last.replace(now).unwrap_or(now)) / 1000.0).clamp(0.0, 0.1);
+        self.at += (self.near.unwrap_or(self.at) - self.at) * (1.0 - (-dt * 14.0).exp());
+        self.up += (if self.near.is_some() { 1.0 } else { 0.0 } - self.up) * (1.0 - (-dt * 6.0).exp());
+        self.struck.iter_mut().for_each(|(_, ago)| *ago += dt);
+        self.struck.retain(|(_, ago)| *ago < 2.5);
+        let rings = |ago: f64| (ago / 0.07).min(1.0) * (-(ago - 0.07).max(0.0) * 2.4).exp();
+        let mut most: f64 = 0.0;
+        for i in 0..64 {
+            let n = i as f64;
+            let at = |pitch: f64, wide: f64| (-((n - pitch * 63.0) / wide).powi(2)).exp();
+            let mut value = f64::from(frame.spectrum[i]) + 0.22 * self.up * at(self.at, 2.4);
+            for (pitch, ago) in &self.struck {
+                // It spreads a little as it fades, like a ring on water.
+                value += 0.72 * rings(*ago) * at(*pitch, 1.7 + ago * 1.6);
+            }
+            frame.spectrum[i] = value.min(1.0) as f32;
+        }
+        for (pitch, ago) in &self.struck {
+            most = most.max(rings(*ago));
+            frame.kick = frame.kick.max(rings(*ago) * (0.5 - pitch).max(0.0) * 0.8);
+        }
+        frame.level += 0.12 * most;
+    }
+}
+
 pub fn song() -> impl FnMut(&mut Frame, f64) -> bool {
     let (mut last, mut beats) = (-1.0, 0);
     move |frame, now| {
@@ -135,5 +192,25 @@ mod tests {
         }
         // But it does move.
         assert!(high - low > 0.05, "{low} {high}");
+    }
+
+    #[test]
+    fn a_ring_that_is_struck_rises_and_rests() {
+        let (mut touch, mut frame) = (Touch::default(), Frame::default());
+        let mut after = |touch: &mut Touch, from: f64, to: f64| {
+            for i in (from * 60.0) as i32..(to * 60.0) as i32 {
+                frame = Frame::default();
+                touch.lay(&mut frame, f64::from(i) * 1000.0 / 60.0);
+            }
+            frame.spectrum
+        };
+        assert!(after(&mut touch, 0.0, 0.1).iter().all(|value| *value == 0.0));
+        touch.strike(0.5);
+        let rung = after(&mut touch, 0.1, 0.2);
+        assert!(rung[31] > 0.5 && rung[10] < 0.01 && rung[55] < 0.01);
+        assert!(after(&mut touch, 0.2, 3.5).iter().all(|value| *value < 0.01));
+        // Whoever strikes everything at once still gets no more than there is.
+        (0..50).for_each(|i| touch.strike(f64::from(i) / 50.0));
+        assert!(after(&mut touch, 3.5, 3.6).iter().all(|value| *value <= 1.0));
     }
 }

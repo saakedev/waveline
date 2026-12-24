@@ -4,7 +4,8 @@
 //! than one dress, the scene `torture` is all the pictures made to break the limiter, and `--unguarded` goes without it.
 //! `--warm 40` lets every scene run for forty minutes of music first, because some faults only grow with time.
 //! With `--speed` it measures how long the graphics card needs for a picture instead.
-//! `--greeting` plays what the start screen moves to, round and round.
+//! `--greeting` plays what the start screen moves to, round and round; with `--fingers` somebody strikes the planet eight
+//! times a second.
 //! With `--switch` it changes scenes and skins as fast as a hand can, and then looks whether anything was left behind.
 
 mod flash;
@@ -56,6 +57,7 @@ struct Ask {
     keep: Option<String>,
     /// What the start screen moves to, instead of the whole song.
     greets: bool,
+    fingers: bool,
     /// When the song began, in milliseconds.
     song: Rc<Cell<f64>>,
     said: Result<(), Box<dyn Error>>,
@@ -105,7 +107,23 @@ impl Ask {
         let began = Instant::now();
         let mut engine = {
             let (from, greets, mut song, mut greeting) = (self.song.clone(), self.greets, stage::song::song(), stage::song::greeting());
-            let play = move |frame: &mut Frame, now: f64| if greets { greeting(frame, now) } else { song(frame, now - from.get()) };
+            let (fingers, mut touch, mut struck) = (self.fingers, stage::song::Touch::default(), 0);
+            let play = move |frame: &mut Frame, now: f64| {
+                if !greets {
+                    return song(frame, now - from.get());
+                }
+                let heard = greeting(frame, now);
+                if fingers {
+                    // Up and down in large steps, so that hardly any ring is struck twice in a row.
+                    let next = (now / 125.0) as i64;
+                    if next != struck {
+                        struck = next;
+                        touch.strike((next * 7 % 20) as f64 / 20.0);
+                    }
+                    touch.lay(frame, now);
+                }
+                heard
+            };
             Engine::new(gl, play, Box::new(|| 0.5))
         };
         let gl: Gl = engine.gl();
@@ -270,6 +288,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         warm: flag("--warm", "0").parse()?,
         seconds: flag("--seconds", "42").parse()?,
         keep: Some(flag("--keep", "")).filter(|folder| !folder.is_empty()),
+        fingers: args.iter().any(|arg| arg == "--fingers"),
         greets: args.iter().any(|arg| arg == "--greeting"),
         song: Rc::default(),
         said: Ok(()),
