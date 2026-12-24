@@ -51,17 +51,19 @@ pub struct Own {
     pub lamps: bool,
     /// Closing the window leaves Waveline next to the clock.
     pub stays: bool,
-    /// It looks for a newer Waveline.
+    /// It looks for a newer Waveline and lets it move in.
     pub newer: bool,
     /// Where the window was: left, top, width and height.
     pub window: Option<[i32; 4]>,
     /// Where the small player was.
     pub small: Option<[i32; 2]>,
+    /// The version that was opened last.
+    pub last: Option<[i32; 3]>,
 }
 
 impl Default for Own {
     fn default() -> Self {
-        Self { backdrop: false, away: None, before: false, tall: false, lamps: false, stays: false, newer: true, window: None, small: None }
+        Self { backdrop: false, away: None, before: false, tall: false, lamps: false, stays: false, newer: true, window: None, small: None, last: None }
     }
 }
 
@@ -83,13 +85,14 @@ impl Own {
             newer: yes("newer", usual.newer),
             window: numbers("window").and_then(|all| all.try_into().ok()),
             small: numbers("small").and_then(|all| all.try_into().ok()),
+            last: numbers("last").and_then(|all| all.try_into().ok()),
         }
     }
 
     fn write(&self) -> Value {
         json!({
             "backdrop": self.backdrop, "away": self.away, "before": self.before, "tall": self.tall, "lamps": self.lamps, "stays": self.stays,
-            "newer": self.newer, "window": self.window, "small": self.small,
+            "newer": self.newer, "window": self.window, "small": self.small, "last": self.last,
         })
     }
 }
@@ -173,6 +176,8 @@ pub struct Show {
     /// The skins the autopilot put on lately.
     worn: Vec<&'static str>,
     chance: Chance,
+    /// Before any music there is always the planet, in this skin, whatever was chosen for the music.
+    pub front: Option<&'static Skin>,
     /// What the engine was told last, so that it is only told what is new.
     told: Option<Told>,
     /// What a scene was dressed in when it was left, if somebody had kept that on for a while: its light, texture and
@@ -214,6 +219,7 @@ impl Show {
             worn: vec![],
             chance,
             told: None,
+            front: None,
             dressed: HashMap::new(),
             look,
             chosen: SETTLE,
@@ -224,7 +230,22 @@ impl Show {
 
     /// Whether what was chosen last is on, and not still being made ready.
     pub fn settled(&self) -> bool {
-        self.told.as_ref().is_some_and(|told| told.settings.scene == self.settings.scene && told.settings.texture == self.settings.texture)
+        let wanted = self.wanted();
+        self.told.as_ref().is_some_and(|told| told.settings.scene == wanted.scene && told.settings.texture == wanted.texture)
+    }
+
+    /// What the stage should show: what was chosen, or the planet up front.
+    fn wanted(&self) -> Settings {
+        let mut now = self.settings.clone();
+        if let Some(skin) = self.front {
+            (now.scene, now.light, now.texture, now.trail) = (SCENES[0].id, skin.light, skin.texture, skin.trail);
+        }
+        now
+    }
+
+    /// What the planet wears up front: its own skin if it is what was chosen anyway, and else none.
+    pub fn lead(&self) -> &'static Skin {
+        self.skin().filter(|_| self.settings.scene == SCENES[0].id).unwrap_or(&SKINS[0])
     }
 
     pub fn scene(&self) -> &'static Entry {
@@ -233,7 +254,7 @@ impl Show {
 
     /// The scene that was chosen and is still being made ready, if there is one.
     pub fn coming(&self) -> Option<&'static Entry> {
-        (!self.settled()).then(|| self.scene())
+        (!self.settled()).then(|| scenes::find(self.wanted().scene))
     }
 
     /// Every scene comes in its own colours, or in what somebody dressed it in and kept on for a while. A skin belongs
@@ -309,7 +330,7 @@ impl Show {
 
     /// The light that is on. `cover` falls back to the scene's own while there is no cover.
     pub fn light(&self) -> Light {
-        let id = self.settings.light;
+        let id = self.front.map_or(self.settings.light, |skin| skin.light);
         let own = || {
             let mut all = lights();
             let at = all.iter().position(|light| light.id == if id == COVER { self.scene().light } else { id }).unwrap_or(0);
@@ -411,7 +432,7 @@ impl Show {
                 self.direct();
             }
         }
-        if let (Some(director), false) = (&mut self.director, self.settings.held) {
+        if let (Some(director), false) = (&mut self.director, self.settings.held || self.front.is_some()) {
             if let Some(song) = song.filter(|song| *song != self.song) {
                 if !self.song.is_empty() {
                     director.song_changed();
@@ -435,7 +456,7 @@ impl Show {
 
     fn tell(&mut self, engine: &mut Engine) {
         let mut now = Told {
-            settings: self.settings.clone(),
+            settings: self.wanted(),
             // Somebody else is only ever in the room when it is dark.
             company: self.settings.spooky && (self.dark || self.wall),
             // The desktop is where somebody works, and nobody there has been asked either.
@@ -542,6 +563,21 @@ mod tests {
         show.set_spooky(false);
         show.set_scene("planet");
         assert_eq!((show.settings.light, show.settings.texture, show.settings.trail), ("heat", "clean", "none"));
+    }
+
+    #[test]
+    fn the_planet_is_up_front_whatever_was_chosen_for_the_music() {
+        let mut show = show();
+        show.set_scene("crowd");
+        show.front = Some(show.lead());
+        assert_eq!((show.wanted().scene, show.wanted().light, show.light().id), ("planet", "heat", "heat"));
+        assert_eq!((show.settings.scene, show.settings.light), ("crowd", "acid"));
+        show.front = None;
+        assert_eq!((show.wanted().scene, show.light().id), ("crowd", "acid"));
+        // The planet's own skin is kept.
+        show.set_scene("planet");
+        show.wear(&SKINS[4]);
+        assert_eq!(show.lead().id, SKINS[4].id);
     }
 
     #[test]

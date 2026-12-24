@@ -16,6 +16,11 @@ fn main() {
     if waveline_app::native::clock::already(&given, quiet) {
         return;
     }
+    // A newer one that found no moment to move in does so now, and opens instead of this one.
+    #[cfg(windows)]
+    if given.is_empty() && waveline_app::native::install::catch_up(quiet) {
+        return;
+    }
     if let Err(error) = window::run(given, quiet) {
         window::excuse(&format!("Waveline could not start: {error}.\n\nIt needs a graphics driver with OpenGL ES 3. Updating the driver usually helps."));
     }

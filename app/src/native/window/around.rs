@@ -6,7 +6,7 @@ use super::super::backdrop::{busy, room, Backdrop, Often};
 use super::super::before::{Before, NOTHING};
 use super::super::clock::{Call, Clock, Now};
 use super::super::lamps::{self, Lamps};
-use super::super::newer::{Newer, Watch};
+use super::super::newer::{self, After, Moment, Newer, Watch};
 use super::Open;
 use crate::app::{Ask, Note, Offer, Panel};
 use crate::keys::Do;
@@ -110,6 +110,13 @@ fn folder() -> Option<std::path::PathBuf> {
     None
 }
 
+fn start(newer: &Newer, after: After) -> std::io::Result<()> {
+    #[cfg(windows)]
+    return super::super::install::renew(&newer.file, after);
+    #[cfg(not(windows))]
+    Err(std::io::Error::other(format!("{} can't move in here, {after:?}", newer.version)))
+}
+
 impl Open {
     /// The window is there to be looked at.
     pub fn in_sight(&self) -> bool {
@@ -133,6 +140,7 @@ impl Open {
         self.empty_room();
         self.light_up();
         self.look_for_newer();
+        self.app.start_front(self.in_sight() && !self.app.home.small, None);
         // Neither a question nor a list has room in the small player.
         if self.app.home.small && (self.app.ask.is_some() || self.app.panel != Panel::None) {
             self.small();
@@ -273,30 +281,70 @@ impl Open {
         let _ = self.context.make_current(&self.surface);
     }
 
-    /// Looks for a newer Waveline, and says so once when there is one.
+    /// Looks for a newer Waveline, says so once when there is one, and lets it move in when nobody would notice.
     fn look_for_newer(&mut self) {
+        self.tell_newer();
+        if !self.app.show.settings.own.newer {
+            if let Some(newer) = self.around.newer.take() {
+                newer.forbid();
+            }
+            (self.around.watch, self.app.home.newer) = (None, None);
+        }
+        if let Some(after) = self.around.newer.as_ref().and_then(|_| self.moment().is_free()) {
+            self.renew(after);
+        }
         if self.app.home.updates && self.app.show.settings.own.newer && self.around.watch.is_none() {
             self.around.watch = folder().and_then(Watch::new);
         }
         let Some(newer) = self.around.watch.as_ref().and_then(Watch::ready) else { return };
-        let text = format!("Waveline {} is ready.", newer.version);
+        let text = format!("Waveline {} is here and moves in by itself. Restart to have it now.", newer.version);
         self.app.home.newer = Some(newer.version.clone());
+        newer.allow();
         self.around.newer = Some(newer);
         self.app.note = Some(Note { text, until: Instant::now() + Duration::from_secs(12), offer: Some(Offer::Renew) });
     }
 
-    /// Starts the newer one, which waits until this one has ended, takes its place and opens.
-    pub fn renew(&mut self) {
-        let Some(newer) = &self.around.newer else { return };
-        if cfg!(feature = "rehearsal") {
-            println!("would open {}", newer.file.display());
-            self.closing = true;
+    fn moment(&self) -> Moment {
+        Moment {
+            idle: away::idle(),
+            silent: self.app.is_on().then_some(self.app.silent),
+            closed: self.around.closed,
+            in_sight: self.in_sight() && !self.app.home.small,
+            busy: self.around.busy || self.app.show.dark || self.clip.is_some() || self.app.songs.queue.current().is_some(),
+        }
+    }
+
+    /// Says once that this is a newer Waveline than last time, when somebody is there to read it.
+    fn tell_newer(&mut self) {
+        let (now, own) = (newer::here(), &mut self.app.show.settings.own);
+        if own.last == Some(now) || self.around.closed || !self.shown {
             return;
         }
-        match std::process::Command::new(&newer.file).spawn() {
-            Ok(_) => self.closing = true,
+        if own.last.replace(now).is_some_and(|last| last < now) {
+            let text = format!("Waveline is now version {}.", env!("CARGO_PKG_VERSION"));
+            self.app.note = Some(Note { text, until: Instant::now() + Duration::from_secs(10), offer: Some(Offer::News) });
+        }
+    }
+
+    /// Lets the newer one move in after this one has ended, if there is one. Nothing opens then.
+    pub fn move_in(&mut self) {
+        if let Some(newer) = self.around.newer.take() {
+            if let Err(why) = start(&newer, After::Rest) {
+                eprintln!("the newer one did not start: {why}");
+            }
+        }
+    }
+
+    /// Starts the newer one, which waits until this one has ended, takes its place and comes back.
+    pub fn renew(&mut self, after: After) {
+        let Some(newer) = self.around.newer.take() else { return };
+        // It has its chance now. If that fails, the old one opens as usual.
+        newer.forbid();
+        match start(&newer, after) {
+            Ok(()) => self.closing = true,
             Err(why) => {
                 eprintln!("the newer one did not open: {why}");
+                self.app.home.newer = None;
                 self.app.say("The update could not start. You can get it from the website instead.");
             }
         }
@@ -325,7 +373,7 @@ impl Open {
             .lamps
             .as_ref()
             .map(|lamps| {
-                lamps.aim(lamps::glow(&self.app.stops, &frame.spectrum, if frame.signal { frame.level } else { 0.0 }));
+                lamps.aim(lamps::glow(&self.app.stops, &frame.spectrum, if self.app.is_on() && frame.signal { frame.level } else { 0.0 }));
                 lamps.found()
             })
             .unwrap_or_default();

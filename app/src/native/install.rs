@@ -1,6 +1,8 @@
 //! Waveline is one file. When that file is called "Waveline-Setup" it puts itself where programs belong, for this person
 //! only and without asking for an administrator, and opens from there. Windows can take it away again like any other app.
+//! A newer one that was downloaded by the app does the same without a word: see `newer`.
 
+use super::newer::{self, After};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -14,6 +16,34 @@ use windows::Win32::UI::Shell::{FOLDERID_LocalAppData, FOLDERID_Programs, IShell
 
 /// No black window for a moment.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// The word a newer Waveline is started with when it moves in by itself. After it comes what to do then.
+const RENEW: &str = "--renew";
+/// What the first Waveline for Windows, which was made another way, leaves in the folder. The last one is what tells it apart.
+const REMAINS: [&str; 22] = [
+    "locales",
+    "resources",
+    "LICENSE",
+    "LICENSES.chromium.html",
+    "chrome_100_percent.pak",
+    "chrome_200_percent.pak",
+    "d3dcompiler_47.dll",
+    "dxcompiler.dll",
+    "dxil.dll",
+    "electron_wer.dll",
+    "ffmpeg.dll",
+    "icudtl.dat",
+    "libEGL.dll",
+    "libGLESv2.dll",
+    "resources.pak",
+    "snapshot_blob.bin",
+    "v8_context_snapshot.bin",
+    "version",
+    "vk_swiftshader.dll",
+    "vk_swiftshader_icd.json",
+    "vulkan-1.dll",
+    "Uninstall.exe",
+];
 
 /// Where everything goes.
 struct Place {
@@ -36,6 +66,23 @@ pub fn asked() -> Result<bool> {
             super::clock::end_other();
             usual()?.leave(true).map(|()| true)
         }
+        Some(RENEW) if named => {
+            let (place, after) = (usual()?, After::read(env::args().nth(2).as_deref()));
+            // One that is closed anyway is not waited for. It may have been opened again by now, and then it stays.
+            if after != After::Rest {
+                super::clock::end_other();
+            }
+            // Nobody asked for this, so nobody is bothered when it fails: the one that was there is still there.
+            if let Err(why) = place.settle(&me) {
+                eprintln!("the newer one could not move in: {why}");
+            }
+            match after {
+                After::Rest => {}
+                After::Open => drop(Command::new(place.app()).spawn()?),
+                After::Quiet => drop(Command::new(place.app()).arg("--quiet").spawn()?),
+            }
+            Ok(true)
+        }
         None if named => {
             super::clock::end_other();
             let app = usual()?.settle(&me)?;
@@ -51,6 +98,21 @@ pub fn newer() -> Option<PathBuf> {
     let place = usual().ok()?;
     let is = env::current_exe().ok()?.canonicalize().ok()? == place.app().canonicalize().ok()?;
     (is || cfg!(feature = "rehearsal")).then(|| if cfg!(feature = "rehearsal") { env::temp_dir().join("waveline-rehearsal-newer") } else { place.newer() })
+}
+
+/// Starts a newer Waveline that takes the place of this one.
+pub fn renew(file: &Path, after: After) -> std::io::Result<()> {
+    if cfg!(feature = "rehearsal") {
+        println!("would let {} move in, then {}", file.display(), after.word());
+        return Ok(());
+    }
+    Command::new(file).args([RENEW, after.word()]).spawn().map(drop)
+}
+
+/// Whether a newer one was waiting and is moving in now, so that this one need not open: it will.
+pub fn catch_up(quiet: bool) -> bool {
+    let waits = if cfg!(feature = "rehearsal") { None } else { newer().and_then(|folder| newer::waiting(&folder)) };
+    waits.is_some_and(|file| renew(&file, if quiet { After::Quiet } else { After::Open }).is_ok())
 }
 
 /// Whether Waveline opens when somebody signs in. A test only pretends.
@@ -125,21 +187,36 @@ impl Place {
     fn settle(&self, from: &Path) -> Result<PathBuf> {
         let app = self.app();
         fs::create_dir_all(&self.folder)?;
+        // It is all there before the old one goes, so that at any moment one of them can be opened.
+        let next = self.folder.join("Waveline.next.exe");
+        fs::copy(from, &next)?;
+        // What came from the internet carries a mark that would make Windows ask again.
+        let _ = fs::remove_file(self.folder.join("Waveline.next.exe:Zone.Identifier"));
         // An app that is open can't be written over, but it can step aside.
         let _ = fs::remove_file(self.old());
         if app.exists() {
             fs::rename(&app, self.old())?;
         }
-        if let Err(error) = fs::copy(from, &app) {
+        if let Err(error) = fs::rename(&next, &app) {
             let _ = fs::rename(self.old(), &app);
             return Err(error.into());
         }
-        // What came from the internet carries a mark that would make Windows ask again.
-        let _ = fs::remove_file(self.folder.join("Waveline.exe:Zone.Identifier"));
         let _ = fs::remove_file(self.old());
+        self.tidy();
         link(&app, &self.link)?;
         self.sign(&app)?;
         Ok(app)
+    }
+
+    /// Takes away what is left of the first Waveline for Windows, by name and nothing else.
+    fn tidy(&self) {
+        if !self.folder.join(REMAINS[REMAINS.len() - 1]).is_file() || !self.folder.join("resources").is_dir() {
+            return;
+        }
+        for name in REMAINS {
+            let place = self.folder.join(name);
+            let _ = if place.is_dir() { fs::remove_dir_all(place) } else { fs::remove_file(place) };
+        }
     }
 
     /// Tells Windows what is here and how it goes away.
@@ -228,9 +305,20 @@ mod tests {
         place.set_starts(Some(&app)).unwrap();
         assert!(place.starts());
         fs::create_dir_all(place.newer()).unwrap();
-        // A newer one takes its place.
+        // A newer one takes its place, and what the first Waveline for Windows left behind goes. Nothing else does.
         fs::write(&from, b"two").unwrap();
+        fs::create_dir_all(place.folder.join("resources").join("app")).unwrap();
+        for name in ["Uninstall.exe", "ffmpeg.dll", "mine.txt"] {
+            fs::write(place.folder.join(name), b"old").unwrap();
+        }
         place.settle(&from).unwrap();
+        assert_eq!(fs::read(&app).unwrap(), b"two");
+        let mut left: Vec<_> = fs::read_dir(&place.folder).unwrap().map(|one| one.unwrap().file_name().into_string().unwrap()).collect();
+        left.sort();
+        assert_eq!(left, ["Waveline.exe", "mine.txt", "newer"]);
+        fs::remove_file(place.folder.join("mine.txt")).unwrap();
+        // One that can't be read changes nothing.
+        assert!(place.settle(&here.join("nothing.exe")).is_err());
         assert_eq!(fs::read(&app).unwrap(), b"two");
         place.leave(false).unwrap();
         assert!(!place.folder.exists() && !place.link.exists() && !known().status.success() && !place.starts());

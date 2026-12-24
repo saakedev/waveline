@@ -10,6 +10,7 @@ use crate::playing::{Cover, Press, Song};
 use crate::songs::Songs;
 use crate::sound::{Player, Source, State, Trouble, RATE};
 use stage::lights::Stops;
+use stage::skins::Skin;
 use stage::{Engine, Frame};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -69,6 +70,9 @@ pub enum Offer {
     Undo,
     /// Open the folder a file is in.
     Show(PathBuf),
+    /// Opens the page that says what is new in this version.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    News,
     /// Close, and come back as the newer Waveline. A page is always the newest there is.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Renew,
@@ -153,6 +157,8 @@ pub struct App {
     pub told: Option<Told>,
     store: Store,
     live: Rc<Cell<bool>>,
+    /// Nothing is on and somebody looks at the start: the stage moves to a song nobody hears.
+    pub ghost: Rc<Cell<bool>>,
     hearing: Rc<RefCell<Hearing>>,
     /// The last picture's music and colours, for whatever moves with it.
     pub frame: Frame,
@@ -198,6 +204,7 @@ impl App {
             desk: Desk::new(),
             store,
             live: Rc::default(),
+            ghost: Rc::default(),
             hearing: Rc::new(RefCell::new(Hearing::new(f64::from(RATE)))),
             frame: Frame::default(),
             stops: [[1.0; 3]; 5],
@@ -235,13 +242,19 @@ impl App {
     /// What the stage asks before every picture: what is heard, and whether anything is.
     pub fn reader(&self) -> impl FnMut(&mut Frame, f64) -> bool + 'static {
         let (live, hearing, tail, ahead) = (self.live.clone(), self.hearing.clone(), self.ear.share(), self.ahead.clone());
+        let (ghost, mut song, mut since) = (self.ghost.clone(), stage::song::song(), None);
         move |frame, now| {
             if live.get() {
                 let tail = tail.lock().unwrap_or_else(PoisonError::into_inner).clone();
                 hearing.borrow_mut().read(&tail, frame, now);
             }
             frame.ahead = ahead.get();
-            live.get()
+            if live.get() || !ghost.get() {
+                since = None;
+                return live.get();
+            }
+            // The best of it round and round: it climbs, and then everything lands. Thirty-two beats, so nobody hears the seam.
+            song(frame, 24_194.0 + (now - *since.get_or_insert(now)) % 15_484.0)
         }
     }
 
@@ -249,6 +262,13 @@ impl App {
         // A song that was read to its end knows better than anybody who listens to it.
         let known = self.songs.shape().filter(|_| self.own).and_then(|shape| shape.tempo);
         known.or_else(|| self.hearing.borrow().tempo()).map(|tempo| tempo.bpm)
+    }
+
+    /// Before any music there is the planet, moving as if there were some. Whoever is choosing a scene sees that one instead.
+    pub fn start_front(&mut self, starts: bool, skin: Option<&'static Skin>) {
+        let starts = starts && !self.is_on() && !self.show.dark;
+        self.ghost.set(starts);
+        self.show.front = (starts && !matches!(self.panel, Panel::Look | Panel::Mix)).then(|| skin.unwrap_or_else(|| self.show.lead()));
     }
 
     pub fn is_on(&self) -> bool {
@@ -294,6 +314,13 @@ impl App {
     pub fn choose(&mut self, folder: bool) {
         self.plays = !self.is_on();
         choose(folder, &self.chosen.0);
+    }
+
+    /// A song is on its way and is to be played when it is here.
+    #[cfg(target_arch = "wasm32")]
+    pub fn await_song(&mut self) -> std::sync::mpsc::Sender<Vec<Place>> {
+        self.plays = true;
+        self.chosen.0.clone()
     }
 
     /// Files or folders were let go over the window.

@@ -15,6 +15,7 @@ pub fn note(app: &mut App, ui: &Ui, screen: Rect) {
         Some(Offer::Undo) => "Undo",
         Some(Offer::Show(_)) => "Show in folder",
         Some(Offer::Renew) => "Restart",
+        Some(Offer::News) => "What's new",
         None => "",
     };
     let button = LABEL.job(name, WHITE);
@@ -37,6 +38,7 @@ pub fn note(app: &mut App, ui: &Ui, screen: Rect) {
                 Offer::Undo => app.songs.queue.restore(),
                 Offer::Show(file) => crate::here::clip::reveal(&file),
                 Offer::Renew => app.wishes.push(crate::app::Wish::Renew),
+                Offer::News => crate::here::open(&format!("{}/releases/latest", crate::app::HUB)),
             };
             app.note = None;
         }

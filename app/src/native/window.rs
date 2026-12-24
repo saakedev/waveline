@@ -179,6 +179,7 @@ impl Shell {
         }
         open.app.close();
         open.leave();
+        open.move_in();
         events.exit();
     }
 }
@@ -658,7 +659,7 @@ impl Open {
                     continue;
                 }
                 Wish::Renew => {
-                    self.renew();
+                    self.renew(super::newer::After::Open);
                     continue;
                 }
             };

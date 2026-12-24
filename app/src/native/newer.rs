@@ -1,15 +1,20 @@
-//! Looks now and then whether there is a newer Waveline, and gets it ready. It asks the page where the releases are and
-//! sends nothing but the name and version of this program. Nothing is installed before somebody says so.
+//! Looks now and then whether there is a newer Waveline, gets it ready and lets it move in when that is in nobody's way:
+//! after Waveline was closed, before it opens, or while nobody is there. It asks the page where the releases are and sends
+//! nothing but the name and version of this program.
 //!
 //! The file is compared with the number published beside it. That finds a broken download; that it comes from the right
 //! place is what the encrypted connection to GitHub is for.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 
 const PAGE: &str = "https://github.com/saakedev/waveline/releases";
 const FILE: &str = "Waveline-Setup.exe";
+/// Lies beside the file and says that it is whole and may move in.
+const PASS: &str = "ready";
+/// Nobody has been there for so long, and nothing was heard: long enough to start again without being missed.
+const ALONE: f64 = 300.0;
 /// Not while everything else is starting, and then twice a day.
 const FIRST: Duration = Duration::from_secs(20);
 const AGAIN: Duration = Duration::from_secs(12 * 60 * 60);
@@ -19,6 +24,86 @@ const AGAIN: Duration = Duration::from_secs(12 * 60 * 60);
 pub struct Newer {
     pub version: String,
     pub file: PathBuf,
+}
+
+/// What happens once a newer one has moved in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum After {
+    /// Nothing: Waveline was closed and stays closed.
+    Rest,
+    /// It opens.
+    Open,
+    /// It goes on without a window, next to the clock.
+    Quiet,
+}
+
+impl After {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Rest => "rest",
+            Self::Open => "open",
+            Self::Quiet => "quiet",
+        }
+    }
+
+    pub fn read(word: Option<&str>) -> Self {
+        [Self::Open, Self::Quiet].into_iter().find(|after| Some(after.word()) == word).unwrap_or(Self::Rest)
+    }
+}
+
+/// How things are, for finding a moment that is in nobody's way.
+#[derive(Clone, Copy, Debug)]
+pub struct Moment {
+    /// Seconds since somebody last touched the computer.
+    pub idle: f64,
+    /// Seconds of silence while something is listened to, or nothing when nothing is.
+    pub silent: Option<f64>,
+    /// The window is closed, and Waveline goes on next to the clock.
+    pub closed: bool,
+    /// The window is there to be looked at, in its usual size.
+    pub in_sight: bool,
+    /// There are songs in the queue, a video is being made, or something else fills the screen.
+    pub busy: bool,
+}
+
+impl Moment {
+    /// Whether it could start again now, and come back as it was, without anybody noticing.
+    pub fn is_free(&self) -> Option<After> {
+        if self.idle < ALONE || self.busy {
+            return None;
+        }
+        match self.silent {
+            Some(silent) if self.closed && silent >= ALONE => Some(After::Quiet),
+            None if self.in_sight => Some(After::Open),
+            _ => None,
+        }
+    }
+}
+
+impl Newer {
+    /// Lets it move in by itself, even when this Waveline has no chance to see to it: the next one that opens will.
+    pub fn allow(&self) {
+        if let (Some(folder), Ok(bytes)) = (self.file.parent(), std::fs::read(&self.file)) {
+            let _ = std::fs::write(folder.join(PASS), format!("{} {}", self.version, web::sum(&bytes)));
+        }
+    }
+
+    /// Takes that back.
+    pub fn forbid(&self) {
+        if let Some(folder) = self.file.parent() {
+            let _ = std::fs::remove_file(folder.join(PASS));
+        }
+    }
+}
+
+/// One that was got ready earlier and did not move in yet. It is only told once: if it can't move in, the old one opens as
+/// usual the next time, and a new download gets another chance.
+pub fn waiting(folder: &Path) -> Option<PathBuf> {
+    let pass = std::fs::read_to_string(folder.join(PASS)).ok()?;
+    std::fs::remove_file(folder.join(PASS)).ok()?;
+    let (version, wants) = pass.trim().split_once(' ')?;
+    let file = folder.join(FILE);
+    (is_newer(version) && web::sum(&std::fs::read(&file).ok()?) == wants).then_some(file)
 }
 
 pub struct Watch(Receiver<Newer>);
@@ -56,6 +141,11 @@ impl Watch {
     pub fn ready(&self) -> Option<Newer> {
         self.0.try_recv().ok()
     }
+}
+
+/// This Waveline, as numbers.
+pub fn here() -> [i32; 3] {
+    numbers(env!("CARGO_PKG_VERSION")).unwrap_or_default().map(|number| number as i32)
 }
 
 /// A version as numbers: `v1.2` is 1, 2 and 0.
@@ -211,6 +301,47 @@ mod tests {
     }
 
     #[cfg(windows)]
+    #[test]
+    fn it_only_moves_in_by_itself_when_nobody_would_notice() {
+        let free = Moment { idle: 900.0, silent: None, closed: false, in_sight: true, busy: false };
+        assert_eq!(free.is_free(), Some(After::Open));
+        let behind = Moment { silent: Some(900.0), closed: true, in_sight: false, ..free };
+        assert_eq!(behind.is_free(), Some(After::Quiet));
+        for (why, not) in [
+            ("somebody is there", Moment { idle: 20.0, ..free }),
+            ("a game or a video is on", Moment { busy: true, ..free }),
+            ("music is on in the window", Moment { silent: Some(0.0), ..free }),
+            ("the window listens and would forget that", Moment { silent: Some(900.0), ..free }),
+            ("music is on without the window", Moment { silent: Some(3.0), ..behind }),
+            ("it was told to stop listening", Moment { silent: None, ..behind }),
+        ] {
+            assert_eq!(not.is_free(), None, "{why}");
+        }
+        assert!([After::Rest, After::Open, After::Quiet].iter().all(|after| After::read(Some(after.word())) == *after));
+        assert_eq!(After::read(None), After::Rest);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn one_that_waits_gets_one_chance_and_only_when_it_is_whole() {
+        let folder = std::env::temp_dir().join(format!("waveline-waits-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let newer = |version: &str| Newer { version: version.into(), file: folder.join(FILE) };
+        std::fs::write(folder.join(FILE), b"the newer one").unwrap();
+        assert_eq!(waiting(&folder), None, "nobody allowed it");
+        newer("999.0").allow();
+        assert_eq!((waiting(&folder), waiting(&folder)), (Some(folder.join(FILE)), None));
+        newer("999.0").allow();
+        newer("999.0").forbid();
+        assert_eq!(waiting(&folder), None, "it was taken back");
+        newer(env!("CARGO_PKG_VERSION")).allow();
+        assert_eq!(waiting(&folder), None, "it is no newer");
+        newer("999.0").allow();
+        std::fs::write(folder.join(FILE), b"something else").unwrap();
+        assert_eq!(waiting(&folder), None, "it is not what was allowed");
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
     #[test]
     fn it_takes_a_whole_download_and_refuses_a_broken_one() {
         use std::io::{Read, Write};
