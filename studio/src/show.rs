@@ -8,7 +8,7 @@ use stage::scenes::{self, Entry, SCENES};
 use stage::skins::{Skin, SKINS};
 use stage::textures::TEXTURES;
 use stage::trails::TRAILS;
-use stage::{Chance, Engine};
+use stage::{Chance, Company, Engine};
 use std::collections::HashMap;
 
 /// The light made from the cover of the song.
@@ -197,7 +197,7 @@ const KEPT: f64 = 20.0;
 #[derive(Clone, PartialEq)]
 struct Told {
     settings: Settings,
-    company: bool,
+    company: Company,
     strobe: bool,
     cover: Option<stage::lights::Stops>,
 }
@@ -232,6 +232,20 @@ impl Show {
     pub fn settled(&self) -> bool {
         let wanted = self.wanted();
         self.told.as_ref().is_some_and(|told| told.settings.scene == wanted.scene && told.settings.texture == wanted.texture)
+    }
+
+    /// Whether somebody else may be in the room. Often when it is dark, now and then in a window, and never before the
+    /// music or behind somebody's icons.
+    fn company(&self) -> Company {
+        if !self.settings.spooky {
+            Company::Never
+        } else if self.dark || self.wall {
+            Company::Often
+        } else if self.front.is_some() || self.settings.own.backdrop {
+            Company::Never
+        } else {
+            Company::Rarely
+        }
     }
 
     /// What the stage should show: what was chosen, or the planet up front.
@@ -457,8 +471,7 @@ impl Show {
     fn tell(&mut self, engine: &mut Engine) {
         let mut now = Told {
             settings: self.wanted(),
-            // Somebody else is only ever in the room when it is dark.
-            company: self.settings.spooky && (self.dark || self.wall),
+            company: self.company(),
             // The desktop is where somebody works, and nobody there has been asked either.
             strobe: self.strobe && !self.calm && !self.settings.own.backdrop,
             cover: self.cover.as_ref().map(|cover| cover.stops),
@@ -595,6 +608,24 @@ mod tests {
             let now = &show.settings;
             assert_eq!((now.light, now.texture, now.trail), (scene.light, "clean", "none"), "{}", scene.id);
         }
+    }
+
+    #[test]
+    fn somebody_comes_only_when_asked_and_only_rarely_in_a_window() {
+        let mut show = show();
+        (show.dark, show.wall) = (true, true);
+        assert_eq!(show.company(), Company::Never);
+        show.set_spooky(true);
+        assert_eq!(show.company(), Company::Often);
+        (show.dark, show.wall) = (false, false);
+        assert_eq!(show.company(), Company::Rarely);
+        show.front = Some(show.lead());
+        assert_eq!(show.company(), Company::Never);
+        show.front = None;
+        show.settings.own.backdrop = true;
+        assert_eq!(show.company(), Company::Never);
+        show.dark = true;
+        assert_eq!(show.company(), Company::Often);
     }
 
     #[test]

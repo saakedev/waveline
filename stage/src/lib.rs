@@ -27,6 +27,7 @@ pub mod trails;
 
 pub use engine::{Engine, Kit, Scene};
 pub use frame::Frame;
+pub use guest::Company;
 
 /// Chance, from 0 up to 1. Handed in, so that a test can do without it.
 pub type Chance = Box<dyn FnMut() -> f64>;

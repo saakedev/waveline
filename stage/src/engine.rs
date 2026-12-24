@@ -5,7 +5,7 @@ use crate::bend::{Bend, Moment};
 use crate::ear::Ear;
 use crate::frame::{ease, Frame};
 use crate::gl::{begun, done, floats, smooth, Gl, Kind, Pair, Program, Target, Texture};
-use crate::guest::Guest;
+use crate::guest::{Company, Guest};
 use crate::lights::{lights, Light, Stops};
 use crate::limit::Limit;
 use crate::melt::Melt;
@@ -310,7 +310,7 @@ impl Engine {
             on: None,
             next: None,
             melt: Melt::new(&gl),
-            guest: Guest::new(&gl, 0, &mut chance),
+            guest: Guest::new(&gl),
             bend: Bend::new(&gl, &mut chance),
             limit: Limit::new(&gl),
             ear: Ear::new(),
@@ -528,7 +528,7 @@ impl Engine {
     }
 
     /// Somebody else in the room.
-    pub fn set_company(&mut self, value: bool) {
+    pub fn set_company(&mut self, value: Company) {
         self.guest.set(value, &mut self.chance);
     }
 

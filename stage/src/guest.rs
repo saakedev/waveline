@@ -24,11 +24,53 @@ const LEVELS: [Level; 7] = [
     Level { tall: 2.1, y: -1.1, soft: 0.010 },
 ];
 
-pub struct Guest {
-    gl: Gl,
-    pass: Program,
+/// How often it comes.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Company {
+    #[default]
+    Never,
+    /// Beside whatever else is on the screen: once a listener has forgotten that it can.
+    Rarely,
+    /// In a dark room, where the music is all there is.
+    Often,
+}
+
+impl Company {
+    /// Seconds of music before it comes for the first time.
+    fn first(self, chance: &mut Chance) -> f64 {
+        if self == Self::Rarely {
+            180.0 + chance() * 180.0
+        } else {
+            50.0 + chance() * 40.0
+        }
+    }
+
+    /// Seconds of music from one time to the next.
+    fn next(self, chance: &mut Chance) -> f64 {
+        if self == Self::Rarely {
+            600.0 + chance() * 600.0
+        } else {
+            45.0 + chance() * 75.0
+        }
+    }
+
+    /// The closest that is still too far away. In a window nobody would ever find the smallest ones.
+    fn far(self) -> usize {
+        if self == Self::Rarely {
+            2
+        } else {
+            0
+        }
+    }
+}
+
+/// When it comes, where it stands and when it goes.
+struct Visit {
+    company: Company,
+    /// What the wait was meant for.
+    paced: Company,
     /// How close it stood last time, so that it is not further away on another evening.
-    pub level: usize,
+    level: usize,
     wait: f64,
     here: bool,
     stayed: f64,
@@ -38,16 +80,15 @@ pub struct Guest {
     turn: f64,
     turned: f64,
     lean: f64,
-    on: bool,
 }
 
-impl Guest {
-    pub fn new(gl: &Gl, near: usize, chance: &mut Chance) -> Self {
+impl Visit {
+    fn new() -> Self {
         Self {
-            gl: gl.clone(),
-            pass: Program::new(gl, None, shader!("guest.frag")),
-            level: near % LEVELS.len(),
-            wait: 50.0 + chance() * 40.0,
+            company: Company::Never,
+            paced: Company::Never,
+            level: 0,
+            wait: 0.0,
             here: false,
             stayed: 0.0,
             fade: 0.0,
@@ -56,13 +97,13 @@ impl Guest {
             turn: 0.0,
             turned: 0.0,
             lean: 0.0,
-            on: false,
         }
     }
 
     fn come(&mut self, chance: &mut Chance) {
         self.here = true;
         (self.stayed, self.fade, self.turn) = (0.0, 0.0, 0.0);
+        self.level = self.level.max(self.company.far());
         self.long = 9.0 + chance() * 9.0;
         // Never in the very middle until it is close.
         let side = if chance() < 0.5 { -1.0 } else { 1.0 };
@@ -74,41 +115,39 @@ impl Guest {
     fn go(&mut self, closer: bool, chance: &mut Chance) {
         self.here = false;
         self.fade = 0.0;
+        self.wait = self.paced.next(chance);
         if closer {
             self.level += 1;
         }
         // Right in front of you once, and then not for a long time.
         if self.level >= LEVELS.len() {
             self.level = 0;
-            self.wait = 420.0 + chance() * 300.0;
-        } else {
-            self.wait = 45.0 + chance() * 75.0;
+            self.wait = self.wait.max(420.0 + chance() * 300.0);
         }
     }
 
-    pub fn set(&mut self, on: bool, chance: &mut Chance) {
-        self.on = on;
-        if !on && self.here {
-            self.go(false, chance);
+    fn set(&mut self, company: Company, chance: &mut Chance) {
+        self.company = company;
+        if company == Company::Never {
+            if self.here {
+                self.go(false, chance);
+            }
+        } else if company != self.paced {
+            // Coming back to the same is no new beginning, or whoever stops the music now and then would never meet it.
+            self.paced = company;
+            self.wait = company.first(chance);
         }
-    }
-
-    /// For looking at one of them; nothing in the app calls it.
-    pub fn summon(&mut self, level: usize, chance: &mut Chance) {
-        self.on = true;
-        self.level = level.min(LEVELS.len() - 1);
-        self.come(chance);
     }
 
     /// A new scene takes it away: it belongs to the place it was seen in.
-    pub fn leave(&mut self, chance: &mut Chance) {
+    fn leave(&mut self, chance: &mut Chance) {
         if self.here {
             self.go(self.stayed > 5.0, chance);
         }
     }
 
-    pub fn update(&mut self, frame: &Frame, chance: &mut Chance) {
-        if !self.on || !frame.signal {
+    fn update(&mut self, frame: &Frame, chance: &mut Chance) {
+        if self.company == Company::Never || !frame.signal {
             if self.here && !frame.signal {
                 self.fade *= (-frame.dt * 2.0).exp();
             }
@@ -132,33 +171,124 @@ impl Guest {
             self.go(true, chance);
         }
     }
+}
+
+pub struct Guest {
+    gl: Gl,
+    pass: Program,
+    visit: Visit,
+}
+
+impl Guest {
+    pub fn new(gl: &Gl) -> Self {
+        Self { gl: gl.clone(), pass: Program::new(gl, None, shader!("guest.frag")), visit: Visit::new() }
+    }
+
+    pub fn set(&mut self, company: Company, chance: &mut Chance) {
+        self.visit.set(company, chance);
+    }
+
+    /// For looking at one of them; nothing in the app calls it.
+    pub fn summon(&mut self, level: usize, chance: &mut Chance) {
+        self.visit.set(Company::Often, chance);
+        self.visit.level = level.min(LEVELS.len() - 1);
+        self.visit.come(chance);
+    }
+
+    pub fn leave(&mut self, chance: &mut Chance) {
+        self.visit.leave(chance);
+    }
+
+    pub fn update(&mut self, frame: &Frame, chance: &mut Chance) {
+        self.visit.update(frame, chance);
+    }
 
     /// Straight onto the picture. `glow` is a small, soft copy of the last one.
     pub fn show(&self, glow: Texture, size: [f64; 2], frame: &Frame, stops: &Stops, draw: &dyn Fn()) {
-        if !self.here || self.fade <= 0.0 {
+        let Visit { level, here, fade, turn, turned, lean, x, .. } = self.visit;
+        if !here || fade <= 0.0 {
             return;
         }
-        let Level { tall, y, soft } = LEVELS[self.level];
+        let Level { tall, y, soft } = LEVELS[level];
         self.pass.select();
         self.pass
             .list3("light", stops)
             .texture("glow", Some(glow), 0)
             .v2("size", size)
-            .v2("foot", [self.x, y])
+            .v2("foot", [x, y])
             .f("tall", tall)
-            .f("fade", self.fade * self.fade * (3.0 - 2.0 * self.fade))
+            .f("fade", fade * fade * (3.0 - 2.0 * fade))
             .f("time", frame.time)
-            .f("tilt", self.turned * self.turn)
-            .f("lean", self.lean)
+            .f("tilt", turned * turn)
+            .f("lean", lean)
             .f("soft", soft)
             // Not from the start, and only when it is close enough to have a face.
-            .f("eyes", if self.level > 1 { self.turn * (0.25 + 0.75 * frame.kick) * (self.level as f64 / 4.0).min(1.0) } else { 0.0 })
-            .f("reach", if self.level == 5 { self.turn } else { 0.0 });
+            .f("eyes", if level > 1 { turn * (0.25 + 0.75 * frame.kick) * (level as f64 / 4.0).min(1.0) } else { 0.0 })
+            .f("reach", if level == 5 { turn } else { 0.0 });
         unsafe {
             self.gl.enable(glow::BLEND);
             self.gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
             draw();
             self.gl.disable(glow::BLEND);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// When it came, in seconds of music, and how close.
+    fn hours(company: Company, seconds: usize, mut each: impl FnMut(&mut Visit, usize, &mut Chance)) -> Vec<(usize, usize)> {
+        let mut seed = 7u32;
+        let mut chance: Chance = Box::new(move || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            f64::from(seed) / f64::from(u32::MAX)
+        });
+        let (mut visit, mut came) = (Visit::new(), vec![]);
+        visit.set(company, &mut chance);
+        for i in 0..seconds {
+            each(&mut visit, i, &mut chance);
+            let was = visit.here;
+            visit.update(&Frame { dt: 1.0, signal: true, ..Frame::default() }, &mut chance);
+            if visit.here && !was {
+                came.push((i, visit.level));
+            }
+        }
+        came
+    }
+
+    #[test]
+    fn it_never_comes_unasked() {
+        assert!(hours(Company::Never, 20_000, |_, _, _| {}).is_empty());
+    }
+
+    #[test]
+    fn in_a_window_it_comes_rarely_and_is_big_enough_to_be_seen() {
+        let came = hours(Company::Rarely, 4 * 3600, |_, _, _| {});
+        assert!((180..=362).contains(&came[0].0), "{came:?}");
+        assert!(came.windows(2).all(|two| two[1].0 - two[0].0 >= 600), "{came:?}");
+        assert!((11..=24).contains(&came.len()), "{came:?}");
+        assert!(came.iter().all(|(_, level)| *level >= 2), "{came:?}");
+    }
+
+    #[test]
+    fn in_a_dark_room_it_comes_as_often_as_ever() {
+        let came = hours(Company::Often, 1200, |_, _, _| {});
+        assert!((50..=92).contains(&came[0].0) && came[0].1 == 0, "{came:?}");
+        assert!(came.len() >= 7, "{came:?}");
+    }
+
+    #[test]
+    fn stopping_the_music_now_and_then_does_not_keep_it_away_or_bring_it_sooner() {
+        // Every two minutes back to the start screen and on again.
+        let came = hours(Company::Rarely, 3600, |visit, i, chance| {
+            if i % 120 == 119 {
+                visit.set(Company::Never, chance);
+                visit.set(Company::Rarely, chance);
+            }
+        });
+        assert!((180..=362).contains(&came[0].0) && came.len() >= 3, "{came:?}");
+        assert!(came.windows(2).all(|two| two[1].0 - two[0].0 >= 600), "{came:?}");
     }
 }
