@@ -13,7 +13,8 @@ document.addEventListener('DOMContentLoaded', function () {
   var film = document.querySelector('.stage video'), hold = document.querySelector('.hold');
   if (film) {
     // Nobody is made to watch: the button stops it, and it rests when the words cover it or the tab is away.
-    var held = false, near = new Set();
+    // Whoever asked their browser to save data gets the still picture, and the film only when they press for it.
+    var held = !!(navigator.connection && navigator.connection.saveData), near = new Set();
     var go = function () {
       if (held || !near.size || document.hidden) return film.pause();
       var began = film.play();
@@ -30,6 +31,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.addEventListener('visibilitychange', go);
     if (hold) {
       hold.hidden = false;
+      hold.setAttribute('aria-pressed', held);
       hold.addEventListener('click', function () {
         held = !held;
         hold.setAttribute('aria-pressed', held);
