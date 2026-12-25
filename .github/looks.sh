@@ -2,7 +2,7 @@
 # Starts Waveline on a Mac with a script in place of a person, without a sound of its own, and keeps what it showed:
 #   .github/looks.sh out/Waveline.app seen
 # The app has to be built with the rehearsal feature. More words pick single visits: first, hears, allowed, playing,
-# small, song, given, tv, menus, wall, next, beside, paper, refused. One more is only gone on when it is named: aloud,
+# small, song, given, tv, menus, wall, next, beside, paper, papers, refused. One more is only gone on when it is named: aloud,
 # which needs REAL, the Waveline people download, to play while this one listens.
 set -uo pipefail
 
@@ -209,6 +209,28 @@ END
   answering=$!
 }
 
+# Every window that lies below the usual ones, from front to back: who it belongs to and on which level it is. Made
+# once, and then asked with "$stand/windows".
+below() {
+  stand="${TMPDIR:-/tmp}/waveline-stand-in"
+  mkdir -p "$stand"
+  [ -x "$stand/windows" ] && return
+  cat > "$stand/windows.swift" << 'END'
+import CoreGraphics
+import Foundation
+let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+for one in all {
+    let level = one[kCGWindowLayer as String] as? Int ?? 0
+    if level < 0 {
+        let place = one[kCGWindowBounds as String] as? [String: Any] ?? [:]
+        print(level, one[kCGWindowOwnerName as String] ?? "", "|", one[kCGWindowName as String] ?? "", "|", place["Width"] ?? "", place["Height"] ?? "",
+            "| on screen", one[kCGWindowIsOnscreen as String] ?? 0)
+    }
+}
+END
+  swiftc -O "$stand/windows.swift" -o "$stand/windows" 2>&1 | tail -5
+}
+
 # What the Mac has written down about Waveline's asking.
 written() {
   for whose in "$HOME" ""; do
@@ -217,7 +239,7 @@ written() {
   done | tee "$1/written.txt"
 }
 
-wanted=${*:-first hears allowed playing small song given tv menus wall next beside paper refused}
+wanted=${*:-first hears allowed playing small song given tv menus wall next beside paper papers refused}
 for name in $wanted; do
   home="$seen/$name"
   case $name in
@@ -472,24 +494,9 @@ END
       # The picture behind the icons of the desktop. The window is closed and the picture stays; the app is opened
       # once more, as pressing its icon in the Dock does, and the window is back; then the picture is taken down.
       been paper
-      stand="${TMPDIR:-/tmp}/waveline-stand-in"
-      mkdir -p "$home" "$stand"
+      below
+      mkdir -p "$home"
       echo "an icon to lie in front of the picture" > "$HOME/Desktop/Waveline was here.txt"
-      # Every window that lies below the usual ones, from front to back: who it belongs to and on which level it is.
-      cat > "$stand/windows.swift" << 'END'
-import CoreGraphics
-import Foundation
-let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
-for one in all {
-    let level = one[kCGWindowLayer as String] as? Int ?? 0
-    if level < 0 {
-        let place = one[kCGWindowBounds as String] as? [String: Any] ?? [:]
-        print(level, one[kCGWindowOwnerName as String] ?? "", "|", one[kCGWindowName as String] ?? "", "|", place["Width"] ?? "", place["Height"] ?? "",
-            "| on screen", one[kCGWindowIsOnscreen as String] ?? 0)
-    }
-}
-END
-      swiftc -O "$stand/windows.swift" -o "$stand/windows" 2>&1 | tail -5
       watch "$home" 8
       # From outside, as the Finder and the Dock are: the windows are listed while the picture hangs, and when the
       # window is closed the app is opened once more.
@@ -517,6 +524,34 @@ END
       said paper "asked for again"
       said paper "again: seen true, closed false"
       said paper "down: .*backdrop false"
+      ;;
+    papers)
+      # The same with two screens. The second one comes while the picture hangs, as when a TV is plugged in: the
+      # picture is hung again, and then there is one on each.
+      been papers
+      below
+      mkdir -p "$home"
+      echo "an icon to lie in front of the picture" > "$HOME/Desktop/Waveline was here.txt"
+      (
+        until grep -q "^two:" "$home/out.txt" 2> /dev/null; do sleep 1; done
+        "$stand/windows" > "$home/windows.txt" 2>&1
+      ) &
+      listing=$!
+      size=520x480
+      visit papers 900 "2 key T;3 call backdrop;5 state hung;5.5 beside 1280x720;6 screens;9 state two;9.2 paper 1-paper.png;\
+9.6 screen $home/screen-1.png $home/screen-2.png;10.5 call backdrop;12 state down;12.5 quit"
+      size=900x620
+      kill "$listing" 2> /dev/null
+      rm -f "$HOME/Desktop/Waveline was here.txt"
+      cat "$home/windows.txt"
+      said papers "hung: .*backdrop true, drawn true"
+      said papers "two: .*backdrop true, drawn true"
+      # One for each screen.
+      if [ "$(grep -c "Waveline" "$home/windows.txt" 2> /dev/null)" != 2 ]; then
+        echo "FAILED: papers did not hang a picture on each of the two screens"
+        bad=$((bad + 1))
+      fi
+      said papers "down: .*backdrop false"
       ;;
     refused)
       # Somebody says no to the Mac's question. Waveline says so once and shows the way to where that is changed,
