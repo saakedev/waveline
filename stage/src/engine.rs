@@ -294,6 +294,7 @@ impl Engine {
     /// `read` fills in what is heard and says whether anything is.
     pub fn new(gl: glow::Context, read: impl FnMut(&mut Frame, f64) -> bool + 'static, mut chance: Chance) -> Self {
         let gl = Gl::new(gl);
+        crate::gl::settle(&gl);
         let pass = |frag| Program::new(&gl, None, frag);
         let mut engine = Self {
             kit: Kit::new(&gl),

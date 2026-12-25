@@ -3,7 +3,7 @@
 //! untouched. It works on what is about to be shown, so it does not matter which scene, skin or change made the flash.
 //! This lowers the risk of a seizure. It does not remove it.
 
-use crate::gl::{smooth, Gl, Program, Texture};
+use crate::gl::{desktop, smooth, Gl, Program, Texture};
 use glow::HasContext;
 
 /// The picture is watched as a grid; stretches are a third of it wide and high, and overlap.
@@ -26,7 +26,13 @@ impl Set {
                     let texture = gl.create_texture().expect("a texture");
                     gl.active_texture(glow::TEXTURE0);
                     gl.bind_texture(glow::TEXTURE_2D, Some(texture));
-                    gl.tex_storage_2d(glow::TEXTURE_2D, 1, glow::RGBA16F, size.0, size.1);
+                    // The OpenGL of a Mac is older than this way of asking, and the older way gives the same picture.
+                    if desktop(gl) {
+                        let nothing = glow::PixelUnpackData::Slice(None);
+                        gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA16F as i32, size.0, size.1, 0, glow::RGBA, glow::HALF_FLOAT, nothing);
+                    } else {
+                        gl.tex_storage_2d(glow::TEXTURE_2D, 1, glow::RGBA16F, size.0, size.1);
+                    }
                     smooth(gl, glow::LINEAR);
                     gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0 + i, glow::TEXTURE_2D, Some(texture), 0);
                     texture
