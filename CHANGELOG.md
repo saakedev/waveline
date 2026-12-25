@@ -8,6 +8,12 @@ The numbers say how much is new:
 
 The app updates itself. The page has no number, it is always the newest.
 
+## 1.4.1: Less blinking
+
+**Fixed**
+
+- A panel or a question that was opened and closed very fast made the picture under it flash, up to five times a second. Whatever is closed now waits half a second before it comes back.
+
 ## 1.4: In the crowd
 
 **Better**
