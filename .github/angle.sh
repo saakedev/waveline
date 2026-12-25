@@ -130,16 +130,53 @@ licences() {
     printf '\n%s\n%s\n%s\n\n' "$line" "${one%%:*}" "$line"
     cat "${one#*:}"
   done
-  # The descriptions of EGL and OpenGL ES that ANGLE is written to carry their notice in themselves.
+  # The descriptions of EGL and OpenGL ES that ANGLE is written to. Each says in itself whose it is and on what terms.
   printf '\n%s\n%s\n%s\n\n' "$line" "The Khronos Group's descriptions of EGL and OpenGL ES" "$line"
+  whose='s/^\*\* \(Copyright .* The Khronos Group Inc\.\)$/\1/p'
+  egl=$(sed -n "$whose" include/EGL/egl.h)
+  gles=$(sed -n "$whose" include/GLES3/gl3.h)
   notice=$(awk '/^\/\*/ { on = 1; next } /^\*\// { exit } on { sub(/^\*\* ?/, ""); print }' include/KHR/khrplatform.h)
+  if [ -z "$egl" ] || [ -z "$gles" ] || ! grep -q "SPDX-License-Identifier: Apache-2.0" include/EGL/egl.h ||
+    ! grep -q "SPDX-License-Identifier: MIT" include/GLES3/gl3.h; then
+    echo "Khronos' descriptions are not on the terms they were" >&2
+    exit 1
+  fi
   case $notice in
-    *"The Khronos Group Inc."*"Permission is hereby granted"*) echo "$notice" ;;
+    *"The Khronos Group Inc."*"Permission is hereby granted"*) ;;
     *)
       echo "Khronos' notice is not where it was" >&2
       exit 1
       ;;
   esac
+  echo "EGL: $egl"
+  echo "On the terms of the Apache License, Version 2.0, which is above, with Abseil."
+  echo
+  echo "OpenGL ES: $gles"
+  echo "On the terms of the MIT licence:"
+  echo
+  cat << 'END'
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+END
+  echo
+  echo "KHR/khrplatform.h, which both of them build on:"
+  echo
+  echo "$notice"
 }
 
 join() {
