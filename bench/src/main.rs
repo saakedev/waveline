@@ -10,6 +10,7 @@
 //! With `--about` it only says which graphics card draws, and what that one can do. `--names scenes` lists what can be
 //! asked for: scenes, resting, torture, textures, trails, lights or skins.
 //! A Mac draws with the OpenGL of desktops, because it has no other. `--desktop` does the same on any computer.
+//! `--pace 10` takes ten pictures for a second of the song instead of sixty, where every picture takes long.
 
 mod flash;
 mod switch;
@@ -56,6 +57,8 @@ struct Ask {
     skins: Vec<String>,
     intensity: f64,
     seconds: f64,
+    /// How many pictures a second of the song gets.
+    pace: f64,
     /// Minutes a scene has been on before it is judged.
     warm: f64,
     /// Where to keep the small pictures that were judged.
@@ -154,11 +157,11 @@ impl Ask {
         }
         engine.set_scene(&self.scene);
         println!("{} is ready in {} ms", self.scene, began.elapsed().as_millis());
-        let mut i = 0;
+        let (mut i, pace) = (0, self.pace);
         let mut step = |engine: &mut Engine| {
-            engine.step(f64::from(i) * 1000.0 / 60.0, 1.0 / 60.0);
+            engine.step(f64::from(i) * 1000.0 / pace, 1.0 / pace);
             i += 1;
-            f64::from(i - 1) / 60.0
+            f64::from(i - 1) / pace
         };
         let mut costs = vec![];
         for at in &self.at {
@@ -338,6 +341,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         intensity: flag("--intensity", "0.5").parse()?,
         warm: flag("--warm", "0").parse()?,
         seconds: flag("--seconds", "42").parse()?,
+        pace: flag("--pace", "60").parse()?,
         keep: Some(flag("--keep", "")).filter(|folder| !folder.is_empty()),
         fingers: args.iter().any(|arg| arg == "--fingers"),
         greets: args.iter().any(|arg| arg == "--greeting"),

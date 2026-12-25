@@ -2,6 +2,10 @@
 # Draws what Waveline can draw on this computer, out of sight and without a sound, and keeps what came of it:
 #   .github/draws.sh target/release/bench seen pictures
 # The last word is what to do: pictures, speed, flashes or switching. More after it goes to the bench as it is.
+#
+# GitHub's Macs have no graphics card that knows OpenGL, so they work every dot out one by one and a picture takes
+# a second and more. SLOW=1 asks for small pictures and ten of them for a second of the song: enough to see that all
+# of it can be drawn there, and how the flash limiter does, but not how fast a real Mac is.
 set -uo pipefail
 
 bench=$1
@@ -9,6 +13,7 @@ seen=$2
 what=$3
 shift 3
 bad=0
+slow=${SLOW:-}
 try() {
   echo "-- $*"
   "$bench" "$@" || { echo "FAILED: $*"; bad=$((bad + 1)); }
@@ -17,14 +22,25 @@ names() { "$bench" --names "$1"; }
 
 case $what in
   pictures)
-    mkdir -p "$seen"/{scenes,resting,textures,trails,lights,skins,large}
-    for scene in $(names scenes); do try "$scene" --at 4,19.9 --out "$seen/scenes/$scene" "$@"; done
-    for scene in $(names resting); do try "$scene" --at 9 --out "$seen/resting/$scene" "$@"; done
-    for texture in $(names textures); do try crowd --texture "$texture" --at 4 --out "$seen/textures/$texture" "$@"; done
-    for trail in $(names trails); do try planet --trail "$trail" --at 4 --out "$seen/trails/$trail" "$@"; done
-    for light in $(names lights); do try strings --light "$light" --at 4 --out "$seen/lights/$light" "$@"; done
-    # As large as the screen of a MacBook Pro, where every dot of it counts.
-    for scene in $(names scenes); do try "$scene" --at 4 --size 3456x2234 --out "$seen/large/$scene" "$@"; done
+    mkdir -p "$seen"/{scenes,resting,textures,trails,lights,large}
+    if [ -n "$slow" ]; then
+      few=(--size 480x270 --pace 10)
+      for scene in $(names scenes); do try "$scene" --at 2 --out "$seen/scenes/$scene" "${few[@]}" "$@"; done
+      for scene in $(names resting); do try "$scene" --at 2 --out "$seen/resting/$scene" "${few[@]}" "$@"; done
+      for texture in $(names textures); do try crowd --texture "$texture" --at 2 --out "$seen/textures/$texture" "${few[@]}" "$@"; done
+      for trail in $(names trails); do try planet --trail "$trail" --at 2 --out "$seen/trails/$trail" "${few[@]}" "$@"; done
+      for light in $(names lights); do try strings --light "$light" --at 2 --out "$seen/lights/$light" "${few[@]}" "$@"; done
+      # One as large as the screen of a MacBook Pro, to see that there is room for it.
+      try planet --at 1 --pace 2 --size 3456x2234 --out "$seen/large/planet" "$@"
+    else
+      for scene in $(names scenes); do try "$scene" --at 4,19.9 --out "$seen/scenes/$scene" "$@"; done
+      for scene in $(names resting); do try "$scene" --at 9 --out "$seen/resting/$scene" "$@"; done
+      for texture in $(names textures); do try crowd --texture "$texture" --at 4 --out "$seen/textures/$texture" "$@"; done
+      for trail in $(names trails); do try planet --trail "$trail" --at 4 --out "$seen/trails/$trail" "$@"; done
+      for light in $(names lights); do try strings --light "$light" --at 4 --out "$seen/lights/$light" "$@"; done
+      # As large as the screen of a MacBook Pro, where every dot of it counts.
+      for scene in $(names scenes); do try "$scene" --at 4 --size 3456x2234 --out "$seen/large/$scene" "$@"; done
+    fi
     ;;
   speed)
     # A MacBook Air and a large MacBook Pro.
@@ -36,9 +52,16 @@ case $what in
     done
     ;;
   flashes)
-    try all --flash --skins worn "$@"
-    try torture --flash "$@"
-    try planet --flash --greeting --fingers "$@"
+    if [ -n "$slow" ]; then
+      # The same few seconds, as small, can be counted on any other computer and laid beside these.
+      try torture --flash --seconds 8 --size 160x90 "$@"
+      try planet --flash --greeting --fingers --seconds 8 --size 160x90 "$@"
+      try all --flash --seconds 8 --size 160x90 "$@"
+    else
+      try all --flash --skins worn "$@"
+      try torture --flash "$@"
+      try planet --flash --greeting --fingers "$@"
+    fi
     ;;
   switching)
     mkdir -p "$seen/switching"
