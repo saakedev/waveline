@@ -75,6 +75,15 @@ visit() {
   done
 }
 
+# The pointer kept moving from one second to another, a little to and fro: the controls go when it rests, and on a Mac
+# that takes two seconds for a picture it has rested before they are there.
+stir() {
+  local from=$1 to=$2 x=$3 y=$4 at
+  for at in $(seq "$from" 0.25 "$to"); do
+    printf '%s move %s,%s;' "$at" "$((x + ${at%.*} % 2 * 4))" "$y"
+  done
+}
+
 # What has to have been said in a visit.
 said() {
   if ! grep -q "$2" "$seen/$1/out.txt"; then
@@ -223,15 +232,15 @@ for name in $wanted; do
       # The picture in a second window, for a TV: switched on in the settings, and off again. With one screen it is
       # a window to drag there.
       been wall
-      visit wall 400 "2 key T;4 move 822,38;5 click 822,38;7 move 830,163;8 click 830,163;11 shot 1-main.png;11.2 wall 1-wall.png;\
-11.6 screen $home/screen-1.png;12 state wall;12.4 move 776,163;13 click 776,163;15 shot 2-closed.png;15.2 screen $home/screen-2.png;15.4 state closed;\
+      visit wall 400 "2 key T;4 move 822,38;5 click 822,38;7 move 830,262;8 click 830,262;11 shot 1-main.png;11.2 wall 1-wall.png;\
+11.6 screen $home/screen-1.png;12 state wall;12.4 move 776,262;13 click 776,262;15 shot 2-closed.png;15.2 screen $home/screen-2.png;15.4 state closed;\
 15.6 count wall;15.8 quit"
       said wall "1-wall.png is lit"
       ;;
     beside)
       # A second screen that is made up: the other window goes there by itself and fills it.
       been beside
-      visit beside 600 "0.5 beside 1280x720;1.5 screens;2 key T;4 move 822,38;5 click 822,38;7 move 830,163;8 click 830,163;12 shot 1-main.png;\
+      visit beside 600 "0.5 beside 1280x720;1.5 screens;2 key T;4 move 822,38;5 click 822,38;7 move 830,262;8 click 830,262;12 shot 1-main.png;\
 12.2 wall 1-wall.png;12.6 screen $home/screen-1.png $home/screen-2.png;13 state beside;13.4 count beside;13.6 quit"
       said beside "1-wall.png is lit"
       ;;
@@ -246,10 +255,9 @@ for name in $wanted; do
     song)
       been song
       note
-      # The controls take a moment to come up once the pointer moves.
-      visit song 300 "2 drop $seen/note.wav;6 shot 1-song.png;6.2 state song;6.4 move 450,560;8.4 shot 2-deck.png;8.6 screen $home/screen-2.png;\
-8.8 drop $far/夜に駆ける 밤편지 你好.wav;9 drop $far/नमस्ते สวัสดี Привет.wav;9.2 drop $far/مرحبا שלום ← → ♫.wav;9.6 key Q;\
-11.6 shot 3-queue.png;11.8 count song;12 quit"
+      visit song 300 "2 drop $seen/note.wav;6 shot 1-song.png;6.2 state song;$(stir 6.5 9 450 560)9.1 shot 2-deck.png;9.3 screen $home/screen-2.png;\
+9.5 drop $far/夜に駆ける 밤편지 你好.wav;9.7 drop $far/नमस्ते สวัสดี Привет.wav;9.9 drop $far/مرحبا שלום ← → ♫.wav;10.3 key Q;\
+12.3 shot 3-queue.png;12.5 count song;12.7 quit"
       said song 'on Some("note")'
       ;;
     given)
@@ -381,7 +389,7 @@ END
         done > "$home/front.txt"
       ) &
       calling=$!
-      visit playing 400 "2 key T;10 move 450,560;11 shot 1-playing.png;11.2 state playing;11.4 screen $home/screen-1.png;12 quit"
+      visit playing 400 "2 key T;$(stir 10 13 450 560)13.1 shot 1-playing.png;13.2 state playing;13.4 screen $home/screen-1.png;14 quit"
       kill "$calling" 2> /dev/null
       pkill -f "waveline-stand-in/calls"
       pkill -f "waveline-stand-in/Spotify.app"
@@ -389,11 +397,11 @@ END
       said playing 'on Some("A song")'
       ;;
     next)
-      # Another scene. Every one but the planet takes these Macs a quarter of a minute a picture, so the window is
-      # small and the visit short.
+      # Another scene, the crowd: first as the planet melts into it, then by itself. Every scene but the planet takes
+      # these Macs half a minute a picture, so the window is as small as it gets.
       been next
       size=380x480
-      visit next 900 "0.5 key T;1 key V;3 shot 1-next.png;3.2 state next;3.4 count next;3.6 quit"
+      visit next 1500 "0.5 key T;1 key V;3 shot 1-next.png;7 shot 2-crowd.png;7.2 state next;7.4 count next;7.6 quit"
       size=900x620
       ;;
     *)

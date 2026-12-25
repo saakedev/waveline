@@ -20,6 +20,9 @@ extern "C" {
     fn CGDisplayModeGetWidth(way: *const c_void) -> usize;
     fn CGDisplayModeGetPixelWidth(way: *const c_void) -> usize;
     fn CGDisplaySetDisplayMode(screen: u32, way: *const c_void, how: *const c_void) -> i32;
+    fn CGBeginDisplayConfiguration(plan: *mut *mut c_void) -> i32;
+    fn CGConfigureDisplayWithDisplayMode(plan: *mut c_void, screen: u32, way: *const c_void, how: *const c_void) -> i32;
+    fn CGCompleteDisplayConfiguration(plan: *mut c_void, how_long: u32) -> i32;
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -32,28 +35,50 @@ extern "C" {
 /// Makes one of so many dots, `1280x720`, and with `sharp` after it one that has four dots for each of them.
 pub fn screen(with: &str) {
     match make(with) {
-        Ok((number, taken, sharp)) => println!("another screen, {with}: number {number}, settings taken {taken}, four dots for one {sharp}"),
+        Ok((number, taken, sharp, ways)) => {
+            println!("another screen, {with}: number {number}, settings taken {taken}, four dots for one {sharp}");
+            if !ways.is_empty() {
+                println!("the ways it can be set, points over dots: {ways}");
+            }
+        }
         Err(why) => println!("another screen, {with}: {why}"),
     }
 }
 
 /// Sets a screen to the way that is so many points wide with four dots for every point. Left alone, a Mac begins a
 /// new screen with as many points as it has dots.
-unsafe fn sharpen(screen: u32, wide: usize) -> bool {
+unsafe fn sharpen(screen: u32, wide: usize) -> (bool, String) {
     let yes = NSNumber::numberWithBool(true);
     let every: Retained<NSDictionary<NSString, NSNumber>> = NSDictionary::from_slices(&[&*kCGDisplayShowDuplicateLowResolutionModes], &[&*yes]);
     let ways = CGDisplayCopyAllDisplayModes(screen, Retained::as_ptr(&every).cast());
     if ways.is_null() {
-        return false;
+        return (false, "none".into());
     }
-    let mut all = (0..CFArrayGetCount(ways)).map(|at| CFArrayGetValueAtIndex(ways, at));
-    let way = all.find(|way| CGDisplayModeGetWidth(*way) == wide && CGDisplayModeGetPixelWidth(*way) == wide * 2);
-    let set = way.is_some_and(|way| CGDisplaySetDisplayMode(screen, way, std::ptr::null()) == 0);
+    let all: Vec<*const c_void> = (0..CFArrayGetCount(ways)).map(|at| CFArrayGetValueAtIndex(ways, at)).collect();
+    let mut said: Vec<String> = all.iter().map(|way| format!("{}/{}", CGDisplayModeGetWidth(*way), CGDisplayModeGetPixelWidth(*way))).collect();
+    let way = all.iter().find(|way| CGDisplayModeGetWidth(**way) == wide && CGDisplayModeGetPixelWidth(**way) == wide * 2);
+    let mut set = false;
+    if let Some(way) = way {
+        // The short way first, and then the way that is meant for more than one screen at a time.
+        let short = CGDisplaySetDisplayMode(screen, *way, std::ptr::null());
+        said.push(format!("set at once {short}"));
+        set = short == 0;
+        if !set {
+            let mut plan = std::ptr::null_mut();
+            let long = [
+                CGBeginDisplayConfiguration(&raw mut plan),
+                CGConfigureDisplayWithDisplayMode(plan, screen, *way, std::ptr::null()),
+                CGCompleteDisplayConfiguration(plan, 0),
+            ];
+            said.push(format!("set with a plan {long:?}"));
+            set = long == [0, 0, 0];
+        }
+    }
     CFRelease(ways);
-    set
+    (set, said.join(" "))
 }
 
-fn make(with: &str) -> Result<(u32, bool, bool), &'static str> {
+fn make(with: &str) -> Result<(u32, bool, bool, String), &'static str> {
     let mut words = with.split_whitespace();
     let size = words.next().and_then(|size| size.split_once('x'));
     let (wide, high) = size.and_then(|(wide, high)| Some((wide.parse::<u32>().ok()?, high.parse::<u32>().ok()?))).ok_or("it needs a size")?;
@@ -84,11 +109,14 @@ fn make(with: &str) -> Result<(u32, bool, bool), &'static str> {
         let number: u32 = msg_send![&*screen, displayID];
         std::mem::forget(screen);
         // The ways it can be set are there a moment after it is.
-        let twice = sharp
-            && (0..10).any(|_| {
-                std::thread::sleep(std::time::Duration::from_millis(50));
-                sharpen(number, wide as usize)
-            });
-        Ok((number, taken.as_bool(), twice))
+        let (mut twice, mut ways) = (false, String::new());
+        for _ in 0..if sharp { 10 } else { 0 } {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            (twice, ways) = sharpen(number, wide as usize);
+            if twice {
+                break;
+            }
+        }
+        Ok((number, taken.as_bool(), twice, ways))
     }
 }
