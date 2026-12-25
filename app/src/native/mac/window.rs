@@ -23,14 +23,10 @@ pub fn prepare<T>(events: &mut EventLoopBuilder<T>) {
     events.with_default_menu(false);
 }
 
-/// A window as a Mac has it: its own lights in the corner, and the picture all the way up behind them.
+/// A window as a Mac has it: its own lights in the corner, and the picture all the way up behind them. The other
+/// window is one of these too: asked only to be dark, a Mac kept the bar above its picture white.
 pub fn looks(looks: WindowAttributes) -> WindowAttributes {
     looks.with_decorations(true).with_titlebar_transparent(true).with_title_hidden(true).with_fullsize_content_view(true).with_theme(Some(Theme::Dark))
-}
-
-/// The other window keeps the frame every window of a Mac has, to drag it to a TV by, and it is as dark as the picture.
-pub fn beside(looks: WindowAttributes) -> WindowAttributes {
-    looks.with_theme(Some(Theme::Dark))
 }
 
 /// The window as the Mac knows it.
