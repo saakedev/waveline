@@ -68,6 +68,7 @@ fn answer(mut guest: &TcpStream, folder: &Path) -> std::io::Result<()> {
         Some("svg") => "image/svg+xml",
         Some("webp") => "image/webp",
         Some("jpg") => "image/jpeg",
+        Some("mp4") => "video/mp4",
         Some("ttf") => "font/ttf",
         _ => "application/octet-stream",
     };
