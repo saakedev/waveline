@@ -55,9 +55,13 @@ pub fn drop_here(app: &App, ui: &Ui, screen: Rect, now: Color32) {
     put(ui, screen.center(), Align2::CENTER_CENTER, voice(size, 600.0, 120.0, -0.05).job(words, WHITE));
 }
 
-pub fn show(app: &mut App, ui: &Ui, screen: Rect, ask: Ask, now: Color32) {
-    // Nothing behind it can be reached.
+/// Nothing behind a question can be reached, from the moment it is asked.
+pub fn behind(ui: &Ui, screen: Rect) {
     ui.interact(screen, ui.scope_id().with("behind"), Sense::click_and_drag());
+}
+
+pub fn show(app: &mut App, ui: &Ui, screen: Rect, ask: Ask, now: Color32) {
+    behind(ui, screen);
     ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha(150));
     let (title, first, second, yes, no) = match ask {
         Ask::Dark(_) | Ask::Wall | Ask::Backdrop | Ask::Away(_) => (

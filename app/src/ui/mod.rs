@@ -13,16 +13,53 @@ use crate::app::{App, Panel};
 use crate::keys;
 use crate::WEB;
 use egui::text::LayoutJob;
-use egui::{Align2, Color32, Event, Rect, Ui};
+use egui::{Align2, Color32, Event, Rect, Sense, Ui};
 use parts::{put, tint};
 use web_time::Instant;
 
 /// How long the controls stay once nobody reaches for them, in seconds.
 const REST: f32 = 3.2;
 
+/// How long anything dark stays away once one of them was taken off the picture, in seconds. A panel or a question
+/// that is opened and closed as fast as the keys go would otherwise dim what lies under it more often than the three
+/// times a second the stage itself is held to. With the wait it can do so twice a second at most.
+const AWAY: f32 = 0.5;
+
+/// The dark things that are laid over the picture.
+#[derive(Clone, Copy)]
+enum Dark {
+    Panel,
+    Files,
+    Ask,
+}
+
+/// Keeps a dark thing from coming back too soon after one of them was taken off.
+#[derive(Default)]
+struct Gate {
+    asked: [bool; 3],
+    shown: [bool; 3],
+    /// When one of them was last taken off, whether it had been drawn by then or not.
+    off: Option<Instant>,
+}
+
+impl Gate {
+    /// Whether this one may be drawn now. One that is there stays, and one that comes waits for all of them.
+    fn lets(&mut self, which: Dark, asked: bool, now: Instant) -> bool {
+        let which = which as usize;
+        if self.asked[which] && !asked {
+            self.off = Some(now);
+        }
+        self.asked[which] = asked;
+        let waited = self.off.is_none_or(|off| now.saturating_duration_since(off).as_secs_f32() >= AWAY);
+        self.shown[which] = asked && (self.shown[which] || waited);
+        self.shown[which]
+    }
+}
+
 /// What only the window has to remember.
 pub struct Face {
     moved: Instant,
+    gate: Gate,
     line: deck::Line,
     mark: top::Mark,
     pictures: panel::Pictures,
@@ -40,6 +77,7 @@ impl Face {
     pub fn new() -> Self {
         Self {
             moved: Instant::now(),
+            gate: Gate::default(),
             line: deck::Line::default(),
             mark: top::Mark::default(),
             pictures: panel::Pictures::default(),
@@ -87,10 +125,15 @@ impl Face {
             }
             faded(ui, awake, |ui| top::show(self, app, ui, screen));
         }
-        let open = ui.ctx().animate_bool_with_time(parts::id("panel"), app.panel != Panel::None && !dark, 0.24);
         // What Spotify has is part of the page itself.
-        if !matches!(app.panel, Panel::None | Panel::Music) && !dark {
+        let (asked, when) = (!matches!(app.panel, Panel::None | Panel::Music) && !dark, Instant::now());
+        let card = self.gate.lets(Dark::Panel, asked, when);
+        let open = ui.ctx().animate_bool_with_time(parts::id("panel"), app.panel != Panel::None && !dark && (card || !asked), 0.24);
+        if card {
             faded(ui, open, |ui| panel::show(self, app, ui, screen, (1.0 - open) * 40.0));
+        } else if asked {
+            // It is on its way, and what it will lie on can't be pressed any more.
+            ui.interact(panel::place(app, screen), parts::id("coming"), Sense::click_and_drag());
         }
         self.songs.seen &= app.panel == Panel::Queue && !dark;
         if dark {
@@ -101,11 +144,14 @@ impl Face {
             }
         }
         asks::note(app, ui, screen);
-        if app.dropping {
+        if self.gate.lets(Dark::Files, app.dropping, when) {
             asks::drop_here(app, ui, screen, self.now);
         }
-        if let Some(ask) = app.ask {
-            asks::show(app, ui, screen, ask, self.now);
+        let seen = self.gate.lets(Dark::Ask, app.ask.is_some(), when);
+        match app.ask {
+            Some(ask) if seen => asks::show(app, ui, screen, ask, self.now),
+            Some(_) => asks::behind(ui, screen),
+            None => {}
         }
     }
 
@@ -200,4 +246,39 @@ fn faded(ui: &mut Ui, strength: f32, draw: impl FnOnce(&mut Ui)) {
     let mut part = ui.new_child(egui::UiBuilder::new().max_rect(ui.max_rect()));
     part.multiply_opacity(strength);
     draw(&mut part);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn what_was_taken_off_stays_away_for_a_while() {
+        let (mut gate, start) = (Gate::default(), Instant::now());
+        let at = |seconds: f32| start + Duration::from_secs_f32(seconds);
+        assert!(gate.lets(Dark::Panel, true, at(0.0)));
+        assert!(!gate.lets(Dark::Panel, false, at(0.1)));
+        // Opened again at once it is asked for and not drawn, and every closing starts the wait anew.
+        assert!(!gate.lets(Dark::Panel, true, at(0.2)));
+        assert!(!gate.lets(Dark::Panel, false, at(0.3)));
+        assert!(!gate.lets(Dark::Panel, true, at(0.7)));
+        assert!(gate.lets(Dark::Panel, true, at(0.81)));
+    }
+
+    #[test]
+    fn what_is_there_stays_and_the_others_wait_too() {
+        let (mut gate, start) = (Gate::default(), Instant::now());
+        let at = |seconds: f32| start + Duration::from_secs_f32(seconds);
+        assert!(gate.lets(Dark::Panel, true, at(0.0)));
+        assert!(gate.lets(Dark::Ask, true, at(1.0)));
+        assert!(!gate.lets(Dark::Ask, false, at(1.1)));
+        // The panel under the question was never taken off.
+        assert!(gate.lets(Dark::Panel, true, at(1.1)));
+        assert!(!gate.lets(Dark::Files, true, at(1.2)));
+        assert!(!gate.lets(Dark::Panel, false, at(1.3)));
+        assert!(!gate.lets(Dark::Files, false, at(1.4)));
+        assert!(!gate.lets(Dark::Ask, true, at(1.8)));
+        assert!(gate.lets(Dark::Ask, true, at(1.91)));
+    }
 }
