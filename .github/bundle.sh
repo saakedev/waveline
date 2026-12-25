@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Makes Waveline.app out of the program that was built, and the picture of a disk it is downloaded as:
-#   .github/bundle.sh target/release/waveline out
+# Makes Waveline.app out of the program that was built and, with `disk` as the last word, the picture of a disk it is
+# downloaded as:
+#   .github/bundle.sh target/release/waveline out disk
 # Only a Mac can do this.
 #
 # Without anything else it is signed for nobody in particular, which is the least a Mac with Apple silicon asks for
@@ -35,6 +36,10 @@ else
 fi
 codesign --verify --strict --verbose=2 "$app"
 
+echo "$app"
+du -sh "$app" | cut -f1
+[ "${3:-}" = disk ] || exit 0
+
 # What is downloaded: the app, and next to it the folder it is dragged into.
 disk="$out/Waveline-$version.dmg"
 shelf=$(mktemp -d)
@@ -45,7 +50,5 @@ hdiutil create -volname Waveline -srcfolder "$shelf" -format ULFO -ov "$disk" > 
 if [ -n "${SIGN_AS:-}" ]; then
   codesign --force --timestamp --sign "$SIGN_AS" "$disk"
 fi
-echo "$app"
-du -sh "$app" | cut -f1
 echo "$disk"
 ls -l "$disk" | awk '{print $5 " bytes"}'
