@@ -16,6 +16,7 @@ pub fn note(app: &mut App, ui: &Ui, screen: Rect) {
         Some(Offer::Show(_)) => "Show in folder",
         Some(Offer::Renew) => "Restart",
         Some(Offer::News) => "What's new",
+        Some(Offer::Allow(_)) => "Open Settings",
         None => "",
     };
     let button = LABEL.job(name, WHITE);
@@ -39,6 +40,7 @@ pub fn note(app: &mut App, ui: &Ui, screen: Rect) {
                 Offer::Show(file) => crate::here::clip::reveal(&file),
                 Offer::Renew => app.wishes.push(crate::app::Wish::Renew),
                 Offer::News => crate::here::open(&format!("{}/releases/latest", crate::app::HUB)),
+                Offer::Allow(place) => crate::here::open(place),
             };
             app.note = None;
         }

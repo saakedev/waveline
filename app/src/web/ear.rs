@@ -17,6 +17,11 @@ pub const ASKS: bool = true;
 /// What there is to listen to first.
 pub const USUAL: Source = Source::Tab;
 
+/// Whether listening to this can begin without anybody being asked first. A browser always asks.
+pub fn unasked(_: &Source) -> bool {
+    false
+}
+
 /// What there is to listen to: where it comes from, what it is called, and what that means.
 pub const REST: &[(Source, &str, &str)] = &[
     (Source::Here, "Spotify, right here", "Your playlists and liked songs, once you log in"),

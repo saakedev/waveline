@@ -46,7 +46,7 @@ pub fn idle() -> Option<f64> {
 }
 
 /// What has nothing to do with the window.
-const OUTSIDE: [&str; 11] = ["gone", "second", "lamps", "idle", "busy", "call", "desktop", "tell", "state", "end", "screen"];
+const OUTSIDE: [&str; 13] = ["gone", "second", "lamps", "idle", "busy", "call", "desktop", "tell", "state", "end", "screen", "listen", "hears"];
 
 impl Script {
     pub fn new() -> Self {

@@ -141,6 +141,7 @@ impl Open {
         #[cfg(target_os = "macos")]
         {
             self.app.home.lights = super::super::mac::window::lights(&self.window, f64::from(crate::ui::LINE), self.face.awake());
+            super::super::mac::allow::explain(&mut self.app);
         }
         self.paper();
         self.empty_room();
@@ -176,6 +177,11 @@ impl Open {
                 ("call", "backdrop") => self.answer(Call::Backdrop),
                 ("call", "play") => self.answer(Call::Play),
                 ("call", "quit") => self.answer(Call::Quit),
+                // Something else to listen to, as it would be written down, or the microphone.
+                ("listen", "microphone") => self.app.listen(crate::sound::Source::Microphone),
+                ("listen", kept) => crate::sound::Source::from_kept(kept).into_iter().for_each(|source| self.app.listen(source)),
+                #[cfg(target_os = "macos")]
+                ("hears", _) => super::super::ear::tell(),
                 _ => println!(
                     "{with}: seen {}, closed {}, minimized {:?}, full {}, small {}, dark {}, size {:?}, at {:?}, backdrop {}, drawn {}, picture {:?}, on {:?}, asks {:?}",
                     self.window.is_visible().unwrap_or_default(),

@@ -3,7 +3,7 @@
 use crate::here::choose::choose;
 use crate::here::crew::Place;
 use crate::here::desk::Desk;
-use crate::here::ear::{Ear, Players, ASKS};
+use crate::here::ear::{unasked, Ear, Players, ASKS};
 use crate::here::store::Store;
 use crate::here::told::Told;
 use crate::playing::{Cover, Press, Song};
@@ -78,6 +78,9 @@ pub enum Offer {
     /// Close, and come back as the newer Waveline. A page is always the newest there is.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Renew,
+    /// Open the settings of the computer, at the place where it says what Waveline may do. Only a Mac has that.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Allow(&'static str),
 }
 
 /// A video of the picture that is being made.
@@ -258,7 +261,7 @@ impl App {
         }
         // Somebody who opened it to see the music has already said so once.
         // Where somebody is asked first, that must not happen out of nowhere.
-        if let Some(source) = Source::from_kept(&app.show.settings.hears).filter(|_| !ASKS) {
+        if let Some(source) = Source::from_kept(&app.show.settings.hears).filter(|source| !ASKS && unasked(source)) {
             app.listen(source);
         }
         app
@@ -636,7 +639,8 @@ impl App {
         match self.ear.answer() {
             Some(Ok(source)) => self.turn_to(&source),
             Some(Err((source, why))) => {
-                if why == Trouble::Ended {
+                // Where it began before anybody was asked, it is over as well.
+                if why == Trouble::Ended || !ASKS {
                     self.leave();
                 }
                 self.trouble = Some((source, why));
