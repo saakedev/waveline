@@ -262,7 +262,7 @@ answered() {
   done
 }
 
-wanted=${*:-first hears allowed playing small song given tv menus wall next beside icon paper papers kept refused}
+wanted=${*:-first hears allowed playing small song given tv menus wall next beside icon paper papers kept signs refused}
 for name in $wanted; do
   home="$seen/$name"
   case $name in
@@ -396,6 +396,26 @@ for name in $wanted; do
       else
         echo "NOTE: the icon's menu was not pressed here, so opening the window from it was not seen"
       fi
+      ;;
+    signs)
+      # Opening at sign-in, as far as a Mac of GitHub's lets anyone see: Waveline asks the Mac to put it on the list of
+      # what opens then, the Mac's own record of that list is kept, and Waveline asks to be taken off again. Nobody
+      # signs in here, so nothing is ever opened by it. On any other Mac it asks for nothing and changes nothing.
+      been signs
+      [ -z "${CI:-}" ] || export WAVELINE_TEST_SIGN_IN=real
+      (
+        until grep -q "^sign-in: asked to be put" "$home/out.txt" 2> /dev/null; do sleep 1; done
+        sleep 2
+        sudo -n sfltool dumpbtm 2> /dev/null | grep -i -B3 -A14 waveline > "$home/list.txt"
+        echo "the Mac's own record of the list: $(grep -c . "$home/list.txt") lines about Waveline"
+      ) > "$home/signs.txt" 2>&1 &
+      listing=$!
+      visit signs 300 "2 key T;4 starts on;30 starts off;32 state end;33 quit"
+      kill "$listing" 2> /dev/null
+      unset WAVELINE_TEST_SIGN_IN
+      cat "$home/signs.txt"
+      [ ! -s "$home/list.txt" ] || cat "$home/list.txt"
+      grep "^sign-in:" "$home/out.txt" | sed 's/^/NOTE: /'
       ;;
     song)
       been song

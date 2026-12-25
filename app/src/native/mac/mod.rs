@@ -9,4 +9,6 @@ pub mod letters;
 #[cfg(feature = "rehearsal")]
 pub mod pretend;
 pub mod ring;
+#[cfg(feature = "rehearsal")]
+pub mod starts;
 pub mod window;

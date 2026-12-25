@@ -187,6 +187,8 @@ impl Open {
                 ("listen", kept) => crate::sound::Source::from_kept(kept).into_iter().for_each(|source| self.app.listen(source)),
                 #[cfg(target_os = "macos")]
                 ("hears", _) => super::super::ear::tell(),
+                #[cfg(target_os = "macos")]
+                ("starts", way) => super::super::mac::starts::tried(way == "on"),
                 // Which screens there are, and the window moved to another one of them.
                 ("screens", _) => {
                     for screen in self.window.available_monitors() {
