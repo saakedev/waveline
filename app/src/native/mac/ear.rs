@@ -46,6 +46,9 @@ const OUT: u32 = kAudioObjectPropertyScopeOutput;
 static RATE: AtomicU64 = AtomicU64::new(0);
 /// Why nothing is heard, until the app has taken note of it.
 static TROUBLE: Mutex<Option<(Source, Trouble)>> = Mutex::new(None);
+/// The app a test was last told is not playing, so that it is told once.
+#[cfg(feature = "rehearsal")]
+static SILENT: Mutex<String> = Mutex::new(String::new());
 
 extern "C" {
     fn dlopen(path: *const c_char, how: i32) -> *mut c_void;
@@ -148,6 +151,10 @@ impl Tap {
             Source::App(program) => {
                 let parts = parts_of(program);
                 if parts.is_empty() {
+                    #[cfg(feature = "rehearsal")]
+                    if std::mem::replace(&mut *SILENT.lock().unwrap_or_else(PoisonError::into_inner), program.clone()) != *program {
+                        println!("nothing of {program} has sound open");
+                    }
                     return Err(None);
                 }
                 (Some(CATapDescription::initStereoMixdownOfProcesses(new(), &numbers(&parts))), Watch::App(program.clone(), parts))
@@ -455,17 +462,19 @@ fn boss_of(program: i32) -> Option<i32> {
 
 /// The app a program is part of, by the name on its folder: `Spotify` for everything inside `Spotify.app`.
 fn app_of(program: i32) -> Option<String> {
-    let named = |path: String| {
-        let folder = &path[..path.find(".app/")?];
-        // What belongs to the Mac itself is nothing anybody plays music with.
-        let theirs = ["/System/Library/", "/usr/", "/Library/Apple/"].iter().any(|theirs| folder.starts_with(theirs));
-        folder.rsplit('/').next().filter(|name| !theirs && !name.is_empty()).map(str::to_string)
-    };
     let path = path_of(program)?;
     if path.contains(".app/") {
-        return named(path);
+        return named(&path);
     }
-    named(path_of(boss_of(program)?)?)
+    named(&path_of(boss_of(program)?)?)
+}
+
+/// The name on the outermost folder that is an app, for a program somewhere inside it.
+fn named(path: &str) -> Option<String> {
+    let folder = &path[..path.find(".app/")?];
+    // What belongs to the Mac itself is nothing anybody plays music with.
+    let theirs = ["/System/Library/", "/usr/", "/Library/Apple/"].iter().any(|theirs| folder.starts_with(theirs));
+    folder.rsplit('/').next().filter(|name| !theirs && !name.is_empty()).map(str::to_string)
 }
 
 /// Every part of an app that has sound open: the app, the part, and whether it plays right now.
@@ -615,4 +624,29 @@ pub fn tell() {
         }
     }
     println!("players: {:?}", players());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::named;
+
+    #[test]
+    fn names_an_app_by_its_outermost_folder() {
+        let part = "/Applications/Spotify.app/Contents/Frameworks/Spotify Helper (Renderer).app/Contents/MacOS/Spotify Helper (Renderer)";
+        // The button for Spotify asks for it by this name.
+        assert_eq!(named("/Applications/Spotify.app/Contents/MacOS/Spotify").as_deref(), Some(crate::app::SPOTIFY));
+        assert_eq!(named(part).as_deref(), Some("Spotify"));
+        assert_eq!(named("/System/Applications/Music.app/Contents/MacOS/Music").as_deref(), Some("Music"));
+        assert_eq!(named("/Users/somebody/Applications/Chrome Apps.localized/YouTube.app/Contents/MacOS/app_mode_loader").as_deref(), Some("YouTube"));
+    }
+
+    #[test]
+    fn what_belongs_to_the_mac_is_no_app_to_listen_to() {
+        assert_eq!(named("/usr/bin/afplay"), None);
+        assert_eq!(named("/System/Library/CoreServices/Siri.app/Contents/MacOS/Siri"), None);
+        assert_eq!(
+            named("/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"),
+            None
+        );
+    }
 }
