@@ -6,6 +6,8 @@
 //! With `--speed` it measures how long the graphics card needs for a picture instead.
 //! `--greeting` plays what the start screen moves to, round and round; with `--fingers` somebody strikes the planet eight
 //! times a second.
+//! `--chapter 3` begins in that part of the song, for what a scene only shows there, and `--spooky` lets its dark side in.
+//! With `--film clip.mp4` it films from the first moment of `--at` to the last, without sound; `FFMPEG` says where ffmpeg is.
 //! With `--switch` it changes scenes and skins as fast as a hand can, and then looks whether anything was left behind.
 
 mod flash;
@@ -55,9 +57,15 @@ struct Ask {
     warm: f64,
     /// Where to keep the small pictures that were judged.
     keep: Option<String>,
+    /// The part of the song to begin in.
+    chapter: Option<i64>,
+    /// Scenes may show their dark side.
+    spooky: bool,
     /// What the start screen moves to, instead of the whole song.
     greets: bool,
     fingers: bool,
+    /// A film to make of it instead of pictures.
+    film: Option<String>,
     /// When the song began, in milliseconds.
     song: Rc<Cell<f64>>,
     said: Result<(), Box<dyn Error>>,
@@ -135,6 +143,10 @@ impl Ask {
         engine.set_texture(&self.texture);
         engine.set_intensity(self.intensity);
         engine.set_strobe(!self.guarded);
+        engine.set_spooky(self.spooky);
+        if let Some(chapter) = self.chapter {
+            engine.set_chapter(chapter);
+        }
         if self.flash {
             return self.judge(&mut engine, &screen);
         }
@@ -146,6 +158,23 @@ impl Ask {
             i += 1;
             f64::from(i - 1) / 60.0
         };
+        if let Some(film) = &self.film {
+            use std::io::Write;
+            let (from, to) = (self.at.first().copied().unwrap_or(0.0), self.at.last().copied().unwrap_or(10.0));
+            while step(&mut engine) < from {}
+            let ffmpeg = std::env::var("FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
+            let size = format!("{width}x{height}");
+            let with = ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &size, "-r", "60", "-i", "-"];
+            let how = ["-vf", "vflip", "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p", "-an", film];
+            let mut maker = std::process::Command::new(ffmpeg).args(with).args(how).stdin(std::process::Stdio::piped()).spawn()?;
+            let mut pipe = maker.stdin.take().ok_or("ffmpeg takes no pictures")?;
+            while step(&mut engine) < to {
+                pipe.write_all(&read(&gl, &screen))?;
+            }
+            drop(pipe);
+            println!("filmed {from} to {to}: {}", maker.wait()?);
+            return Ok(());
+        }
         let mut costs = vec![];
         for at in &self.at {
             while step(&mut engine) < *at {}
@@ -190,6 +219,9 @@ impl Ask {
                 let mut kept = vec![];
                 engine.set_skin(skin);
                 engine.show(entry);
+                if let Some(chapter) = self.chapter {
+                    engine.set_chapter(chapter);
+                }
                 // Time that nobody watches goes by in steps as long as the stage takes them.
                 for i in 0..(self.warm * 600.0) as u32 {
                     if i % 420 == 0 {
@@ -289,7 +321,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         seconds: flag("--seconds", "42").parse()?,
         keep: Some(flag("--keep", "")).filter(|folder| !folder.is_empty()),
         fingers: args.iter().any(|arg| arg == "--fingers"),
+        spooky: args.iter().any(|arg| arg == "--spooky"),
+        chapter: Some(flag("--chapter", "")).filter(|part| !part.is_empty()).map(|part| part.parse()).transpose()?,
         greets: args.iter().any(|arg| arg == "--greeting"),
+        film: Some(flag("--film", "")).filter(|file| !file.is_empty()),
         song: Rc::default(),
         said: Ok(()),
         scene,
