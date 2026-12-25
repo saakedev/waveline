@@ -35,6 +35,7 @@ One program in Rust, three times: as an app for Windows, as an app for the Mac, 
 - A scene is one file in `stage/src/scenes/` with its shaders in `stage/shaders/`, and never knows what else is drawn. A skin is a set of colours, a texture and a trail that any scene can wear.
 - Shaders compile beside the drawing, and the next scene is prepared while the current one plays, so changing never freezes the picture.
 - Heavy scenes draw fewer pixels when a graphics card cannot keep up (`studio/src/pace.rs`).
+- The page opens with a picture of the planet (`web/page/planet-*.webp`) and the stage fades in over it, starting at the moment the picture was taken, so the change is not seen. Until the program is there, `web/page/start.js` says which part of the page is being read, so the picture lies where the planet will. A browser that draws without a graphics card keeps the picture until somebody presses something, because every picture it draws there holds up the whole page (`app/src/web/window.rs`). When the planet changes its look, take the three again with `bench planet --greeting --at 4` at 720x1560, 1706x960 and 2560x1440, and keep the top 1154 rows of the first and the left 1387 and 2080 columns of the others.
 - The controls are drawn with [egui](https://github.com/emilk/egui). On the page they have a canvas of their own and are drawn only as often as there is time for. Every button there has an invisible twin in HTML (`web/mirror.rs`), so that Tab and screen readers find it.
 
 ## On a Mac

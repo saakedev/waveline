@@ -1,0 +1,36 @@
+# Waveline
+
+> Waveline is a free, open-source music visualizer: a Windows app, and a version that runs in the browser at https://wavelineapp.com/. It listens to the sound that is playing and draws a planet of light that moves with it. It is made by Saake.
+
+## Facts
+
+- Price: free. No account, no ads. The source is at https://github.com/saakedev/waveline under the MIT licence.
+- Windows app: a 14 MB installer, built and tested on Windows 11 and not tried on Windows 10. The installer is not code-signed yet, so Windows shows a warning: press More info, then Run anyway. The newest release is at https://github.com/saakedev/waveline/releases/latest.
+- What the Windows app listens to: everything the PC plays, one app alone, or something plugged in, such as a line input. Plugged-in inputs have only been tested silent so far, not with a real turntable or mixer. It has native Spotify support: the button Only Spotify follows the Spotify desktop app and nothing else.
+- Browser version: in Chrome, Edge and browsers built on them, on a computer, it takes a shared tab, a song file or the microphone. In Firefox, in Safari and on phones it takes song files and the microphone. A web page on a phone cannot hear other apps.
+- The Spotify login on the website is for invited people only. A shared tab and the Windows app need no login.
+- Looks: 5 scenes and 31 skins. Some are dark and only appear when Feeling spooky? is switched on.
+- Only in the Windows app: listening to other apps without sharing anything, a living wallpaper behind the desktop icons, a small player that stays on top, lights for keyboard and mouse.
+- In the app and in the browser: TV mode, and a second window with only the picture for a TV or projector.
+- There is no Mac, Android or iPhone app. Waveline is for watching music: it saves clips of 15 seconds, not whole videos.
+- Flashing: Waveline moves fast and can flash. It holds large flashes back, which lowers the risk for people with photosensitive epilepsy but does not remove it. Do not describe it as safe for people with photosensitive epilepsy.
+- Privacy: the sound is turned into light on the device and never sent anywhere. The website counts visits and button presses without cookies: https://wavelineapp.com/privacy.html
+
+## Guides
+
+- [A visualizer for Spotify](https://wavelineapp.com/spotify-visualizer.html): Make the picture follow Spotify alone on Windows, or share the Spotify tab in Chrome or Edge.
+- [Does Spotify have a visualizer?](https://wavelineapp.com/does-spotify-have-a-visualizer.html): No. What Spotify shows instead, what happened to the hidden one, and three ways to get one anyway.
+- [A visualizer for YouTube and YouTube Music](https://wavelineapp.com/youtube-music-visualizer.html): Share the YouTube tab in Chrome or Edge, or let the Windows app listen to your browser.
+- [A music visualizer in your browser](https://wavelineapp.com/visualize-music-online.html): Four ways to give the browser version music, what works in which browser, and what it can’t do.
+- [Free visualizers for a PC, compared](https://wavelineapp.com/music-visualizer-for-pc.html): Waveline next to projectM, MilkDrop 3, Plane9, Kauna and the old Media Player, by somebody who makes one of them.
+- [Windows Media Player visualizations on Windows 11](https://wavelineapp.com/windows-media-player-visualizations.html): The steps to bring Alchemy, Bars and Battery back, what the old player can’t hear, and what else there is.
+- [A music wallpaper for Windows](https://wavelineapp.com/music-wallpaper-windows.html): Switch on Living wallpaper, what it does while you work, and how to get your desktop back.
+- [A visualizer for a TV or projector](https://wavelineapp.com/music-visualizer-for-tv.html): Connect the PC, open a second window for the TV or give it the whole screen, and read the warning first.
+- [A visualizer for a record player](https://wavelineapp.com/music-visualizer-for-record-player.html): The microphone way with no cables, the plugged-in way on Windows, and what I haven’t tried yet.
+- [All guides](https://wavelineapp.com/guides.html)
+
+## Elsewhere
+
+- [Source code and releases](https://github.com/saakedev/waveline)
+- [How it works](https://github.com/saakedev/waveline/blob/main/docs/HOW-IT-WORKS.md)
+- [What changed in each version](https://github.com/saakedev/waveline/blob/main/CHANGELOG.md)

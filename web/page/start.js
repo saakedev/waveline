@@ -7,6 +7,16 @@ page.toggleAttribute('data-tabs', tabs);
 page.toggleAttribute('data-computers', tabs && is(/Windows|Macintosh|CrOS/));
 page.toggleAttribute('data-windows', is(/Windows/));
 
+// Where the planet is goes by what is being read, and its picture is on the page before the program is. Until the
+// program is here to say what is read, this does.
+const main = document.getElementById('start'), parts = [...main.querySelectorAll('[data-look]')];
+const read = () => {
+  const line = main.scrollTop + main.clientHeight * 3 / 5;
+  page.dataset.part = (parts.filter(part => part.offsetTop < line).pop() ?? parts[0]).id;
+};
+main.addEventListener('scroll', read, { passive: true });
+read();
+
 // Whoever presses a button before the program is here only has to press it once.
 let early;
 const wait = event => { early = event.target.closest('[data-do]') ?? early; };
@@ -16,6 +26,7 @@ try {
   const { default: open, start } = await import('{glue}');
   await open({ module_or_path: new URL('{program}', import.meta.url) });
   start(new URL('{work}', import.meta.url).href);
+  main.removeEventListener('scroll', read);
   document.removeEventListener('click', wait);
   early?.click();
 } catch (error) {
@@ -27,3 +38,5 @@ try {
   trouble.hidden = false;
   document.querySelector('.ways').remove();
 }
+// Opened part-way down, the picture of the planet has stayed away until now.
+page.dataset.read = '';

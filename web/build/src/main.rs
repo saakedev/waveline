@@ -62,8 +62,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     // The page knows where to find what works beside it.
     let [work, ..] = put("work", "work.js", "")?;
     let [script, glue, program] = put("web", "start.js", &work)?;
+    // The planet as a picture, for the moment before the real one is there.
+    let picture = |name: &str| -> Result<String, Box<dyn Error>> {
+        Ok(format!("./assets/{}", named(&out, name, "webp", &read(page.join(name).with_extension("webp"))?)?))
+    };
     let index = read_to_string(page.join("index.html"))?
         .replace("{style}", &read_to_string(page.join("style.css"))?)
+        .replace("{tall}", &picture("planet-tall")?)
+        .replace("{wide}", &picture("planet-wide")?)
+        .replace("{wider}", &picture("planet-wider")?)
         .replace("{song}", &song(&out)?)
         .replace("{script}", &format!("./assets/{script}"))
         .replace("{glue}", &format!("./assets/{glue}"))

@@ -30,6 +30,19 @@ const SHARE: u32 = 5;
 const SLOWEST: Duration = Duration::from_millis(50);
 /// How often they look around while nobody sees them.
 const ASLEEP: Duration = Duration::from_millis(100);
+/// The page shows a picture of the planet until the stage has one of its own. It was taken this many seconds into what
+/// the start moves to, and the stage takes over at that moment, so that nobody sees it happen.
+const STILL: f64 = 4.0;
+/// The first pictures of a stage are darker than the rest. Where each of them stays for a while, this many are drawn
+/// before anybody sees one.
+const DIM: u32 = 3;
+/// Seconds of its own time a stage that only moves when it is asked to goes on for: a struck ring has rung out by then,
+/// and a new skin is on.
+const ASKED: f64 = 1.2;
+/// Seconds a skin that does not come is waited for. After that the stage rests all the same.
+const PATIENCE: f64 = 12.0;
+/// What a browser calls whatever draws for it, when that is the processor and not a graphics card.
+const SLOW: [&str; 5] = ["swiftshader", "llvmpipe", "softpipe", "software", "basic render"];
 
 struct Shell {
     app: App,
@@ -50,8 +63,21 @@ struct Shell {
     wall: Option<Wall>,
     began: Instant,
     last: Instant,
-    /// The first picture has been drawn.
+    /// Milliseconds the stage's own time is ahead of the page's. It stands still while nothing is drawn.
+    ahead: f64,
+    /// The stage is seen, and how many pictures it had drawn by then.
     lit: bool,
+    drawn: u32,
+    /// The browser draws without a graphics card. Every picture then holds up the whole page, so the planet stays the
+    /// picture it was until somebody asks for more.
+    soft: bool,
+    /// Something is on that wants a moving picture, and the seconds it goes on for because somebody asked.
+    wanted: bool,
+    asked: f64,
+    /// What somebody chose to see and whether they hold it still, and the seconds the stage has been kept going for a
+    /// skin that is not there yet.
+    chose: Option<([&'static str; 4], bool)>,
+    waited: f64,
     /// Nothing is drawn on the sheet.
     clear: bool,
     /// The letters are here, so the controls can be drawn.
@@ -131,8 +157,9 @@ fn canvas(id: &str) -> Result<HtmlCanvasElement, JsValue> {
     js::document().get_element_by_id(id).ok_or("the page has no such canvas")?.dyn_into().map_err(JsValue::from)
 }
 
-/// Two hands on one canvas: the stage and the controls each count what they made themselves.
-fn paint_on(canvas: &HtmlCanvasElement, clear: bool) -> Result<glow::Context, JsValue> {
+/// Two hands on one canvas: the stage and the controls each count what they made themselves. The stage also learns
+/// whether the browser has to draw it without a graphics card.
+fn paint_on(canvas: &HtmlCanvasElement, clear: bool) -> Result<(glow::Context, bool), JsValue> {
     let wish = WebGlContextAttributes::new();
     wish.set_alpha(clear);
     wish.set_antialias(false);
@@ -141,12 +168,34 @@ fn paint_on(canvas: &HtmlCanvasElement, clear: bool) -> Result<glow::Context, Js
     // What the clip and the other window are shown is what was drawn last.
     wish.set_preserve_drawing_buffer(!clear);
     js::set(&wish, "powerPreference", "high-performance");
-    let gl: WebGl2RenderingContext = canvas.get_context_with_context_options("webgl2", &wish)?.ok_or("no WebGL 2")?.unchecked_into();
+    // Asked for one that is not slow, a browser that would draw on the processor gives none.
+    wish.set_fail_if_major_performance_caveat(!clear);
+    let mut hand = canvas.get_context_with_context_options("webgl2", &wish)?;
+    let refused = !clear && hand.is_none();
+    if refused {
+        wish.set_fail_if_major_performance_caveat(false);
+        hand = canvas.get_context_with_context_options("webgl2", &wish)?;
+    }
+    let gl: WebGl2RenderingContext = hand.ok_or("no WebGL 2")?.unchecked_into();
     // Pictures that hold more than white, and sound as numbers, both need this.
     if !clear && gl.get_extension("EXT_color_buffer_float")?.is_none() {
         return Err("no pictures brighter than white".into());
     }
-    Ok(glow::Context::from_webgl2_context(gl))
+    // Some browsers hand one out all the same, and only its name says what it is.
+    let by = if clear { String::new() } else { drawn_by(&gl) };
+    let soft = refused || SLOW.iter().any(|slow| by.contains(slow));
+    Ok((glow::Context::from_webgl2_context(gl), soft))
+}
+
+/// What draws for this canvas, in small letters.
+fn drawn_by(gl: &WebGl2RenderingContext) -> String {
+    /// `UNMASKED_RENDERER_WEBGL`, which means something once `WEBGL_debug_renderer_info` was asked for.
+    const REAL: u32 = 0x9246;
+    let name = |what: u32| gl.get_parameter(what).ok().and_then(|name| name.as_string()).unwrap_or_default();
+    let plain = name(WebGl2RenderingContext::RENDERER);
+    // Chrome and Safari only give their own name there, and keep the real one where it has to be asked for.
+    let real = if plain.is_empty() || plain.starts_with("WebKit") { gl.get_extension("WEBGL_debug_renderer_info").ok().flatten() } else { None };
+    real.map_or(plain, |_| name(REAL)).to_lowercase()
 }
 
 impl Shell {
@@ -158,10 +207,24 @@ impl Shell {
         if app.show.settings.scene != "planet" {
             app.show.set_scene("planet");
         }
-        let mut engine = Engine::new(paint_on(&stage, false)?, app.reader(), Box::new(crate::app::chance(0x9e37_79b9_7f4a_7c15)));
+        let (hand, soft) = paint_on(&stage, false)?;
+        let mut engine = Engine::new(hand, app.reader(), Box::new(crate::app::chance(0x9e37_79b9_7f4a_7c15)));
         let still = js::window().match_media("(prefers-reduced-motion: reduce)")?.is_some_and(|asks| asks.matches());
         engine.set_instant(still);
-        let painter = egui_glow::Painter::new(Arc::new(paint_on(&sheet, true)?), "", None, true).map_err(|error| error.to_string())?;
+        // The planet has been on the page as a picture since it opened. The stage begins where that was taken: in its
+        // place, and having heard what the start moves to for as long. A picture only ever looks back half a second, so
+        // only that much is written down.
+        app.start_front(true, None);
+        let steps = (STILL * 10.0) as u32;
+        for step in 1..=steps {
+            let at = f64::from(step) * 100.0;
+            if step + 6 > steps {
+                engine.step(at, 0.1);
+            } else {
+                engine.listen(at, 0.1);
+            }
+        }
+        let painter = egui_glow::Painter::new(Arc::new(paint_on(&sheet, true)?.0), "", None, true).map_err(|error| error.to_string())?;
         let context = egui::Context::default();
         context.enable_accesskit();
         context.set_glyph_rasterizers(vec![letters::elsewhere()]);
@@ -189,7 +252,14 @@ impl Shell {
             wall: None,
             began: now,
             last: now,
+            ahead: STILL * 1000.0,
             lit: false,
+            drawn: 0,
+            soft,
+            wanted: false,
+            asked: 0.0,
+            chose: None,
+            waited: 0.0,
             clear: true,
             dressed: false,
             due: now,
@@ -205,13 +275,13 @@ impl Shell {
     fn draw(&mut self) {
         let now = Instant::now();
         let took = (now - self.last).as_secs_f64();
-        let at = (now - self.began).as_secs_f64() * 1000.0;
+        let at = self.time(now);
         // Nothing gets softer because it was made ready, and nothing in a clip changes its size.
         if self.clip.is_none() && self.app.is_on() && self.app.show.settled() {
             self.pace.push(at, took * 1000.0);
         }
         self.fit();
-        self.play(now, at, took);
+        self.play(now, took);
         for what in self.pads.pressed(js::document().has_focus().unwrap_or(false)) {
             self.app.run(what);
         }
@@ -229,13 +299,55 @@ impl Shell {
     fn unseen(&mut self) {
         let now = Instant::now();
         if self.wall.is_some() || self.clip.is_some() {
-            self.play(now, (now - self.began).as_secs_f64() * 1000.0, (now - self.last).as_secs_f64());
+            self.play(now, (now - self.last).as_secs_f64());
         } else {
+            if !self.lit {
+                self.ahead -= (now - self.last).as_secs_f64() * 1000.0;
+            }
             self.last = now;
             spotify::tend(false);
             self.app.songs.player.tend(false);
             self.app.tend();
         }
+    }
+
+    /// How far the stage is into its own time, in milliseconds.
+    fn time(&self, now: Instant) -> f64 {
+        (now - self.began).as_secs_f64() * 1000.0 + self.ahead
+    }
+
+    /// Whether the stage draws this time round. With a graphics card it always does.
+    fn moves(&mut self, took: f64) -> bool {
+        if !self.soft {
+            return true;
+        }
+        let app = &self.app;
+        let wanted = app.is_on() || app.show.dark || app.panel != Panel::None || self.wall.is_some() || self.clip.is_some();
+        // Another scene or skin is asked for by whoever chose it, with a key as much as with a button. So is a picture
+        // that was held and is let go, because what was chosen meanwhile goes on then.
+        let now = &app.show.settings;
+        let chose = ([now.scene, now.light, now.texture, now.trail], now.held);
+        if self.chose.is_some_and(|was| was.0 != chose.0 || was.1 && !chose.1) {
+            (self.asked, self.waited) = (ASKED, 0.0);
+        }
+        self.chose = Some(chose);
+        // What was on for that does not belong behind the start, and a skin somebody chose has to be there before it
+        // rests. One that does not come is not waited for for ever, and a held picture takes none. Should it come
+        // after all, it is shown then.
+        let settled = app.show.settled();
+        let waits = self.asked > 0.0 && !settled && !now.held && self.waited < PATIENCE;
+        if self.wanted && !wanted || waits || settled && self.waited >= PATIENCE {
+            self.asked = ASKED;
+        }
+        if settled {
+            self.waited = 0.0;
+        } else if waits {
+            self.waited += took;
+        }
+        self.wanted = wanted;
+        let moves = wanted || self.asked > 0.0;
+        self.asked = (self.asked - took.min(0.1)).max(0.0);
+        moves
     }
 
     fn fit(&mut self) {
@@ -245,6 +357,10 @@ impl Shell {
         if [self.stage.width(), self.stage.height()] != [wide, high] && self.clip.is_none() {
             self.stage.set_width(wide);
             self.stage.set_height(high);
+            // A canvas forgets its picture with its size.
+            if self.lit {
+                self.asked = ASKED;
+            }
         }
         self.engine.set_size(f64::from(self.stage.width()), f64::from(self.stage.height()));
         let [wide, high] = size.map(|side| side.round() as u32);
@@ -255,17 +371,37 @@ impl Shell {
     }
 
     /// Hears, and draws the stage.
-    fn play(&mut self, now: Instant, at: f64, took: f64) {
+    fn play(&mut self, now: Instant, took: f64) {
         self.last = now;
         spotify::tend(!js::document().hidden());
         self.app.ear.tend();
         self.app.songs.player.tend(!js::document().hidden());
         let dt = if self.app.show.settings.held { 0.0 } else { took.min(0.1) };
         self.app.start_front(true, Some(self.page.wears()));
-        self.engine.step(at, dt);
+        // Until the stage is seen it only goes on where that makes a picture, so it is still where the planet's own
+        // picture was taken when it takes over.
+        let moves = self.moves(took) && (self.lit || self.app.show.settled());
+        let went = match (moves, self.lit) {
+            (false, _) => 0.0,
+            (true, false) => dt,
+            (true, true) => took,
+        };
+        self.ahead -= (took - went) * 1000.0;
+        if moves {
+            self.engine.step(self.time(now), dt);
+            self.drawn += u32::from(!self.lit);
+        } else {
+            // What goes by the stage's time is told how long this took, not how long the last picture did.
+            self.engine.frame().dt = dt;
+        }
         self.app.update(&mut self.engine);
+        // A stage that only moves because it was asked would rest before one scene has melted into the next, so the
+        // next is on at once.
+        if self.soft && !self.wanted {
+            self.engine.cut();
+        }
         super::models::tend(&mut self.engine);
-        self.page.paint(&self.app, &self.stage);
+        self.page.paint(&self.app, &self.stage, self.lit);
         if let Some(clip) = &self.clip {
             let left = clip.left();
             if left == Some(0.0) {
@@ -290,7 +426,7 @@ impl Shell {
             let song = self.app.title.as_ref().filter(|(_, since)| since.elapsed().as_secs_f32() < 9.0);
             wall.say(song.map(|(song, _)| (song.title.as_str(), song.artist.as_str())));
         }
-        if !self.lit && self.app.show.settled() {
+        if !self.lit && self.drawn >= if self.soft { DIM } else { 1 } {
             self.lit = true;
             let _ = js::document().document_element().map(|all| all.set_attribute("data-lit", ""));
         }
@@ -454,8 +590,8 @@ fn listen() {
             shell.events.push(Event::PointerMoved(place(&event)));
             let over = element(&event).is_some_and(|target| shell.page.has(&target));
             // A finger on its way scrolls. A mouse that is held down runs over the rings.
-            if event.pointer_type() != "touch" {
-                shell.page.touch(&shell.app, (!over).then_some(place(&event)), event.buttons() & 1 == 1);
+            if event.pointer_type() != "touch" && shell.page.touch(&shell.app, (!over).then_some(place(&event)), event.buttons() & 1 == 1) {
+                shell.asked = ASKED;
             }
         });
         light(&event);
@@ -475,8 +611,8 @@ fn listen() {
                 }
                 let pos = place(&event);
                 // The browser calls it a press when a finger is lifted without having scrolled, and only then may there be a sound.
-                if button == PointerButton::Primary && pressed != (event.pointer_type() == "touch") {
-                    shell.page.touch(&shell.app, Some(pos), true);
+                if button == PointerButton::Primary && pressed != (event.pointer_type() == "touch") && shell.page.touch(&shell.app, Some(pos), true) {
+                    shell.asked = ASKED;
                 }
                 let modifiers = held(event.ctrl_key(), event.alt_key(), event.shift_key(), event.meta_key());
                 shell.events.extend([Event::PointerMoved(pos), Event::PointerButton { pos, button, pressed, modifiers }]);
@@ -519,6 +655,10 @@ fn listen() {
         with(|shell| {
             let Shell { page, app, .. } = shell;
             page.press(app, &what);
+            // A new skin is something to look at.
+            if what.starts_with("wear ") {
+                shell.asked = ASKED;
+            }
         });
     });
     drops(&window);

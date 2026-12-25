@@ -14,7 +14,7 @@ use std::rc::Rc;
 use studio::queue::Kind;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{spawn_local, JsFuture};
-use web_sys::{CanvasRenderingContext2d, Element, FontFaceSetLoadStatus, HtmlCanvasElement, HtmlDialogElement, HtmlElement, Response};
+use web_sys::{CanvasRenderingContext2d, Element, FontFaceSetLoadStatus, HtmlCanvasElement, HtmlDialogElement, HtmlElement, HtmlImageElement, Response};
 use web_time::{Duration, Instant};
 
 /// Where the code lives says how many people gave it a star.
@@ -44,6 +44,8 @@ struct Desk {
     place: Element,
     live: HtmlCanvasElement,
     brush: CanvasRenderingContext2d,
+    /// The planet as a picture, which is all there is before the stage has drawn.
+    still: Option<HtmlImageElement>,
     /// What can be shown, each with its name.
     things: Vec<(Element, String)>,
     showing: usize,
@@ -244,7 +246,8 @@ impl Desk {
             let does = thing.query_selector("button").ok()??.get_attribute("data-do")?;
             Some((thing, does.strip_prefix("show ")?.to_string()))
         });
-        Self { place: find(".desk"), live, brush, things: things.collect(), showing: 0, since: Instant::now(), turns: true, seen: false }
+        let still = js::document().query_selector("#still img").ok().flatten().and_then(|still| still.dyn_into().ok());
+        Self { place: find(".desk"), live, brush, still, things: things.collect(), showing: 0, since: Instant::now(), turns: true, seen: false }
     }
 
     fn show(&mut self, at: usize) {
@@ -269,7 +272,7 @@ impl Desk {
         }
     }
 
-    fn paint(&self, stage: &HtmlCanvasElement, stops: &Stops, spectrum: &[f32], level: f64) {
+    fn paint(&self, stage: &HtmlCanvasElement, lit: bool, stops: &Stops, spectrum: &[f32], level: f64) {
         let [wide, high] = [self.live.width(), self.live.height()].map(f64::from);
         if self.things[self.showing].1 == "lights" {
             let light = self.brush.create_linear_gradient(0.0, 0.0, wide, 0.0);
@@ -286,6 +289,17 @@ impl Desk {
         let from = [stage.width(), stage.height()].map(f64::from);
         let part = (from[0] / wide).min(from[1] / high);
         let size = [wide * part, high * part];
+        if !lit {
+            // The picture lies over the stage on the page, and here it lies over the same part of it.
+            let Some(still) = self.still.as_ref().filter(|still| still.complete() && still.natural_width() > 0) else { return };
+            let (all, own) = (stage.get_bounding_client_rect(), still.get_bounding_client_rect());
+            let by = [from[0] / all.width().max(1.0) / part, from[1] / all.height().max(1.0) / part];
+            let at = [(own.left() - all.left()) * by[0] - (from[0] - size[0]) / 2.0 / part, (own.top() - all.top()) * by[1] - (from[1] - size[1]) / 2.0 / part];
+            self.brush.set_fill_style_str("#000");
+            self.brush.fill_rect(0.0, 0.0, wide, high);
+            let _ = self.brush.draw_image_with_html_image_element_and_dw_and_dh(still, at[0], at[1], own.width() * by[0], own.height() * by[1]);
+            return;
+        }
         let _ = self.brush.draw_image_with_html_canvas_element_and_sw_and_sh_and_dx_and_dy_and_dw_and_dh(
             stage,
             (from[0] - size[0]) / 2.0,
@@ -484,18 +498,22 @@ impl Page {
         Some((up * 0.5 + 0.5).clamp(0.0, 0.999))
     }
 
-    /// The pointer is there, or nowhere. The planet is an instrument while nothing else plays.
-    pub fn touch(&mut self, app: &App, at: Option<Pos2>, pressed: bool) {
+    /// The pointer is there, or nowhere. The planet is an instrument while nothing else plays. Says whether a ring was
+    /// struck.
+    pub fn touch(&mut self, app: &App, at: Option<Pos2>, pressed: bool) -> bool {
         let plays = self.shown == Some(true) && self.behind == Some(false) && !self.asks() && self.parts[self.part].0.id() != "app";
         let note = at.filter(|_| plays).and_then(|at| self.height(at)).map(notes::note);
         // Rings rise where the notes are, so what is seen and what is heard are the same.
         let middle = |note: usize| (note as f64 + 0.5) / notes::NOTES as f64;
         app.touch.borrow_mut().point(note.map(middle));
         mark(&self.start, "data-near", note.is_some());
-        let Some(note) = note.filter(|_| pressed) else { return self.struck = None };
+        let Some(note) = note.filter(|_| pressed) else {
+            self.struck = None;
+            return false;
+        };
         // Held down, every ring sounds once on the way.
         if self.struck.replace(note) == Some(note) {
-            return;
+            return false;
         }
         app.touch.borrow_mut().strike(middle(note));
         mark(&self.start, "data-played", true);
@@ -505,6 +523,7 @@ impl Page {
         if let Some(notes) = &self.notes {
             let _ = notes.strike(note, app.show.settings.volume);
         }
+        true
     }
 
     /// The page itself knows what is being read, because that decides where the planet is.
@@ -542,10 +561,11 @@ impl Page {
         self.wears
     }
 
-    /// The desk shows what the stage does. Once a picture.
-    pub fn paint(&self, app: &App, stage: &HtmlCanvasElement) {
+    /// The desk shows what the stage does, or the picture of the planet for as long as the stage is not `lit`. Once a
+    /// picture.
+    pub fn paint(&self, app: &App, stage: &HtmlCanvasElement, lit: bool) {
         if self.shown == Some(true) && self.desk.seen {
-            self.desk.paint(stage, &app.stops, &app.frame.spectrum, app.frame.level);
+            self.desk.paint(stage, lit, &app.stops, &app.frame.spectrum, app.frame.level);
         }
     }
 
