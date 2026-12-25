@@ -10,7 +10,7 @@ use crate::keys::SHORTCUTS;
 use crate::playing::COVER;
 use crate::sound::{Source, Way};
 use crate::theme::{film, voice, Voice, BODY, FAINT, HEAD, LABEL, SMALL, SOFT, WHITE};
-use crate::WEB;
+use crate::{MAC, WEB};
 use egui::epaint::StrokeKind;
 use egui::{pos2, vec2, Align2, Color32, ColorImage, Rect, ScrollArea, Sense, Stroke, TextureHandle, TextureOptions, Ui, UiBuilder};
 use stage::lights::lights;
@@ -266,6 +266,9 @@ fn mix(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
 
 /// A page is always the newest one, so only the app has a number.
 const NAME: &str = if WEB { "Waveline" } else { concat!("Waveline ", env!("CARGO_PKG_VERSION")) };
+/// What listening to one pair of speakers means.
+const ONE: &str = "Only what plays there, also when Windows uses another one for the rest.";
+const ONE_ON_A_MAC: &str = "Only what plays there, also when the Mac uses another one for the rest.";
 
 /// What Waveline does, on the computer it is installed on and on other screens.
 fn settings(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
@@ -492,7 +495,7 @@ fn hear(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     let parts = [
         ("Plugged in", "A mixer, a turntable, a guitar: pick what it comes in on. Its sound goes nowhere but into the picture.", into),
         // With one pair of speakers this says the same as everything.
-        ("One output", "Only what plays there, also when Windows uses another one for the rest.", if out.len() > 1 { out } else { vec![] }),
+        ("One output", if MAC { ONE_ON_A_MAC } else { ONE }, if out.len() > 1 { out } else { vec![] }),
     ];
     for (title, about, devices) in parts {
         if devices.is_empty() {

@@ -9,6 +9,7 @@ use crate::here::told::Told;
 use crate::playing::{Cover, Press, Song};
 use crate::songs::Songs;
 use crate::sound::{Device, Player, Source, State, Trouble, RATE};
+use crate::COMPUTER;
 use stage::lights::Stops;
 use stage::skins::Skin;
 use stage::song::Touch;
@@ -499,7 +500,7 @@ impl App {
             return Some(On { title: song.title.clone(), detail, cover: song.cover.clone(), song: Some(song) });
         }
         let (title, there) = match source {
-            Source::Everything => ("Listening to this computer".to_string(), "anywhere".to_string()),
+            Source::Everything => (format!("Listening to this {COMPUTER}"), "anywhere".to_string()),
             Source::App(program) => (format!("Listening to {}", self.called(program)), "there".to_string()),
             Source::Tab => ("Listening to a tab".to_string(), "there".to_string()),
             Source::Here => ("Spotify".to_string(), String::new()),

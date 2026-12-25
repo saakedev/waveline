@@ -5,7 +5,7 @@ use crate::here::ear::USUAL;
 use crate::here::CAN;
 use crate::playing::Press;
 use crate::sound::Source;
-use crate::WEB;
+use crate::{MAC, WEB};
 use egui::{Key, Modifiers};
 use stage::scenes::SCENES;
 
@@ -50,6 +50,8 @@ impl Shortcut {
     pub fn label(&self) -> &'static str {
         if WEB && self.what == Do::Computer {
             "Listen to a tab"
+        } else if MAC && self.what == Do::Computer {
+            "Listen to this Mac"
         } else {
             self.label
         }
