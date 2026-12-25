@@ -2,8 +2,8 @@
 # Starts Waveline on a Mac with a script in place of a person, without a sound of its own, and keeps what it showed:
 #   .github/looks.sh out/Waveline.app seen
 # The app has to be built with the rehearsal feature. More words pick single visits: first, hears, allowed, playing,
-# small, song, given, tv, menus, wall, next, beside, paper, papers, refused. One more is only gone on when it is named: aloud,
-# which needs REAL, the Waveline people download, to play while this one listens.
+# small, song, given, tv, menus, wall, next, beside, paper, papers, kept, refused. One more is only gone on when it is
+# named: aloud, which needs REAL, the Waveline people download, to play while this one listens.
 set -uo pipefail
 
 app=$(cd "$1" && pwd)
@@ -239,7 +239,7 @@ written() {
   done | tee "$1/written.txt"
 }
 
-wanted=${*:-first hears allowed playing small song given tv menus wall next beside paper papers refused}
+wanted=${*:-first hears allowed playing small song given tv menus wall next beside paper papers kept refused}
 for name in $wanted; do
   home="$seen/$name"
   case $name in
@@ -552,6 +552,17 @@ END
         bad=$((bad + 1))
       fi
       said papers "down: .*backdrop false"
+      ;;
+    kept)
+      # The picture was up when Waveline was closed the last time. So it hangs again by itself, with nothing pressed
+      # and nothing playing.
+      mkdir -p "$home/profile/saake.dev/Waveline"
+      echo '{"warned":true,"own":{"backdrop":true}}' > "$home/profile/saake.dev/Waveline/settings.json"
+      size=520x480
+      visit kept 600 "3 state hung;3.4 paper 1-paper.png;4 call backdrop;5.5 state down;6 quit"
+      size=900x620
+      said kept "hung: .*backdrop true, drawn true"
+      said kept "down: .*backdrop false"
       ;;
     refused)
       # Somebody says no to the Mac's question. Waveline says so once and shows the way to where that is changed,
