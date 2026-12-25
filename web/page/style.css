@@ -57,14 +57,17 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 html:not([data-tabs]) .tabs, html[data-tabs] .alone, html:not([data-computers]) .computers, html:not([data-windows]) .windows, html[data-windows] .elsewhere { display: none !important; }
 
 /* The start is one long page over the stage, and the planet behind it changes on the way down. */
-#start { position: fixed; inset: 0; overflow: hidden auto; scroll-behavior: smooth; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: none; transition: opacity .5s, visibility .5s; }
-#start[data-gone] { opacity: 0; visibility: hidden; }
+/* What leaves goes at once, and what comes back waits half a second first. However fast a panel is opened and closed,
+   or a song started and stopped, the white of the start can then brighten twice a second at most. The stage is held to
+   three flashes a second, and the page around it has to stay under that as well. */
+#start { position: fixed; inset: 0; overflow: hidden auto; scroll-behavior: smooth; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: none; transition: opacity .5s .5s, visibility .5s .5s; }
+#start[data-gone] { opacity: 0; visibility: hidden; transition-delay: 0s; }
 #start[data-behind] { pointer-events: none; }
-#start[data-behind] .ways, #start[data-behind] #links { opacity: 0; }
+#start[data-behind] .ways, #start[data-behind] #links { opacity: 0; visibility: hidden; transition: opacity .24s, visibility 0s .24s; }
 #start section { position: relative; min-height: 100dvh; padding: 110px var(--edge) max(48px, env(safe-area-inset-bottom)); display: grid; align-items: center; }
 #start::before { content: ''; position: fixed; z-index: 1; inset: 0 0 auto; height: 112px; pointer-events: none; background: linear-gradient(#000 64%, transparent); opacity: 0; transition: opacity .3s; }
 #start[data-down]::before { opacity: 1; }
-#links { position: fixed; z-index: 2; top: 18px; right: calc(var(--edge) + 48px); display: flex; gap: 8px; transition: opacity .24s; }
+#links { position: fixed; z-index: 2; top: 18px; right: calc(var(--edge) + 48px); display: flex; gap: 8px; transition: opacity .24s .5s, visibility 0s .5s; }
 #links .chip { min-height: 40px; border-radius: 20px; padding: 0 16px; gap: 9px; font-weight: 560; background: rgb(24 22 21 / .82); }
 #links .chip:hover { background: rgb(52 48 45 / .9); }
 #links .get { background: var(--white); color: var(--ink); gap: 0; }
@@ -74,7 +77,7 @@ html:not([data-tabs]) .tabs, html[data-tabs] .alone, html:not([data-computers]) 
 .big [data-stars] { border-color: rgb(10 8 7 / .25); padding-left: 12px; }
 
 #start .hero { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 40px; align-items: end; padding-bottom: max(56px, env(safe-area-inset-bottom)); }
-.ways { display: grid; gap: 10px; transition: opacity .24s; }
+.ways { display: grid; gap: 10px; transition: opacity .24s .5s, visibility 0s .5s; }
 h1 { font-size: clamp(46px, 7.4vw, 140px); font-weight: 560; font-stretch: 118%; line-height: .9; letter-spacing: -.055em; max-width: 8.2em; text-wrap: balance; margin-left: -.045em; }
 .pitch p { margin-top: 22px; max-width: 46ch; font-size: 17px; line-height: 1.5; color: var(--soft); text-wrap: pretty; }
 .pitch #trouble { color: var(--white); }
