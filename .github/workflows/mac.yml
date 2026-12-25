@@ -54,7 +54,7 @@ jobs:
         run: |
           for place in Privacy_AudioCapture Privacy_Microphone; do
             open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?$place"
-            sleep 8
+            sleep 16
             screencapture -x "seen/settings-$place.png"
           done
           osascript -e 'quit app "System Settings"' || true

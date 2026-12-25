@@ -2,7 +2,7 @@
 # Starts Waveline on a Mac with a script in place of a person, without a sound of its own, and keeps what it showed:
 #   .github/looks.sh out/Waveline.app seen
 # The app has to be built with the rehearsal feature. More words pick single visits: first, hears, allowed, playing,
-# small, song, given, tv, wall, next, beside, sharp.
+# small, song, given, tv, wall, next, beside, sharp, refused.
 set -uo pipefail
 
 app=$(cd "$1" && pwd)
@@ -84,9 +84,9 @@ stir() {
   done
 }
 
-# What has to have been said in a visit.
+# What has to have been said in a visit, or with a third word in another of its files.
 said() {
-  if ! grep -q "$2" "$seen/$1/out.txt"; then
+  if ! grep -q "$2" "$seen/$1/${3:-out.txt}"; then
     echo "FAILED: $1 never said: $2"
     bad=$((bad + 1))
   fi
@@ -159,14 +159,20 @@ quiet() {
 }
 
 # What the whole screen shows every few seconds, taken from here: an app the Finder opened may not look at the screen.
+# The second word says how many seconds lie between two pictures.
 watch() {
-  (for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do sleep 12; screencapture -x "$1/screen-$n.png"; done) &
+  (for n in $(seq 1 30); do sleep "${2:-12}"; screencapture -x "$1/screen-$n.png"; done) &
   watching=$!
 }
 
-# Whatever the Mac asks is answered with yes, if a script may press that. What it found to press is written down.
+# Whatever the Mac asks is answered, if a script may press that: with yes, or with `no` as the second word with no.
+# The question stays for a few seconds first, long enough to be in a picture of the screen. What was found to press
+# is written down.
 answer() {
-  cat > "$seen/yes.applescript" << 'END'
+  local says=${2:-yes}
+  local begins="Allow"
+  [ "$says" = no ] && begins="Don"
+  cat > "$seen/$says.applescript" << END
 tell application "System Events"
   set found to ""
   repeat with aName in {"UserNotificationCenter", "CoreServicesUIAgent", "SecurityAgent", "Waveline"}
@@ -180,12 +186,16 @@ tell application "System Events"
               set found to found & (name of aButton as string) & ", "
             end try
           end repeat
-          repeat with aLabel in {"Allow", "OK"}
-            set wanted to contents of aLabel
-            if exists button wanted of aWindow then
-              click button wanted of aWindow
-              set found to found & "pressed " & wanted & ". "
-            end if
+          repeat with aButton in (buttons of aWindow)
+            try
+              set its to (name of aButton as string)
+              if its starts with "$begins" or its is "OK" then
+                delay 6
+                click aButton
+                set found to found & "pressed " & its & ". "
+                exit repeat
+              end if
+            end try
           end repeat
         end repeat
       end tell
@@ -194,7 +204,7 @@ tell application "System Events"
   return found
 end tell
 END
-  (for _ in $(seq 1 80); do sleep 3; osascript "$seen/yes.applescript" 2>&1; done) > "$1/pressed.txt" &
+  (for _ in $(seq 1 80); do sleep 3; osascript "$seen/$says.applescript" 2>&1; done) > "$1/pressed.txt" &
   answering=$!
 }
 
@@ -206,7 +216,7 @@ written() {
   done | tee "$1/written.txt"
 }
 
-wanted=${*:-first hears allowed playing small song given tv wall next beside sharp}
+wanted=${*:-first hears allowed playing small song given tv wall next beside sharp refused}
 for name in $wanted; do
   home="$seen/$name"
   case $name in
@@ -273,44 +283,43 @@ for name in $wanted; do
       note
       high
       plays
-      watch "$home"
+      watch "$home" 4
       answer "$home"
       tone=
       size=480x480
-      visit hears 600 "1 hears;2 listen everything;7 state asked;8 hears;9 listen microphone;14 state microphone;15 hears;16 quit" -
+      visit hears 600 "1 hears;2 listen everything;16 state asked;17 hears;18 listen microphone;32 state microphone;33 hears;34 quit" -
       tone=yes
       size=900x620
       kill "$watching" "$answering" 2> /dev/null
       quiet
       written "$home"
       said hears "may hear"
+      said hears "pressed Allow" pressed.txt
+      said hears "hears Everything at"
+      said hears "hears Microphone at"
       ;;
     allowed)
-      # The same with the answer already yes, the only way to it on a Mac where nobody can press a button.
+      # Opened again after the yes of the visit before: the Mac remembers, and nothing is asked.
       been allowed
       note
       high
-      if [ -n "${CI:-}" ]; then
-        for whose in "$HOME" ""; do
-          for what in kTCCServiceAudioCapture kTCCServiceMicrophone; do
-            sudo sqlite3 "$whose/Library/Application Support/com.apple.TCC/TCC.db" "insert or ignore into access \
-(service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) \
-values ('$what', 'dev.saake.Waveline', 0, 2, 4, 1, 0, 'UNUSED', 0); \
-update access set auth_value = 2 where client = 'dev.saake.Waveline' and service = '$what'" 2>&1
-          done
-        done
-      fi
       written "$home"
       plays
       watch "$home"
+      answer "$home"
       tone=
       size=480x480
       visit allowed 900 "1 hears;2 listen everything;8 state everything;9 listen Google Chrome;15 state chrome;15.5 listen QuickTime Player;\
 21.5 state film;22 key P;24 state spotify;25 listen microphone;30 state microphone;31 hears;32 quit" -
       tone=yes
       size=900x620
-      kill "$watching" 2> /dev/null
+      kill "$watching" "$answering" 2> /dev/null
       quiet
+      if grep -q "asks with" "$home/pressed.txt"; then
+        echo "FAILED: allowed was asked again: $(tr '\n' ' ' < "$home/pressed.txt")"
+        bad=$((bad + 1))
+      fi
+      said allowed "may hear: Some(Some(true))"
       said allowed "hears Everything at"
       said allowed "hears Microphone at"
       # The button for Spotify asks the ear for the app by the name a Mac knows it by. Nobody plays Spotify here.
@@ -403,6 +412,46 @@ END
       size=380x480
       visit next 1500 "0.5 key T;1 key V;3 shot 1-next.png;7 shot 2-crowd.png;7.2 state next;7.4 count next;7.6 quit"
       size=900x620
+      ;;
+    refused)
+      # Somebody says no to the Mac's question. Waveline says so once and shows the way to where that is changed,
+      # and when it is changed there, the next press hears. Here the change is written where the Mac keeps its
+      # answers, as nobody can flip the switch.
+      been refused
+      note
+      high
+      tccutil reset AudioCapture dev.saake.Waveline 2>&1
+      if [ -n "${CI:-}" ]; then
+        for whose in "$HOME" ""; do
+          sudo sqlite3 "$whose/Library/Application Support/com.apple.TCC/TCC.db" \
+            "delete from access where client = 'dev.saake.Waveline' and service = 'kTCCServiceAudioCapture'" 2>&1
+        done
+      fi
+      written "$home"
+      plays
+      watch "$home" 4
+      answer "$home" no
+      (
+        until grep -q "^refused:" "$home/out.txt" 2> /dev/null; do sleep 1; done
+        [ -z "${CI:-}" ] || sudo sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" \
+          "update access set auth_value = 2 where client = 'dev.saake.Waveline' and service = 'kTCCServiceAudioCapture'" 2>&1
+        echo "the answer was changed to yes"
+      ) > "$home/changed.txt" &
+      changing=$!
+      tone=
+      size=640x480
+      visit refused 900 "1 hears;2 listen everything;6 shot 1-asked.png;9 shot 2-answered.png;12 shot 3-later.png;16 state refused;\
+24 listen everything;36 state again;36.2 shot 4-again.png;37 hears;38 quit" -
+      tone=yes
+      size=900x620
+      kill "$watching" "$answering" "$changing" 2> /dev/null
+      quiet
+      written "$home"
+      cat "$home/changed.txt"
+      said refused "pressed Don" pressed.txt
+      said refused "may not hear Everything: Refused"
+      # Whether the Mac takes an answer that was written and not pressed is the Mac's business: said, not counted.
+      grep -q "hears Everything at" "$home/out.txt" || echo "NOTE: after the answer was changed, refused still did not hear"
       ;;
     *)
       echo "There is no visit called $name."

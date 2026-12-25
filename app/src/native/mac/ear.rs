@@ -95,6 +95,8 @@ pub fn follow(source: &Source, hearer: &Hearer) {
             Err(trouble) => trouble,
         };
         if let Some(trouble) = trouble.filter(|_| (hearer.wanted)()) {
+            #[cfg(feature = "rehearsal")]
+            println!("may not hear {source:?}: {trouble:?}");
             *TROUBLE.lock().unwrap_or_else(PoisonError::into_inner) = Some((source.clone(), trouble));
             return;
         }
@@ -131,7 +133,7 @@ struct Tap {
 impl Tap {
     /// Nothing wrong when what should be heard is not there yet.
     unsafe fn open(source: &Source) -> Result<Self, Option<Trouble>> {
-        let allowed = if source.comes_in() { may_record() } else { may_hear().flatten() };
+        let allowed = if source.comes_in() { may_record() } else { may_listen() };
         if allowed == Some(false) {
             return Err(Some(Trouble::Refused));
         }
@@ -549,30 +551,64 @@ unsafe fn plugged_in(wanted: &Device) -> Option<(AudioObjectID, String)> {
     every().into_iter().find(|(.., device)| device.is(wanted) && (device.way == Way::Out) == (wanted.way == Way::Out)).map(|(device, known, _)| (device, known))
 }
 
-/// Whether this Mac lets Waveline hear what it plays: yes, no, or not asked yet. Nothing at all when the Mac no longer
-/// says. It is asked in a place Apple has not promised to keep; without it Waveline simply begins, and the Mac asks.
-fn may_hear() -> Option<Option<bool>> {
-    static ASKS: OnceLock<usize> = OnceLock::new();
-    // SAFETY: the place is part of every Mac, and what is found in it takes a name and nothing, and gives a number.
+/// Something in the part of a Mac that knows who may do what, or nothing when it is no longer there. Apple has not
+/// promised to keep that place.
+fn knows(name: &CStr) -> usize {
+    static FROM: OnceLock<usize> = OnceLock::new();
+    // SAFETY: only looks a name up in a part every Mac has.
     unsafe {
-        let asks = *ASKS.get_or_init(|| {
-            let from = dlopen(c"/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC".as_ptr(), 1);
-            if from.is_null() {
-                0
-            } else {
-                dlsym(from, c"TCCAccessPreflight".as_ptr()) as usize
-            }
-        });
-        if asks == 0 {
-            return None;
+        let from = *FROM.get_or_init(|| dlopen(c"/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC".as_ptr(), 1) as usize);
+        if from == 0 {
+            0
+        } else {
+            dlsym(from as *mut c_void, name.as_ptr()) as usize
         }
-        let asks = std::mem::transmute::<usize, unsafe extern "C" fn(*const NSString, *const c_void) -> i32>(asks);
-        Some(match asks(ns_string!("kTCCServiceAudioCapture"), std::ptr::null()) {
-            0 => Some(true),
-            1 => Some(false),
-            _ => None,
-        })
     }
+}
+
+/// What the Mac calls hearing what it plays.
+fn plays() -> &'static NSString {
+    ns_string!("kTCCServiceAudioCapture")
+}
+
+/// Whether this Mac lets Waveline hear what it plays: yes, no, or not asked yet. Nothing at all when the Mac no longer
+/// says. Once Waveline runs, the Mac goes on saying what it said first, whatever was answered since.
+fn may_hear() -> Option<Option<bool>> {
+    let asks = knows(c"TCCAccessPreflight");
+    if asks == 0 {
+        return None;
+    }
+    // SAFETY: what was found takes a name and nothing, and gives a number.
+    let said = unsafe { std::mem::transmute::<usize, unsafe extern "C" fn(*const NSString, *const c_void) -> i32>(asks)(plays(), std::ptr::null()) };
+    Some(match said {
+        0 => Some(true),
+        1 => Some(false),
+        _ => None,
+    })
+}
+
+/// Whether what the Mac plays may be listened to now. Whoever sits at the Mac is asked if nobody has been, and this
+/// waits for the answer, so a no is known at once and not by a picture that stands still. After an old no it asks the
+/// Mac again, which says what holds today and bothers nobody twice. Nothing when the Mac cannot be asked this way:
+/// then listening simply begins, and the Mac asks by itself.
+fn may_listen() -> Option<bool> {
+    if may_hear()? == Some(true) {
+        return Some(true);
+    }
+    let asks = knows(c"TCCAccessRequest");
+    if asks == 0 {
+        return None;
+    }
+    let (tell, told) = std::sync::mpsc::channel();
+    let answer = block2::RcBlock::new(move |yes: u8| {
+        let _ = tell.send(yes != 0);
+    });
+    // SAFETY: what was found takes a name, nothing, and somebody to tell the answer, who is kept until it is told.
+    unsafe {
+        type Asks = unsafe extern "C" fn(*const NSString, *const c_void, &block2::Block<dyn Fn(u8)>);
+        std::mem::transmute::<usize, Asks>(asks)(plays(), std::ptr::null(), &answer);
+    }
+    told.recv().ok()
 }
 
 /// What the Mac says about the microphone: 0 for not asked yet, 3 for yes, anything else for no. Nothing when it
@@ -610,7 +646,7 @@ fn may_record() -> Option<bool> {
 /// What the Mac knows about everything that makes or takes sound, for a test to print.
 #[cfg(feature = "rehearsal")]
 pub fn tell() {
-    println!("may hear: {:?}, microphone: {:?}", may_hear(), microphone());
+    println!("may hear: {:?}, microphone: {:?}, can be asked: {}", may_hear(), microphone(), knows(c"TCCAccessRequest") != 0);
     // SAFETY: only asks the Mac what it knows.
     unsafe {
         for part in list::<AudioObjectID>(MAC, kAudioHardwarePropertyProcessObjectList, ANY) {
