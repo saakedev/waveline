@@ -124,6 +124,9 @@ impl Open {
         let size = self.window.inner_size();
         // Before it has come up for the first time there is nothing over it yet that would count.
         let covered = self.shown && self.covered;
+        // What a Mac said when the window was covered may be old by now, so a covered window is asked itself.
+        #[cfg(target_os = "macos")]
+        let covered = covered && !super::super::mac::window::seen(&self.window);
         !self.around.closed && !covered && self.window.is_minimized() != Some(true) && size.width > 0 && size.height > 0
     }
 
@@ -213,6 +216,10 @@ impl Open {
                     self.app.on().map(|on| on.title),
                     self.app.ask,
                 ),
+            }
+            #[cfg(target_os = "macos")]
+            if what == "state" {
+                println!("sight at {with}: covered {}, {}", self.covered, super::super::mac::window::sight(&self.window));
             }
         }
     }

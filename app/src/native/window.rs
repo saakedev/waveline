@@ -347,6 +347,8 @@ impl Open {
                 self.covered = *covered;
                 #[cfg(feature = "rehearsal")]
                 println!("covered: {covered}");
+                #[cfg(all(feature = "rehearsal", target_os = "macos"))]
+                println!("{}", super::mac::window::sight(&self.window));
             }
             WindowEvent::Moved(_) => self.remember(),
             WindowEvent::Resized(PhysicalSize { width, height }) => {

@@ -4,7 +4,9 @@
 use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSAlert, NSApplication, NSColor, NSColorSpace, NSScreen, NSView, NSWindow, NSWindowButton, NSWindowCollectionBehavior};
+use objc2_app_kit::{
+    NSAlert, NSApplication, NSColor, NSColorSpace, NSScreen, NSView, NSWindow, NSWindowButton, NSWindowCollectionBehavior, NSWindowOcclusionState,
+};
 use objc2_foundation::{ns_string, NSActivityOptions, NSPoint, NSProcessInfo, NSString, NSUserDefaults};
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
@@ -35,6 +37,24 @@ fn of(window: &Window) -> Option<Retained<NSWindow>> {
     // SAFETY: the view belongs to a window that is open, and is only asked which window that is.
     let view: &NSView = unsafe { handle.ns_view.cast().as_ref() };
     view.window()
+}
+
+/// Whether the Mac says, right now, that some of the window can be seen.
+pub fn seen(window: &Window) -> bool {
+    of(window).is_some_and(|window| window.occlusionState().contains(NSWindowOcclusionState::Visible))
+}
+
+/// What the Mac says about the window, for a test that wants to know why nothing was drawn.
+#[cfg(feature = "rehearsal")]
+pub fn sight(window: &Window) -> String {
+    let Some(window) = of(window) else { return "the Mac knows no such window".into() };
+    let front = MainThreadMarker::new().map(|main| NSApplication::sharedApplication(main).isActive());
+    format!(
+        "the Mac says: in sight {}, takes the keys {}, on the screen in use {}, Waveline in front {front:?}",
+        window.occlusionState().contains(NSWindowOcclusionState::Visible),
+        window.isKeyWindow(),
+        window.isOnActiveSpace(),
+    )
 }
 
 /// What a new window has to be told once.
