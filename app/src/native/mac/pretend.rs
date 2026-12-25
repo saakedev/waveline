@@ -42,7 +42,7 @@ fn make(with: &str) -> Result<(u32, bool), &'static str> {
         let screen: Option<Retained<AnyObject>> = msg_send![empty, initWithDescriptor: &*about];
         let screen = screen.ok_or("the Mac would not make one")?;
         let empty: Allocated<AnyObject> = msg_send![kind(c"CGVirtualDisplayMode")?, alloc];
-        let mode: Option<Retained<AnyObject>> = msg_send![empty, initWithWidth: wide, height: high, refreshRate: 60.0f64];
+        let mode: Option<Retained<AnyObject>> = msg_send![empty, initWithWidth: wide as usize, height: high as usize, refreshRate: 60.0f64];
         let mode = mode.ok_or("the Mac would not make one of that size")?;
         let settings: Retained<AnyObject> = msg_send![kind(c"CGVirtualDisplaySettings")?, new];
         let _: () = msg_send![&*settings, setHiDPI: u32::from(sharp)];
