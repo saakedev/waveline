@@ -42,6 +42,14 @@ jobs:
           mkdir -p angle-mac
           cp angle/libEGL.dylib angle/libGLESv2.dylib angle/LICENSES.txt angle-mac/
           du -sh angle/sources
+      # Built just now or out of the cache: what they are, to the last byte, and whether they are still whole.
+      - name: What is kept
+        run: |
+          shasum -a 256 angle-mac/*
+          for library in angle-mac/*.dylib; do
+            lipo -archs "$library"
+            codesign --verify --strict --verbose=2 "$library"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: angle-mac
