@@ -231,11 +231,22 @@ pub struct Target {
     pub texture: Texture,
     pub width: i32,
     pub height: i32,
+    /// How far away everything in it is, if it keeps that.
+    far: Option<glow::Renderbuffer>,
     bytes: i64,
 }
 
 impl Target {
     pub fn new(gl: &Gl, width: f64, height: f64, kind: Kind) -> Self {
+        Self::make(gl, width, height, kind, false)
+    }
+
+    /// One that also knows how far away everything in it is, so that what is near can hide what is behind it.
+    pub fn deep(gl: &Gl, width: f64, height: f64) -> Self {
+        Self::make(gl, width, height, Kind::Hdr, true)
+    }
+
+    fn make(gl: &Gl, width: f64, height: f64, kind: Kind, deep: bool) -> Self {
         let (width, height) = (width.round().max(1.0) as i32, height.round().max(1.0) as i32);
         unsafe {
             let texture = gl.create_texture().expect("a texture");
@@ -246,12 +257,19 @@ impl Target {
             let fbo = gl.create_framebuffer().expect("a framebuffer");
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
             gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(texture), 0);
+            let far = deep.then(|| {
+                let far = gl.create_renderbuffer().expect("a renderbuffer");
+                gl.bind_renderbuffer(glow::RENDERBUFFER, Some(far));
+                gl.renderbuffer_storage(glow::RENDERBUFFER, glow::DEPTH_COMPONENT24, width, height);
+                gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, glow::DEPTH_ATTACHMENT, glow::RENDERBUFFER, Some(far));
+                far
+            });
             gl.viewport(0, 0, width, height);
             gl.clear_color(0.0, 0.0, 0.0, 0.0);
             gl.clear(glow::COLOR_BUFFER_BIT);
-            let bytes = i64::from(width) * i64::from(height) * if kind == Kind::Hdr { 8 } else { 4 };
+            let bytes = i64::from(width) * i64::from(height) * (if kind == Kind::Hdr { 8 } else { 4 } + if deep { 4 } else { 0 });
             keep(0, 1, bytes);
-            Self { gl: gl.clone(), fbo, texture, width, height, bytes }
+            Self { gl: gl.clone(), fbo, texture, width, height, far, bytes }
         }
     }
 
@@ -285,6 +303,9 @@ impl Drop for Target {
         unsafe {
             self.gl.delete_framebuffer(self.fbo);
             self.gl.delete_texture(self.texture);
+            if let Some(far) = self.far {
+                self.gl.delete_renderbuffer(far);
+            }
         }
         keep(0, -1, -self.bytes);
     }
@@ -400,9 +421,14 @@ impl Mesh {
     }
 
     pub fn draw(&self, copies: i32) {
+        self.some(0, self.count, copies);
+    }
+
+    /// Copies of a stretch of it: so many corners of its triangles, from the one with this number on.
+    pub fn some(&self, first: i32, count: i32, copies: i32) {
         unsafe {
             self.gl.bind_vertex_array(Some(self.place));
-            self.gl.draw_elements_instanced(glow::TRIANGLES, self.count, glow::UNSIGNED_INT, 0, copies);
+            self.gl.draw_elements_instanced(glow::TRIANGLES, count, glow::UNSIGNED_INT, first * 4, copies);
             self.gl.bind_vertex_array(None);
         }
     }

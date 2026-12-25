@@ -55,7 +55,7 @@ pub static SCENES: [Entry; 5] = [
         id: "crowd",
         name: "Crowd",
         energy: [0.2, 1.0],
-        mood: &["face", "fear", "body"],
+        mood: &["body", "dance"],
         spooky: false,
         light: "acid",
         wears: &["bare", "heatcam", "afterlife", "poster", "haunted", "stadium"],

@@ -21,7 +21,7 @@ use web_time::Instant;
 /// The Spotify app that signs people in. It is no secret: every login address shows it.
 const APP: &str = "91fec693162a4e6e843e57affb2dc3b4";
 /// Where that app sends people back to. Spotify turns them away anywhere else.
-const HOMES: [&str; 1] = ["https://studio.saake.dev/waveline/"];
+const HOMES: [&str; 2] = ["https://wavelineapp.com/", "https://studio.saake.dev/waveline/"];
 const ACCOUNTS: &str = "https://accounts.spotify.com";
 const API: &str = "https://api.spotify.com/v1";
 const PLAYER: &str = "https://sdk.scdn.co/spotify-player.js";

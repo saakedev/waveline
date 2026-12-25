@@ -1,69 +1,97 @@
-//! Crowd: a packed room, and everybody has their back to you. The room is the spectrum: each of them jumps when their
-//! own note is played, and the sound runs through them from you to the stage. In the build-up they stop. On the drop
-//! every head comes round to you, all with the same smile, their eyes throw your own light back, and they sing the song
-//! at you while the floor rolls up around you, until you fly down the inside of a roll of people.
-//! Parts: among them; low over their heads; on the floor under them; on the stage, with all of them facing you.
+//! Crowd: a packed room of dark figures against the lights of the stage, and you stand among them, at the height of
+//! their eyes. Nobody has a face and nobody turns round: they dance. The drum is in their knees, the snare brings
+//! their hands together over their heads, each of them answers a pitch of their own with their arms, and all of it
+//! runs through the room from the stage to the back like a wave. As the song winds up they get low and still. On the
+//! drop everybody is in the air with both arms thrown up, the beams open, and you are pushed forward. When somebody
+//! is feeling spooky a few of them have slowly come round: they stand still and look at you.
+//! Parts: standing among them, looking about; walking through them to the stage.
 
 use crate::frame::ease;
-use crate::gl::Program;
-use crate::math::{blend, cross, mix, normal, sub, toward, V3};
+use crate::gl::{Mesh, Program, Target};
+use crate::math::{blend, cross, normal, sub, toward, V3};
 use crate::{Kit, Scene};
-use std::f64::consts::{PI, TAU};
+use glow::HasContext;
 
-/// People round a closed roll, and how far apart they stand in it and on the flat.
-const ROUND: f64 = 26.0;
-const APART: f64 = 0.86;
-const FLAT: f64 = 0.6;
-const CLOSED: f64 = TAU / (ROUND * APART);
 const BEAMS: usize = 7;
+/// How many different people there are: models/people.py makes them, and the shader knows the number too.
+const CAST: f64 = 8.0;
+/// How many rows and columns each way from the lens a body is drawn in each of its sizes: close by, in the middle of
+/// the room and far away.
+const REACH: [[f64; 2]; 3] = [[3.0, 3.0], [10.0, 11.0], [32.0, 36.0]];
+/// How many parts it goes through.
+const PARTS: i64 = 2;
+/// How far away the stage is.
+const STAGE: f64 = 17.0;
 
 struct Crowd {
     picture: Program,
+    people: Program,
+    bodies: Mesh,
+    /// Which of the triangles are whose body in which size: where they begin, how many, whose, which size.
+    sizes: Vec<[f32; 4]>,
+    joints: Vec<[f64; 3]>,
+    /// The people before the smoke is laid over them, and how far away every dot of them is.
+    room: Option<Target>,
     part: i64,
     mode: i64,
     was: f64,
-    /// They have noticed you.
-    turned: bool,
-    since: f64,
+    /// A drop has made them wild. In a song without one they get there by themselves, and calm down again.
+    wild: bool,
     waited: f64,
+    /// How far the few who turn round when somebody is feeling spooky have come round: their heads, and the rest of
+    /// them after their heads.
     look: f64,
-    roll: f64,
-    torch: f64,
+    follow: f64,
+    /// Counts the beats of the song, for everything in a dance that swings.
+    step: f64,
+    /// Goes to one on a drop and falls back: everybody leaves the floor.
+    leap: f64,
+    /// How long ago the song last dropped, in seconds.
+    dropped: f64,
+    /// Goes to one on a drop and falls back slowly: the beams open.
+    lifted: f64,
     still: f64,
-    grin: f64,
     arms: f64,
+    /// How much the floor comes up at both sides.
+    bowl: f64,
     z: f64,
     speed: f64,
     height: f64,
     side: f64,
     lean: f64,
-    wind: f64,
     bump: f64,
     ahead: V3,
     top: V3,
 }
 
 pub fn make(kit: &Kit) -> Box<dyn Scene> {
+    let model = kit.model("people").expect("the people of the crowd");
     Box::new(Crowd {
-        picture: Program::new(&kit.gl, None, shader!("crowd.frag")),
+        picture: Program::new(&kit.gl, None, shader!("crowd.show.frag")),
+        people: Program::new(&kit.gl, Some(shader!("crowd.vert")), shader!("crowd.skin.frag")),
+        bodies: kit.mesh(&model),
+        sizes: model.pieces.clone(),
+        joints: model.marks.iter().map(|mark| mark.map(f64::from)).collect(),
+        room: None,
         part: -1,
         mode: 0,
         was: 0.0,
-        turned: false,
-        since: 0.0,
+        wild: false,
         waited: 0.0,
         look: 0.0,
-        roll: 0.0,
-        torch: 0.0,
+        follow: 0.0,
+        step: 0.0,
+        leap: 0.0,
+        dropped: 99.0,
+        lifted: 0.0,
         still: 0.0,
-        grin: 0.0,
         arms: 0.4,
+        bowl: 0.0,
         z: 0.0,
         speed: 0.3,
         height: 1.8,
         side: 0.0,
         lean: 0.0,
-        wind: 0.0,
         bump: 0.0,
         ahead: [0.0, 0.0, 1.0],
         top: [0.0, 1.0, 0.0],
@@ -85,154 +113,150 @@ impl Scene for Crowd {
         let (dt, travel, tension, drop, kick, energy) = (frame.dt, frame.travel, frame.tension, frame.drop, frame.kick, frame.energy);
         let ease = |seconds: f64| ease(dt, seconds);
         if drop > self.was + 0.22 {
-            (self.part, self.turned, self.since, self.waited) = (frame.chapters, true, 0.0, 0.0);
+            (self.part, self.wild, self.waited) = (frame.chapters, true, 0.0);
+            (self.leap, self.dropped, self.lifted) = (1.0, 0.0, 1.0);
         } else if self.part < 0 || (frame.chapters != self.part && drop < 0.25) {
-            (self.part, self.mode, self.turned, self.waited) = (frame.chapters, frame.chapters.rem_euclid(4), false, 0.0);
+            (self.part, self.mode, self.wild, self.waited) = (frame.chapters, frame.chapters.rem_euclid(PARTS), false, 0.0);
         }
         self.was = drop;
-        self.since += dt;
+        self.dropped += dt;
         let hold = ((tension - 0.04) / 0.3).clamp(0.0, 1.0);
-        // A song without a drop does not save you: after a while they notice you by themselves, and later they forget.
+        // A song without a drop does not leave them tame: after a while they are wild by themselves, later they calm
+        // down, and you go on to the other part.
         self.waited += dt * if energy > 0.25 { 1.0 } else { 0.5 } * (1.0 - hold * 0.5);
-        let seen = if self.mode == 3 { 1.0 } else { 0.0 };
-        if !self.turned && self.waited > 11.0 && hold < 0.3 && kick > 0.3 {
-            (self.turned, self.since, self.waited) = (true, 0.0, 0.0);
-        } else if self.turned && self.waited > 19.0 && drop < 0.1 && kick > 0.3 {
-            (self.turned, self.waited, self.mode) = (false, 0.0, (self.mode + 1) % 4);
+        if !self.wild && self.waited > 11.0 && hold < 0.3 && kick > 0.3 {
+            (self.wild, self.waited) = (true, 0.0);
+        } else if self.wild && self.waited > 19.0 && drop < 0.1 && kick > 0.3 {
+            (self.wild, self.waited, self.mode) = (false, 0.0, (self.mode + 1) % PARTS);
         }
-        let (turned, mode) = (self.turned, self.mode);
-        toward(&mut self.still, if turned { 0.0 } else { hold }, ease(if turned { 0.2 } else { 0.5 }));
-        let look = if turned { 1.0 } else { seen * 0.6 + if mode == 2 { 0.7 + hold * 0.3 } else { hold * 0.12 } };
-        toward(&mut self.look, look, ease(if turned { 0.22 } else { 0.9 }));
-        let grin = f64::max(if turned { 1.0 } else { 0.0 }, hold * 0.8).max(seen * 0.3);
-        toward(&mut self.grin, grin, ease(if turned { 0.8 } else { 0.6 }));
-        let torch = if turned {
-            1.0
-        } else if mode == 2 {
-            0.3 + hold * 0.3
-        } else {
-            seen * 0.16 + 0.05 + hold * 0.1
-        };
-        toward(&mut self.torch, torch, ease(if turned { 0.35 } else { 1.0 }));
-        let arms = if turned { 0.5 + 0.35 * (travel * 0.3).sin() } else { (0.25 + energy * 0.65) * (1.0 - hold) };
-        toward(&mut self.arms, arms, ease(if turned { 0.9 } else { 0.5 }));
+        let (wild, mode) = (self.wild, self.mode);
+        toward(&mut self.still, if wild { 0.0 } else { hold }, ease(if wild { 0.2 } else { 0.5 }));
+        toward(&mut self.leap, 0.0, ease(0.42));
+        toward(&mut self.lifted, 0.0, ease(2.2));
+        // Nobody turns round, unless somebody is feeling spooky: then a few of them slowly come round to you while
+        // the song winds up or the room is wild, the head first.
+        let look = f64::from(u8::from(kit.spooky && (wild || hold > 0.5)));
+        toward(&mut self.look, look, ease(2.6));
+        toward(&mut self.follow, look, ease(4.2));
+        // A song whose beat is not known is danced to at a walking pace.
+        self.step += dt * if frame.bpm > 30.0 { frame.bpm / 60.0 } else { 1.9 } * (0.3 + 0.7 * (1.0 - frame.rest));
+        // After a drop every arm is thrown up for a while. Only a drop does that: when they get wild by themselves
+        // the dance goes on as it was.
+        let burst = self.dropped < 5.0;
+        toward(&mut self.arms, if burst { 1.3 } else { (0.15 + energy * 0.5) * (1.0 - hold) }, ease(if burst { 0.12 } else { 0.5 }));
         toward(&mut self.bump, kick, ease(0.05));
 
-        // The floor comes up at both sides, and closes over you. In one part it falls away instead, and you go along the
-        // ridge. After a while that hill turns inside out. Until then the floor only breathes, up into a bowl and down again.
-        let away = mode == 1 && turned && self.since < 8.0;
-        let bowl = 0.05 + 0.24 * (0.5 - 0.5 * (travel * 0.2).cos()) * (1.0 - hold);
-        let roll = match (turned, away) {
-            (true, true) => -1.02,
-            (true, false) => 1.02,
-            _ => bowl,
-        };
-        toward(&mut self.roll, roll, ease(if turned { 0.9 } else { 0.7 }));
-        let much = self.roll.abs().clamp(0.0, 1.0);
-        let curl = much * much * (3.0 - 2.0 * much);
-        let hill = self.roll < 0.0;
-        let bent = (if hill { 0.24 } else { CLOSED } * curl).max(0.004) * if hill { -1.0 } else { 1.0 };
-        let inside = if hill { 0.0 } else { curl };
+        // The lens stays at the height of their eyes all song. The floor only breathes: it comes up a little at both
+        // sides, so that the room is full to the horizon, and lies flat again.
+        toward(&mut self.bowl, (0.5 - 0.5 * (travel * 0.2).cos()) * (1.0 - hold), ease(0.7));
+        let bent = 0.006 + 0.022 * self.bowl;
         let (s, c) = ((travel * 0.17).sin(), (travel * 0.131).cos());
 
-        let speed = if turned {
-            (0.55 + energy * 0.55 + kick * 0.5) * if mode == 3 { -1.0 } else { 1.0 }
-        } else {
-            let usual = [0.42, 1.4, 0.05, 0.42][mode as usize];
-            usual * (0.5 + energy) * (1.0 - hold) * (1.0 - frame.rest * 0.6)
-        };
-        toward(&mut self.speed, speed, ease(0.5));
+        // Standing among them, or walking through them to the stage; faster once they are wild, and a drop pushes
+        // you forward.
+        let usual = [0.36, 0.95][mode as usize % 2] * (0.5 + energy) * (1.0 - hold) * (1.0 - frame.rest * 0.6);
+        toward(&mut self.speed, usual * if wild { 1.5 } else { 1.0 } + 2.6 * self.leap, ease(0.5));
         self.z += self.speed * dt;
-        toward(&mut self.wind, if turned { 0.22 * (travel * 0.19).sin() + 0.05 } else { 0.0 }, ease(1.6));
 
-        let aim = if away {
-            Aim { height: 2.35 + 0.35 * c, side: 0.3 * s, ahead: [0.5 * s, -0.34 + 0.1 * c, 1.0], top: [0.35 * (travel * 0.2).sin(), 1.0, 0.0], zoom: 1.05 }
-        } else if turned {
-            // In the middle of the roll, never quite; and closer to some of them than is right.
-            let (near, a) = (0.55 + 0.35 * (travel * 0.23).sin(), travel * 0.21);
+        // As the song winds up the lens goes down with them, and comes up again on the drop.
+        let dip = -0.16 * hold + 0.08 * self.leap;
+        let (u, w) = ((travel * 0.37).sin(), (travel * 0.23 + 1.0).sin());
+        let aim = if mode == 0 {
+            // Among them, looking about.
             Aim {
-                height: 1.0 / CLOSED + a.cos() * near,
-                side: a.sin() * near,
-                ahead: [a.sin() * 0.55 + 0.2 * s, a.cos() * 0.55 + 0.15 * c, if mode == 3 { -1.0 } else { 1.0 }],
-                top: [(travel * 0.11).sin() * 0.9, (travel * 0.11).cos(), 0.0],
-                zoom: 0.95 + 0.25 * (travel * 0.16).sin(),
+                height: 1.80 + 0.10 * w + dip,
+                side: 0.6 * u,
+                ahead: [0.42 * (travel * 0.29).sin() + 0.2 * s, 0.01 - 0.04 * w, 1.0],
+                top: [0.12 * (travel * 0.31 + 2.0).sin(), 1.0, 0.0],
+                zoom: (1.12 + 0.18 * u) * (1.0 + 0.10 * self.leap),
             }
         } else {
-            let usual = Aim { height: 0.0, side: 0.25 * s, ahead: [0.0; 3], top: [0.10 * s, 1.0, 0.0], zoom: 1.0 };
-            match mode {
-                1 => Aim { height: 2.75 + 0.25 * c, ahead: [0.25 * s, -0.42, 1.0], zoom: 1.1, ..usual },
-                2 => {
-                    let a = travel * 0.16;
-                    Aim { height: 0.62 + 0.12 * c, ahead: [a.sin(), 1.05 + 0.2 * s, a.cos()], top: [0.25 * s, 1.0, 0.2 * c], zoom: 0.8, ..usual }
-                }
-                3 => Aim { height: 2.05 + 0.15 * c, ahead: [0.2 * s, -0.20, 1.0], zoom: 1.2, ..usual },
-                _ => {
-                    let (u, w) = ((travel * 0.37).sin(), (travel * 0.23 + 1.0).sin());
-                    Aim {
-                        height: 1.80 + 0.16 * w,
-                        side: 0.6 * u,
-                        ahead: [0.42 * (travel * 0.29).sin() + 0.2 * s, -0.04 - 0.10 * w, 1.0],
-                        top: [0.22 * (travel * 0.31 + 2.0).sin(), 1.0, 0.0],
-                        zoom: 1.12 + 0.18 * u,
-                    }
-                }
+            // Walking through them, with more of the room in the picture.
+            Aim {
+                height: 1.86 + 0.06 * c + dip,
+                side: 0.35 * s,
+                ahead: [0.28 * s, 0.03 + 0.03 * w, 1.0],
+                top: [0.07 * s, 1.0, 0.0],
+                zoom: 0.98 * (1.0 + 0.10 * self.leap),
             }
         };
-        toward(&mut self.height, aim.height, ease(if turned { 0.8 } else { 0.6 }));
+        toward(&mut self.height, aim.height, ease(if wild { 0.8 } else { 0.6 }));
         toward(&mut self.side, aim.side, ease(0.8));
-        self.ahead = normal(blend(self.ahead, aim.ahead, ease(if turned { 0.8 } else { 0.6 })));
+        self.ahead = normal(blend(self.ahead, aim.ahead, ease(if wild { 0.8 } else { 0.6 })));
         self.top = blend(self.top, aim.top, ease(0.8));
         toward(&mut self.lean, (travel * 0.9).sin() * 0.03 * energy, ease(0.3));
         let right = normal(cross(self.top, self.ahead));
         let up = cross(self.ahead, right);
         let zoom = aim.zoom * (1.0 + self.bump * 0.04) * if frame.width < frame.height { 1.05 } else { 1.0 };
-        let shake = if turned { 0.0 } else { self.bump * 0.045 * (1.0 - hold) };
+        let shake = if wild { 0.0 } else { self.bump * 0.045 * (1.0 - hold) };
         let eye = [self.side + self.lean, self.height + shake, self.z];
 
-        let far = if mode == 3 && turned { -17.0 } else { 17.0 };
-        let axis = mix(5.4, (1.0 / bent.max(0.02)).min(5.4), inside);
+        // The beams of the stage: they sweep over the room, stand still as the song winds up, and open on a drop.
         let (mut from, mut along, mut bands) = ([[0.0; 3]; BEAMS], [[0.0; 3]; BEAMS], [[0.0; 2]; BEAMS]);
         for i in 0..BEAMS {
             let n = i as f64;
             let f = n / (BEAMS - 1) as f64 * 2.0 - 1.0;
-            let turn = n / BEAMS as f64 * PI * 2.0 + travel * 0.13;
-            let start = [mix(f * 7.5, turn.cos() * 0.5, inside), mix(4.6 - f.abs(), axis + turn.sin() * 0.5, inside), self.z + far];
+            let start = [f * 7.5, 4.6 - f.abs(), self.z + STAGE];
             let swing = (travel * 0.35 + n * 1.7).sin() * (1.0 - hold * 0.8);
-            let end = [
-                mix(f * 5.0 + swing * 4.0, turn.cos() * 3.0, inside),
-                mix(3.4 + (travel * 0.27 + n * 2.1).cos() * 2.2, axis + turn.sin() * 3.0, inside),
-                self.z + far * mix(0.1, 0.35, inside),
-            ];
+            let end = [f * 5.0 + swing * 4.0, 3.4 + (travel * 0.27 + n * 2.1).cos() * 2.2, self.z + STAGE * 0.1];
             from[i] = start;
             along[i] = normal(sub(end, start));
-            bands[i] = [0.04 + n / BEAMS as f64 * 0.92, 0.34 * (1.0 - hold * 0.45) * (1.0 - inside * 0.45)];
+            bands[i] = [0.04 + n / BEAMS as f64 * 0.92, 0.34 * (1.0 - hold * 0.45) * (1.0 + 0.3 * self.lifted)];
         }
 
-        kit.select(&self.picture)
+        let [wide, high] = kit.room();
+        if self.room.as_ref().is_none_or(|room| room.size() != [wide, high]) {
+            self.room = Some(kit.deep(wide, high));
+        }
+        let Some(room) = &self.room else { return };
+        room.bind();
+        unsafe {
+            kit.gl.clear_color(0.0, 0.0, 0.0, 0.0);
+            kit.gl.clear(glow::COLOR_BUFFER_BIT);
+        }
+        kit.solid();
+        kit.hide();
+        let people = kit.select(&self.people);
+        people
             .v3("eye", eye)
             .v3("ahead_", self.ahead)
             .v3("right", right)
             .v3("up", up)
             .f("zoom", zoom)
             .f("bent", bent)
-            .f("apart", mix(FLAT, APART, inside))
-            .f("twist", self.wind)
             .f("look", self.look)
-            .f("grin", self.grin)
-            .f("torch", self.torch)
+            .f("follow", self.follow)
+            .f("step_", self.step % 64.0)
+            .f("leap", self.leap)
             .f("arms", self.arms)
             .f("still", self.still)
-            .f("reach", inside)
-            .f("low", if mode == 2 { 0.0 } else { 1.0 - inside })
-            .f("facing", seen * (1.0 - much))
-            .f("early", if mode == 3 || turned { 0.0 } else { (energy * 1.5).clamp(0.0, 1.0) })
-            .f("clear_", if mode == 2 { 1.0 - much } else { 0.0 })
-            .f("rolled", (much * 1.4 - 0.4).clamp(0.0, 1.0))
-            .v3("stage_", [0.0, axis, self.z + far])
+            .v3("stage_", [0.0, 5.4, self.z + STAGE])
+            .list3("joint", &self.joints);
+        // Nearest first, so that whoever stands in front hides those behind before they are worked out.
+        for size in 0..REACH.len() {
+            for [first, count, whose, _] in self.sizes.iter().filter(|piece| piece[3] as usize == size) {
+                let [rows, columns] = REACH[size];
+                let inner = if size == 0 { [-1.0; 2] } else { REACH[size - 1] };
+                // Whoever has an even number has the first body's bones. One of the cast stands in every eighth cell
+                // of a row, and there is one more copy than that needs, because a row begins anywhere.
+                people.f("which", f64::from(*whose)).f("body", f64::from(*whose % 2.0)).v4("ring", [rows, columns, inner[0], inner[1]]);
+                let across = ((columns * 2.0 + 1.0) / CAST).floor() + 1.0;
+                self.bodies.some(*first as i32, *count as i32, ((rows * 2.0 + 1.0) * across) as i32);
+            }
+        }
+        kit.flat();
+        kit.canvas();
+        kit.select(&self.picture)
+            .texture("people", Some(room.texture), 0)
+            .v3("eye", eye)
+            .v3("ahead_", self.ahead)
+            .v3("right", right)
+            .v3("up", up)
+            .f("zoom", zoom)
             .list3("from", &from)
             .list3("toward", &along)
             .list2("beamBand", &bands);
         kit.solid();
-        kit.walk(&self.picture, None, false);
+        kit.full();
     }
 }

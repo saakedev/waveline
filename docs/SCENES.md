@@ -15,7 +15,7 @@ Waveline turns music into light on true black. People put it on a big TV in a da
 
 ## What made the good ones good
 
-Watch these files; each found one idea that scares or hypnotises: `planet.rs` (every ring is a pitch, so you see the song in its shape), `crowd.rs` (everybody has their back to you, until the drop), `strings.rs` (a face and hands press through a wall of strings; when it withdraws only its eyes stay), `melt.rs` (a face made of moving lines that sings along), `stairs.rs` (a stair with no end, and you are not alone on it).
+Watch these files; each found one idea that scares or hypnotises: `planet.rs` (every ring is a pitch, so you see the song in its shape), `crowd.rs` (everybody has their back to you, unless you feel spooky), `strings.rs` (a face and hands press through a wall of strings; when it withdraws only its eyes stay), `melt.rs` (a face made of moving lines that sings along), `stairs.rs` (a stair with no end, and you are not alone on it).
 
 - **Something happens to the viewer**, not just in front of them. It comes at them, passes over them, swallows them, notices them.
 - **What happens leaves a mark.** After the drop the place is different and stays so until the next part: broken pieces, more of them, another side of it, another scale. Never the same thing again a bit brighter.

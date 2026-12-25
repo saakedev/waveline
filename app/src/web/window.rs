@@ -264,6 +264,7 @@ impl Shell {
         self.app.start_front(true, Some(self.page.wears()));
         self.engine.step(at, dt);
         self.app.update(&mut self.engine);
+        super::models::tend(&mut self.engine);
         self.page.paint(&self.app, &self.stage);
         if let Some(clip) = &self.clip {
             let left = clip.left();

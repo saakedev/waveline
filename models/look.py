@@ -2,8 +2,12 @@
 
   blender --background --factory-startup --python models/look.py -- public/models/skull.bin out.png [views] [jaw]
 
-views is a list such as front,three,side,below,teeth,back,top,pieces (all on one sheet, left to right).
-jaw opens the part numbered 1 about the first mark by so many degrees. Any Python with numpy runs it as well.
+views is a list such as front,three,side,below,teeth,back,top,pieces (all on one sheet, left to right). A view
+can also be six numbers with a stroke between them: where the eye is (right, up, towards it), how close, and where
+it looks (across and up, in parts of the model's size), such as 0.3/0.1/1/5/0/0.44 for a face on top of a body.
+jaw opens the part numbered 1 about the first mark by so many degrees. A last word "person" says that the model is
+one of people.py: then a view that ends in /bones is coloured by the bone every corner hangs on most.
+Any Python with numpy runs it as well.
 """
 
 import os
@@ -30,6 +34,12 @@ VIEWS = {
 }
 
 
+def own(view):
+    """A view of one's own, as six numbers: where the eye is, how close, and where it looks. 0.3/0.1/1/5/0/0.44"""
+    x, y, z, close, across, up = (float(number) for number in view.split("/"))
+    return (x, y, z), close, (across, up)
+
+
 def png(path, dots):
     high, wide, _ = dots.shape
     raw = b"".join(b"\0" + row.tobytes() for row in dots)
@@ -39,8 +49,8 @@ def png(path, dots):
         file.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">2I5B", wide, high, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
 
 
-def draw(places, normals, more, triangles, view, pieces):
-    eye, close, look = VIEWS[view]
+def draw(places, normals, more, triangles, view, pieces, person=False):
+    eye, close, look = VIEWS[view] if view in VIEWS else own(view.removesuffix("/bones"))
     back = np.array(eye, dtype=float)
     back /= np.linalg.norm(back)
     right = np.cross((0, 1, 0), back)
@@ -72,14 +82,18 @@ def draw(places, normals, more, triangles, view, pieces):
     key /= np.linalg.norm(key)
     rim = np.array([0.8, -0.2, -0.56])
     rim /= np.linalg.norm(rim)
-    open_ = extra[:, 0] / 255.0
+    # A person keeps its bones in the first numbers and its part in the last.
+    open_ = np.ones(len(extra)) if person else extra[:, 0] / 255.0
     light = np.clip(n @ key, 0, 1) * 0.85 + np.clip(n @ rim, 0, 1) * 0.35 + 0.1
-    if view == "pieces":
-        piece = more[tri[:, 0], 2].astype(int)
+    if view == "pieces" or (person and view.endswith("/bones")):
+        piece = more[tri[:, 0], 0 if person else 2].astype(int)
         tint = np.stack([(piece * 67 % 256), (piece * 151 % 256), (piece * 29 % 256)], axis=1) / 255.0 * 0.7 + 0.3
     else:
-        part = more[tri[:, 0], 1].astype(int)
+        part = more[tri[:, 0], 3 if person else 1].astype(int)
         tint = np.array([[0.86, 0.8, 0.7], [0.8, 0.82, 0.74], [1.0, 1.0, 0.96], [1.0, 0.98, 1.0]])[np.minimum(part, 3)]
+        if person:
+            # Cloth, skin and hair.
+            tint = np.array([[0.3, 0.34, 0.5], [0.86, 0.66, 0.55], [0.25, 0.16, 0.1]])[np.minimum(part // 16, 2)]
     # Faces seen from behind are drawn dark, so that a hole in a shell shows.
     seen = np.where(n[:, 2] > 0, 1.0, 0.25)
     tone = np.clip(tint * (light * (0.25 + 0.75 * open_) * seen)[:, None], 0, 1)
@@ -103,7 +117,8 @@ def main():
         places[swings] = (places[swings] - marks[0]) @ turn.T + marks[0]
         normals[swings] = normals[swings] @ turn.T
     print("LOOK", args[0], len(places), "corners", len(triangles), "triangles", len(pieces), "pieces", len(marks), "marks", os.path.getsize(args[0]), "bytes")
-    png(args[1], np.concatenate([draw(places, normals, more, triangles, view, pieces) for view in views], axis=1))
+    person = len(args) > 4 and args[4] == "person"
+    png(args[1], np.concatenate([draw(places, normals, more, triangles, view, pieces, person) for view in views], axis=1))
 
 
 main()
