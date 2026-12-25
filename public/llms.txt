@@ -29,6 +29,11 @@
 - [A visualizer for a record player](https://wavelineapp.com/music-visualizer-for-record-player.html): The microphone way with no cables, the plugged-in way on Windows, and what I haven’t tried yet.
 - [All guides](https://wavelineapp.com/guides.html)
 
+## Blog
+
+- [The Waveline blog](https://wavelineapp.com/blog.html)
+- [The best free music visualizers](https://wavelineapp.com/best-free-music-visualizers.html)
+
 ## Elsewhere
 
 - [Source code and releases](https://github.com/saakedev/waveline)
