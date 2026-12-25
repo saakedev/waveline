@@ -24,7 +24,7 @@ jobs:
       # One after the other: GitHub has few of these Macs to lend.
       max-parallel: 1
       matrix:
-        mac: [macos-15, macos-26]
+        mac: [macos-26, macos-15]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 120
     steps:
@@ -38,7 +38,7 @@ jobs:
       # The same program for a Mac with a real graphics card, where it says how fast the pictures come.
       - run: tar -czf bench-mac.tar.gz -C target/release bench
       - uses: actions/upload-artifact@v4
-        if: ${{ matrix.mac == 'macos-15' }}
+        if: ${{ matrix.mac == 'macos-26' }}
         with:
           name: bench-mac
           path: bench-mac.tar.gz

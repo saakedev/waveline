@@ -23,12 +23,10 @@ names() { "$bench" --names "$1"; }
 
 case $what in
   pictures)
-    mkdir -p "$seen"/{scenes,resting,textures,trails,lights,large}
+    mkdir -p "$seen"/{scenes,textures,trails,lights,large}
     if [ -n "$slow" ]; then
       few=(--size 320x180 --pace 4)
       for scene in $(names scenes); do try "$scene" --at 1,2 --out "$seen/scenes/$scene" "${few[@]}" "$@"; done
-      # What the planet turns into only comes when the music rests, nine seconds in.
-      for scene in $(names resting); do try "$scene" --at 9 --out "$seen/resting/$scene" "${few[@]}" "$@"; done
       for texture in $(names textures); do try planet --texture "$texture" --at 1 --out "$seen/textures/$texture" "${few[@]}" "$@"; done
       for trail in $(names trails); do try planet --trail "$trail" --at 1 --out "$seen/trails/$trail" "${few[@]}" "$@"; done
       for light in $(names lights); do try strings --light "$light" --at 1 --out "$seen/lights/$light" "${few[@]}" "$@"; done
@@ -36,7 +34,6 @@ case $what in
       try planet --at 1 --pace 2 --size 3456x2234 --out "$seen/large/planet" "$@"
     else
       for scene in $(names scenes); do try "$scene" --at 4,19.9 --out "$seen/scenes/$scene" "$@"; done
-      for scene in $(names resting); do try "$scene" --at 9 --out "$seen/resting/$scene" "$@"; done
       for texture in $(names textures); do try crowd --texture "$texture" --at 4 --out "$seen/textures/$texture" "$@"; done
       for trail in $(names trails); do try planet --trail "$trail" --at 4 --out "$seen/trails/$trail" "$@"; done
       for light in $(names lights); do try strings --light "$light" --at 4 --out "$seen/lights/$light" "$@"; done

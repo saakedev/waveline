@@ -22,7 +22,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-15, macos-26]
+        # The newer one first: GitHub has few of the older ones to lend, and their turn may never come.
+        mac: [macos-26, macos-15]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 110
     env:
@@ -123,8 +124,8 @@ jobs:
           path: seen
           retention-days: 14
       - uses: actions/upload-artifact@v4
-        if: ${{ always() && matrix.mac == 'macos-15' }}
+        if: ${{ always() }}
         with:
-          name: Waveline-mac
+          name: Waveline-mac-${{ matrix.mac }}
           path: out/Waveline-*.dmg
           retention-days: 14
