@@ -2,7 +2,7 @@
 # Starts Waveline on a Mac with a script in place of a person, without a sound of its own, and keeps what it showed:
 #   .github/looks.sh out/Waveline.app seen
 # The app has to be built with the rehearsal feature. More words pick single visits: first, tv, wall, beside, sharp,
-# song, given, hears, allowed.
+# song, given, hears, allowed, next.
 set -uo pipefail
 
 app=$(cd "$1" && pwd)
@@ -184,7 +184,7 @@ written() {
   done | tee "$1/written.txt"
 }
 
-wanted=${*:-first tv wall beside sharp song given hears allowed}
+wanted=${*:-first tv wall beside sharp song given hears allowed next}
 for name in $wanted; do
   home="$seen/$name"
   case $name in
@@ -273,8 +273,8 @@ update access set auth_value = 2 where client = 'dev.saake.Waveline' and service
       watch "$home"
       tone=
       size=480x480
-      visit allowed 900 "1 hears;2 listen everything;8 state everything;9 listen Google Chrome;15 state chrome;16 listen microphone;\
-21 state microphone;22 hears;23 quit" -
+      visit allowed 900 "1 hears;2 listen everything;8 state everything;9 listen Google Chrome;15 state chrome;16 key P;18 state spotify;\
+19 listen microphone;24 state microphone;25 hears;26 quit" -
       tone=yes
       size=900x620
       kill "$watching" 2> /dev/null
@@ -282,11 +282,35 @@ update access set auth_value = 2 where client = 'dev.saake.Waveline' and service
       said allowed "hears Everything at"
       said allowed 'hears App("Google Chrome") at'
       said allowed "hears Microphone at"
-      # Something has to have come through, and not only silence.
-      if ! awk '/the loudest/ { if ($6 + 0 > 0.01) heard = 1 } END { exit !heard }' "$home/out.txt"; then
-        echo "FAILED: allowed heard nothing but silence"
-        bad=$((bad + 1))
+      # The button for Spotify asks the ear for the app by the name a Mac knows it by. Nobody plays Spotify here.
+      said allowed "nothing of Spotify has sound open"
+      # All of it is loud and low, and the browser alone is quiet and high: one app really is heard by itself.
+      wrong=$(awk '
+        /^hears Everything at/ { now = "all" }
+        /^hears App\("Google Chrome"\) at/ { now = "one" }
+        /^hears Microphone at/ { now = "room" }
+        /the loudest/ {
+          loud = $6 + 0
+          note = $NF + 0
+          if (now == "all" && loud > 0.2) all = 1
+          if (now == "one" && loud > 0.02 && loud < 0.2 && note > 840 && note < 920) one = 1
+        }
+        END {
+          if (!all) print "FAILED: allowed never heard everything, loud and low"
+          if (!one) print "FAILED: allowed never heard the browser alone, quiet and high"
+        }' "$home/out.txt")
+      if [ -n "$wrong" ]; then
+        echo "$wrong"
+        bad=$((bad + $(echo "$wrong" | wc -l)))
       fi
+      ;;
+    next)
+      # Another scene. Every one but the planet takes these Macs a quarter of a minute a picture, so the window is
+      # small and the visit short.
+      been next
+      size=380x480
+      visit next 900 "0.5 key T;1 key V;3 shot 1-next.png;3.2 state next;3.4 count next;3.6 quit"
+      size=900x620
       ;;
     *)
       echo "There is no visit called $name."

@@ -35,6 +35,14 @@ jobs:
         run: |
           mkdir -p seen
           target/release/bench --about 2>&1 | tee seen/card.txt
+      # The same program for a Mac with a real graphics card, where it says how fast the pictures come.
+      - run: tar -czf bench-mac.tar.gz -C target/release bench
+      - uses: actions/upload-artifact@v4
+        if: ${{ matrix.mac == 'macos-15' }}
+        with:
+          name: bench-mac
+          path: bench-mac.tar.gz
+          retention-days: 14
       - name: Every scene, texture, trail and light once
         if: ${{ !cancelled() }}
         timeout-minutes: 50

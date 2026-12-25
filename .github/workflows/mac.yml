@@ -24,7 +24,7 @@ jobs:
       matrix:
         mac: [macos-15, macos-26]
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 60
+    timeout-minutes: 110
     env:
       # A certificate from Apple, once there is one. Without it the app is signed for nobody in particular, and a Mac
       # asks whoever downloaded it before it opens.
@@ -45,6 +45,8 @@ jobs:
       - run: cargo build --release --locked -p waveline --features rehearsal
       - run: .github/bundle.sh target/release/waveline target/rehearsal
       - name: Start it and look
+        # What comes after it is still made when this takes too long.
+        timeout-minutes: 55
         run: .github/looks.sh target/rehearsal/Waveline.app seen 2>&1 | tee seen/looks.txt
       - name: Where the Mac's settings say what Waveline may do
         if: ${{ !cancelled() }}

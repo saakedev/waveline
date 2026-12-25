@@ -60,6 +60,9 @@ case $what in
       try blink9,red6,corner,turns,burstfield,edge8,board,stripes --flash --seconds 4 --size 320x180 "$@"
       try planet --flash --greeting --fingers --seconds 8 --size 320x180 "$@"
       try planet --flash --skins worn --seconds 4 --size 320x180 "$@"
+      # And the rest of what was made to break the limiter, as far as the time goes.
+      try blink5,blink20,soft4,deepred6,deepred4,corner4,corner10,sides,overstripes,overfield,burststripes,edge5,board20,board4,ball \
+        --flash --seconds 4 --size 320x180 "$@"
     else
       try all --flash --skins worn "$@"
       try torture --flash "$@"
