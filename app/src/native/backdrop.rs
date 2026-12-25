@@ -545,6 +545,13 @@ mod platform {
         false
     }
 
+    /// A Mac knows how much of a screen is free, wallpaper or not.
+    #[cfg(target_os = "macos")]
+    pub fn room(at: [i32; 2]) -> Option<Area> {
+        super::super::mac::window::room(at)
+    }
+
+    #[cfg(not(target_os = "macos"))]
     pub fn room(_: [i32; 2]) -> Option<Area> {
         None
     }

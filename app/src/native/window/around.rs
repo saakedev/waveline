@@ -140,7 +140,7 @@ impl Open {
         }
         #[cfg(target_os = "macos")]
         {
-            self.app.home.lights = super::super::mac::window::lights(&self.window, f64::from(crate::ui::LINE), self.face.awake());
+            self.app.home.lights = super::super::mac::window::lights(&self.window, f64::from(crate::ui::LINE), self.face.awake(), self.app.home.small);
             super::super::mac::allow::explain(&mut self.app);
         }
         self.paper();
@@ -518,6 +518,8 @@ impl Open {
         if let Some(was) = self.around.large.take() {
             self.app.home.small = false;
             window.set_window_level(WindowLevel::Normal);
+            #[cfg(target_os = "macos")]
+            super::super::mac::window::floats(window, false);
             window.set_min_inner_size(Some(LEAST));
             let _ = window.request_inner_size(was.size);
             window.set_outer_position(was.at);
@@ -545,6 +547,8 @@ impl Open {
             window.set_outer_position(PhysicalPosition::new(x, y));
         }
         window.set_window_level(WindowLevel::AlwaysOnTop);
+        #[cfg(target_os = "macos")]
+        super::super::mac::window::floats(window, true);
     }
 
     /// Remembers where the window is, for the next time.

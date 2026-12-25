@@ -4,9 +4,9 @@
 use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSAlert, NSApplication, NSColor, NSColorSpace, NSView, NSWindow, NSWindowButton};
+use objc2_app_kit::{NSAlert, NSApplication, NSColor, NSColorSpace, NSScreen, NSView, NSWindow, NSWindowButton, NSWindowCollectionBehavior};
 use objc2_foundation::{ns_string, NSActivityOptions, NSPoint, NSProcessInfo, NSString, NSUserDefaults};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -46,13 +46,22 @@ pub fn settle(window: &Window) {
 }
 
 /// Puts the window's three lights on the line the name stands on, `line` points below the top, as faint as the controls
-/// are now, and says where they end, counted from the left. Nothing when they are not there, as in full screen.
+/// are now, and says where they end, counted from the left. Nothing when they are not there, as in full screen and in
+/// the small player, which has no room for them and its own two buttons.
 ///
 /// The Mac puts them back where it wants them whenever the window changes, so this is asked before every picture.
-pub fn lights(window: &Window, line: f64, strength: f32) -> f32 {
+pub fn lights(window: &Window, line: f64, strength: f32, tiny: bool) -> f32 {
     let Some(mac) = of(window) else { return 0.0 };
     let all = [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton].map(|light| mac.standardWindowButton(light));
     let [Some(close), Some(small), Some(zoom)] = all else { return 0.0 };
+    for light in [&close, &small, &zoom] {
+        if light.isHidden() != tiny {
+            light.setHidden(tiny);
+        }
+    }
+    if tiny {
+        return 0.0;
+    }
     let (first, size) = (close.frame(), zoom.frame().size);
     let step = small.frame().origin.x - first.origin.x;
     // Before the window has been up once the Mac has not laid them out, and they are where they are on every Mac.
@@ -92,6 +101,39 @@ pub fn lights(window: &Window, line: f64, strength: f32) -> f32 {
         }
     }
     (LEFT + step * 2.0 + size.width) as f32
+}
+
+thread_local! {
+    /// How the window was with the desktops and with apps that fill the screen, before it became the small player.
+    static USUAL: Cell<Option<NSWindowCollectionBehavior>> = const { Cell::new(None) };
+}
+
+/// The small player stays in sight wherever somebody goes: on every desktop, and over an app that fills the screen.
+pub fn floats(window: &Window, small: bool) {
+    let Some(window) = of(window) else { return };
+    if small {
+        USUAL.set(Some(window.collectionBehavior()));
+        window.setCollectionBehavior(NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::FullScreenAuxiliary);
+    } else if let Some(usual) = USUAL.take() {
+        window.setCollectionBehavior(usual);
+    }
+}
+
+/// The part of the screen at `at` that windows can use, without the menus at the top and the Dock: left, top, right
+/// and bottom, counted in dots from the top left of the first screen, the way the place of a window is. Nothing when
+/// no screen is there.
+pub fn room([x, y]: [i32; 2]) -> Option<[i32; 4]> {
+    let screens = NSScreen::screens(MainThreadMarker::new()?);
+    // A Mac counts upwards, from the bottom of its first screen.
+    let top = screens.firstObject()?.frame().size.height;
+    screens.iter().find_map(|screen| {
+        let (whole, free, dots) = (screen.frame(), screen.visibleFrame(), screen.backingScaleFactor());
+        let (across, down) = (f64::from(x) / dots, top - f64::from(y) / dots);
+        let inside =
+            across >= whole.origin.x && across < whole.origin.x + whole.size.width && down > whole.origin.y && down <= whole.origin.y + whole.size.height;
+        let area = [free.origin.x, top - free.origin.y - free.size.height, free.origin.x + free.size.width, top - free.origin.y];
+        inside.then(|| area.map(|side| (side * dots).round() as i32))
+    })
 }
 
 /// The top of the window was pressed twice. What that does is for whoever owns the Mac to say: make the window fill

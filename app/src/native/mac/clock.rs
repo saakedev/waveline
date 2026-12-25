@@ -134,6 +134,7 @@ fn menus() -> [(&'static str, Vec<Line>); 6] {
                 ("Previous Skin", "", &[], Some(Means::Do(Do::Skin(-1)))),
                 GAP,
                 ("TV Mode", "", &[], Some(Means::Do(Do::Dark))),
+                ("Small Player", "", &[], Some(Means::Do(Do::Small))),
                 ("Enter Full Screen", "f", &[Held::Command, Held::Control], Some(Means::Usual(sel!(toggleFullScreen:)))),
             ],
         ),
