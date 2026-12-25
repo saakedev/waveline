@@ -2,7 +2,7 @@
 # Starts Waveline on a Mac with a script in place of a person, without a sound of its own, and keeps what it showed:
 #   .github/looks.sh out/Waveline.app seen
 # The app has to be built with the rehearsal feature. More words pick single visits: first, tv, wall, beside, sharp,
-# song, given, hears, allowed, next.
+# song, given, playing, hears, allowed, next.
 set -uo pipefail
 
 app=$(cd "$1" && pwd)
@@ -184,7 +184,7 @@ written() {
   done | tee "$1/written.txt"
 }
 
-wanted=${*:-first tv wall beside sharp song given hears allowed next}
+wanted=${*:-first tv wall beside sharp song given playing hears allowed next}
 for name in $wanted; do
   home="$seen/$name"
   case $name in
@@ -303,6 +303,54 @@ update access set auth_value = 2 where client = 'dev.saake.Waveline' and service
         echo "$wrong"
         bad=$((bad + $(echo "$wrong" | wc -l)))
       fi
+      ;;
+    playing)
+      # Spotify calls out which song is on, and Waveline shows it. There is no Spotify here: an app that only bears
+      # its name stands in, and a small program calls out in its place.
+      been playing
+      stand="${TMPDIR:-/tmp}/waveline-stand-in"
+      mkdir -p "$home" "$stand/Spotify.app/Contents/MacOS"
+      cat > "$stand/Spotify.app/Contents/Info.plist" << 'END'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>com.spotify.client</string>
+	<key>CFBundleExecutable</key>
+	<string>Spotify</string>
+	<key>CFBundleName</key>
+	<string>Spotify</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>LSUIElement</key>
+	<true/>
+</dict>
+</plist>
+END
+      printf '#!/bin/sh\nsleep 900\n' > "$stand/Spotify.app/Contents/MacOS/Spotify"
+      chmod +x "$stand/Spotify.app/Contents/MacOS/Spotify"
+      open -g "$stand/Spotify.app"
+      cat > "$stand/calls.swift" << 'END'
+import Foundation
+let about: [String: Any] = [
+    "Player State": "Playing", "Name": "A song", "Artist": "Somebody", "Album": "An album",
+    "Track ID": "spotify:track:11dFghVXANMlKmJXsNCbNl", "Duration": 212000, "Playback Position": 12.5,
+]
+for _ in 0..<60 {
+    DistributedNotificationCenter.default().postNotificationName(
+        Notification.Name("com.spotify.client.PlaybackStateChanged"), object: nil, userInfo: about, deliverImmediately: true)
+    print("called out")
+    Thread.sleep(forTimeInterval: 4)
+}
+END
+      swiftc -O "$stand/calls.swift" -o "$stand/calls" 2>&1 | tail -5
+      "$stand/calls" > "$home/called.txt" 2>&1 &
+      calling=$!
+      visit playing 400 "2 key T;10 move 450,560;11 shot 1-playing.png;11.2 state playing;11.4 screen $home/screen-1.png;12 quit"
+      kill "$calling" 2> /dev/null
+      pkill -f "waveline-stand-in/Spotify.app"
+      said playing 'on Some("A song")'
       ;;
     next)
       # Another scene. Every one but the planet takes these Macs a quarter of a minute a picture, so the window is
