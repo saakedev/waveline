@@ -544,13 +544,16 @@ END
       ) > "$home/changed.txt" &
       changing=$!
       tone=
+      # A low window, where the greeting has the least room: what Waveline says must not lie on its headline.
+      size=640x480
       # What Waveline says about the no stays for a few seconds, and how many of the script's seconds that is depends
       # on how fast the Mac draws. So there are many pictures, and it is in some of them.
       shots=""
       for at in 3 3.5 4 4.5 5 5.5 6 7 8 9 10 12; do shots+="$at shot $home/said-$at.png;"; done
-      visit refused 900 "1 hears;2 listen everything;${shots}16 state refused;24 listen everything;36 state again;36.2 shot $home/4-again.png;\
-37 hears;38 quit" -
+      visit refused 900 "1 hears;1.5 shot $home/0-before.png;2 listen everything;${shots}16 state refused;24 listen everything;36 state again;\
+36.2 shot $home/4-again.png;37 hears;38 quit" -
       tone=yes
+      size=900x620
       kill "$watching" "$answering" "$changing" 2> /dev/null
       quiet
       written "$home"
