@@ -116,7 +116,9 @@ jobs:
             grep -q note.wav "$HOME/Library/Application Support/saake.dev/Waveline/queue.json" || echo "FAILED: the song it was opened with is not in its queue"
             log show --last 3m --style compact --predicate 'process == "Waveline"' | grep -v "com.apple.xpc\|StateRestoration" | tail -40
           } 2>&1 | tee seen/opened.txt
-          ! grep -q FAILED seen/opened.txt
+          # And it is heard: it plays a song aloud while the Waveline with the script listens to this Mac.
+          REAL="$PWD/out/Waveline.app" .github/looks.sh target/rehearsal/Waveline.app seen aloud 2>&1 | tee seen/aloud.txt
+          ! grep -q FAILED seen/opened.txt seen/aloud.txt
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:

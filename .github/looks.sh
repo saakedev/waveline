@@ -2,7 +2,8 @@
 # Starts Waveline on a Mac with a script in place of a person, without a sound of its own, and keeps what it showed:
 #   .github/looks.sh out/Waveline.app seen
 # The app has to be built with the rehearsal feature. More words pick single visits: first, hears, allowed, playing,
-# small, song, given, tv, wall, next, beside, sharp, refused.
+# small, song, given, tv, menus, wall, next, beside, sharp, refused. One more is only gone on when it is named: aloud,
+# which needs REAL, the Waveline people download, to play while this one listens.
 set -uo pipefail
 
 app=$(cd "$1" && pwd)
@@ -216,7 +217,7 @@ written() {
   done | tee "$1/written.txt"
 }
 
-wanted=${*:-first hears allowed playing small song given tv wall next beside sharp refused}
+wanted=${*:-first hears allowed playing small song given tv menus wall next beside sharp refused}
 for name in $wanted; do
   home="$seen/$name"
   case $name in
@@ -231,6 +232,39 @@ for name in $wanted; do
 11.2 state back;11.5 key F;15 shot 3-full.png;15.2 screen $home/screen-3.png;15.4 state full;16 key F;19 shot 4-window.png;19.2 state window;\
 19.4 count tv;19.6 quit"
       ;;
+    menus)
+      # The menus at the top of the screen, opened one after the other the way a hand opens them. Then one line is
+      # picked, TV mode, and Waveline is quit with the keys every Mac app is quit with.
+      been menus
+      size=480x480
+      (
+        until grep -q "^up:" "$home/out.txt" 2> /dev/null; do sleep 1; done
+        osascript -e 'tell application "System Events" to set frontmost of process "Waveline" to true'
+        for menu in Waveline File Controls View Window Help; do
+          osascript -e "tell application \"System Events\" to tell process \"Waveline\" to click menu bar item \"$menu\" of menu bar 1" > /dev/null
+          sleep 2
+          screencapture -x "$home/menu-$menu.png"
+          osascript -e 'tell application "System Events" to key code 53'
+          sleep 1
+        done
+        osascript -e 'tell application "System Events" to tell process "Waveline" to click menu item "TV Mode" of menu "View" of menu bar item "View" of menu bar 1' > /dev/null
+        echo "picked TV mode"
+        until grep -q "^picked:" "$home/out.txt" 2> /dev/null; do sleep 1; done
+        osascript -e 'tell application "System Events" to set frontmost of process "Waveline" to true' \
+          -e 'tell application "System Events" to keystroke "q" using command down'
+        for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+          sleep 1
+          pgrep -x Waveline > /dev/null || { echo "quit with the keys"; break; }
+        done
+      ) > "$home/menus.txt" 2>&1 &
+      pressing=$!
+      visit menus 900 "2 key T;3 state up;34 state picked;90 state late;91 quit" -
+      size=900x620
+      kill "$pressing" 2> /dev/null
+      cat "$home/menus.txt"
+      said menus "picked: .*dark true"
+      said menus "quit with the keys" menus.txt
+      ;;
     small)
       # The small player, which stays over everything else in a corner of the screen.
       been small
@@ -240,11 +274,11 @@ for name in $wanted; do
       ;;
     wall)
       # The picture in a second window, for a TV: switched on in the settings, and off again. With one screen it is
-      # a window to drag there.
+      # a window to drag there. It is the second line there, after the small player.
       been wall
-      visit wall 400 "2 key T;4 move 822,38;5 click 822,38;7 move 830,262;8 click 830,262;11 shot 1-main.png;11.2 wall 1-wall.png;\
-11.6 screen $home/screen-1.png;12 state wall;12.4 move 776,262;13 click 776,262;15 shot 2-closed.png;15.2 screen $home/screen-2.png;15.4 state closed;\
-15.6 count wall;15.8 quit"
+      visit wall 400 "2 key T;4 move 822,38;5 click 822,38;6.5 shot 0-settings.png;7 move 830,262;8 click 830,262;11 shot 1-main.png;\
+11.2 wall 1-wall.png;11.6 screen $home/screen-1.png;12 state wall;12.4 move 776,262;13 click 776,262;15 shot 2-closed.png;\
+15.2 screen $home/screen-2.png;15.4 state closed;15.6 count wall;15.8 quit"
       said wall "1-wall.png is lit"
       ;;
     beside)
@@ -398,12 +432,17 @@ END
         done > "$home/front.txt"
       ) &
       calling=$!
-      visit playing 400 "2 key T;$(stir 10 13 450 560)13.1 shot 1-playing.png;13.2 state playing;13.4 screen $home/screen-1.png;14 quit"
+      visit playing 400 "2 key T;$(stir 10 13 450 560)13.1 shot 1-playing.png;13.2 state playing;13.4 screen $home/screen-1.png;\
+13.6 key W;14.6 move 170,100;16 shot 2-small.png;16.2 state small;16.4 screen $home/screen-2.png;17 quit"
       kill "$calling" 2> /dev/null
       pkill -f "waveline-stand-in/calls"
       pkill -f "waveline-stand-in/Spotify.app"
       echo "in front meanwhile: $(sort "$home/front.txt" | uniq -c | tr '\n' ' ')"
       said playing 'on Some("A song")'
+      said playing 'small: .*small true.*on Some("A song")'
+      # The cover comes from Spotify's own address. Whether a Mac of GitHub's may ask there is not Waveline's doing.
+      grep "the cover of" "$home/out.txt" || echo "NOTE: playing never said what became of the cover"
+      grep -q "the cover of .*: [0-9]* bytes" "$home/out.txt" || echo "NOTE: playing got no cover"
       ;;
     next)
       # Another scene, the crowd: first as the planet melts into it, then by itself. Every scene but the planet takes
@@ -412,6 +451,10 @@ END
       size=380x480
       visit next 1500 "0.5 key T;1 key V;3 shot 1-next.png;7 shot 2-crowd.png;7.2 state next;7.4 count next;7.6 quit"
       size=900x620
+      # The scene it went to is kept for the next time.
+      cat "$home/profile/saake.dev/Waveline/settings.json"
+      echo
+      grep -q '"scene":"crowd"' "$home/profile/saake.dev/Waveline/settings.json" || echo "NOTE: next did not keep the crowd as its scene"
       ;;
     refused)
       # Somebody says no to the Mac's question. Waveline says so once and shows the way to where that is changed,
@@ -452,6 +495,53 @@ END
       said refused "may not hear Everything: Refused"
       # Whether the Mac takes an answer that was written and not pressed is the Mac's business: said, not counted.
       grep -q "hears Everything at" "$home/out.txt" || echo "NOTE: after the answer was changed, refused still did not hear"
+      ;;
+    aloud)
+      # The Waveline people download plays a song aloud, and the one with the script listens to this Mac. What it
+      # hears is that song: two minutes of one steady note that nothing else here plays.
+      been aloud
+      if [ ! -d "${REAL:-}" ]; then
+        echo "FAILED: aloud needs REAL, the Waveline people download"
+        bad=$((bad + 1))
+        continue
+      fi
+      long="${TMPDIR:-/tmp}/waveline-long.wav"
+      [ -s "$long" ] || python3 - "$long" << 'END'
+import math, struct, sys, wave
+with wave.open(sys.argv[1], "wb") as song:
+    song.setnchannels(2)
+    song.setsampwidth(2)
+    song.setframerate(44100)
+    second = b"".join(struct.pack("<hh", *[int(8192 * math.sin(i * 330 * math.tau / 44100))] * 2) for i in range(44100))
+    song.writeframes(second * 120)
+END
+      # Whatever was answered before, the Mac is asked anew, and a script says yes.
+      tccutil reset AudioCapture dev.saake.Waveline 2>&1
+      if [ -n "${CI:-}" ]; then
+        for whose in "$HOME" ""; do
+          sudo sqlite3 "$whose/Library/Application Support/com.apple.TCC/TCC.db" \
+            "delete from access where client = 'dev.saake.Waveline' and service = 'kTCCServiceAudioCapture'" 2>&1
+        done
+      fi
+      open -n -a "$REAL" "$long"
+      sleep 10
+      watch "$home" 6
+      answer "$home"
+      tone=
+      size=480x480
+      visit aloud 600 "1 hears;2 listen everything;18 state aloud;19 quit" -
+      tone=yes
+      size=900x620
+      kill "$watching" "$answering" 2> /dev/null
+      pkill -x Waveline
+      said aloud "hears Everything at"
+      wrong=$(awk '
+        /the loudest/ { if ($6 + 0 > 0.05 && $NF + 0 > 322 && $NF + 0 < 338) song = 1 }
+        END { if (!song) print "FAILED: aloud never heard the song of the other Waveline" }' "$home/out.txt")
+      if [ -n "$wrong" ]; then
+        echo "$wrong"
+        bad=$((bad + 1))
+      fi
       ;;
     *)
       echo "There is no visit called $name."
