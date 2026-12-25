@@ -2,96 +2,132 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Spotify visualizer for Windows and browser | Waveline</title>
-  <meta name="description" content="Make Waveline react to Spotify alone on Windows, or share the Spotify Web Player tab in Chrome or Edge. No Waveline account needed.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Spotify visualizer for Windows and the web, free | Waveline</title>
+  <meta name="description" content="A free visualizer with native Spotify support on Windows: it listens to Spotify alone. In Chrome or Edge, share the Spotify tab instead. Steps for both.">
   <link rel="canonical" href="https://wavelineapp.com/spotify-visualizer.html">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Waveline">
-  <meta property="og:title" content="Spotify visualizer for Windows and browser | Waveline">
-  <meta property="og:description" content="Make Waveline react to Spotify alone on Windows, or share the Spotify Web Player tab in Chrome or Edge. No Waveline account needed.">
   <meta property="og:url" content="https://wavelineapp.com/spotify-visualizer.html">
-  <meta property="og:image" content="https://wavelineapp.com/share.jpg">
-  <meta property="og:image:alt" content="A planet of light moving with the music in Waveline.">
+  <meta property="og:title" content="A visualizer that follows Spotify">
+  <meta property="og:description" content="A free visualizer with native Spotify support on Windows: it listens to Spotify alone. In Chrome or Edge, share the Spotify tab instead. Steps for both.">
+  <meta property="og:image" content="https://wavelineapp.com/guide/spotify-share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Waveline’s planet in green and lilac light, and the words: A visualizer that follows Spotify.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
   <link rel="icon" href="./mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./guide.css">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","url":"https://wavelineapp.com/spotify-visualizer.html","name":"Spotify visualizer for Windows and browser | Waveline","description":"Make Waveline react to Spotify alone on Windows, or share the Spotify Web Player tab in Chrome or Edge. No Waveline account needed.","inLanguage":"en","isPartOf":{"@type":"WebSite","@id":"https://wavelineapp.com/#website","name":"Waveline","url":"https://wavelineapp.com/"},"about":{"@id":"https://wavelineapp.com/#windows"},"primaryImageOfPage":{"@type":"ImageObject","url":"https://wavelineapp.com/scenes/planet.webp"}}</script>
+  <script src="./guide.js"></script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://wavelineapp.com/spotify-visualizer.html#article","mainEntityOfPage":"https://wavelineapp.com/spotify-visualizer.html","url":"https://wavelineapp.com/spotify-visualizer.html","headline":"A visualizer that follows Spotify","description":"A free visualizer with native Spotify support on Windows: it listens to Spotify alone. In Chrome or Edge, share the Spotify tab instead. Steps for both.","inLanguage":"en","image":{"@type":"ImageObject","url":"https://wavelineapp.com/guide/spotify-share.jpg","width":1200,"height":630},"datePublished":"2026-12-24","dateModified":"2026-12-25","author":{"@type":"Person","@id":"https://saake.dev/#saake","name":"Saake","url":"https://saake.dev/"},"publisher":{"@type":"Person","@id":"https://saake.dev/#saake","name":"Saake","url":"https://saake.dev/"},"isPartOf":{"@type":"WebSite","@id":"https://wavelineapp.com/#website","name":"Waveline","url":"https://wavelineapp.com/"},"about":{"@id":"https://wavelineapp.com/#windows"}},{"@type":"BreadcrumbList","@id":"https://wavelineapp.com/spotify-visualizer.html#crumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"Waveline","item":"https://wavelineapp.com/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://wavelineapp.com/guides.html"},{"@type":"ListItem","position":3,"name":"Spotify visualizer","item":"https://wavelineapp.com/spotify-visualizer.html"}]}]}</script>
 </head>
-<body>
-  <header>
-    <a class="brand" href="./"><img src="./mark.svg" alt="" width="33" height="33">Waveline</a>
-    <a href="https://github.com/saakedev/waveline">View on GitHub</a>
+<body style="--now:#b4f060;--x:8vw;--y:-6vh;--zoom:1.18">
+  <div class="stage">
+    <picture><source media="(max-width: 760px)" srcset="./guide/spotify-tall.webp" width="640" height="800"><img src="./guide/spotify.webp" width="1280" height="720" alt="Waveline’s planet in green light: a ball of thousands of grains with two rings of light wandering around it." fetchpriority="high"></picture>
+    <video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" disablepictureinpicture disableremoteplayback><source media="(max-width: 760px)" src="./guide/spotify-tall.mp4" type="video/mp4"><source src="./guide/spotify.mp4" type="video/mp4"></video>
+  </div>
+  <header class="bar">
+    <a class="brand" href="./"><img src="./mark.svg" alt="" width="30" height="30">Waveline</a>
+    <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="./guides.html">Guides</a></li><li aria-current="page">Spotify visualizer</li></ol></nav>
+    <div class="chips">
+      <a class="chip" href="https://github.com/saakedev/waveline" aria-label="Star Waveline on GitHub"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.160 19.490c.5.090.680-.220.680-.480v-1.700c-2.780.6-3.370-1.340-3.370-1.340-.450-1.160-1.110-1.470-1.110-1.470-.910-.620.070-.610.070-.610 1 .070 1.530 1.030 1.530 1.030.890 1.530 2.340 1.090 2.910.830.090-.650.350-1.090.630-1.340-2.220-.250-4.560-1.110-4.560-4.940 0-1.090.390-1.980 1.030-2.680-.1-.250-.450-1.270.1-2.650 0 0 .840-.270 2.750 1.030a9.600 9.600 0 0 1 5 0c1.910-1.300 2.750-1.030 2.750-1.030.550 1.380.2 2.400.1 2.650.640.7 1.030 1.590 1.030 2.680 0 3.840-2.340 4.690-4.570 4.940.360.310.680.920.680 1.850v2.750c0 .270.180.580.690.480A10 10 0 0 0 12 2z"/></svg><span>Star<span class="wide"> on GitHub</span></span></a>
+      <a class="chip get windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe">Download<span class="wide">&nbsp;for Windows</span></a>
+    </div>
   </header>
   <main>
-    <div class="hero">
-      <div>
-        <p class="label">Spotify visualizer</p>
-        <h1>See your Spotify music move.</h1>
-        <p class="lede">Keep the song. Leave the messages, game sounds and other tabs out of the picture.</p>
-        <div class="actions">
-          <a class="action" href="#web">Use the web player<span aria-hidden="true">↓</span></a>
-          <a href="https://github.com/saakedev/waveline/releases/latest">Get the Windows app</a>
-        </div>
-        <p class="caution">Waveline can flash. The flash limiter reduces the risk but can’t eliminate it. The Windows installer is unsigned.</p>
+    <section class="top">
+      <div class="pitch">
+        <h1>A visualizer that follows Spotify.</h1>
+        <p class="answer">Spotify has no visualizer of its own, so Waveline listens to it instead. On Windows the free app hears <strong>only Spotify</strong>. In Chrome or Edge you share the Spotify tab, with nothing to install.</p>
       </div>
-      <figure>
-        <img src="./scenes/planet.webp" width="480" height="270" alt="A planet of amber and violet grains bending around bright gold rings">
-        <figcaption>Planet · Bass moves the lower rings.</figcaption>
-      </figure>
-    </div>
-    <section id="steps">
-      <h2>On Windows</h2>
-      <ol>
-        <li>
-          <h3>Play a song in the Spotify desktop app.</h3>
-          <p>Make sure the sound is coming from this PC. If Spotify is playing on a speaker somewhere else, switch playback back to the computer.</p>
-        </li>
-        <li>
-          <h3>Open Waveline and choose <strong>Only Spotify</strong>.</h3>
-          <p>That’s the app’s native Spotify support. Waveline follows the Spotify app’s audio and shows the track name. Other apps can keep making noise without changing the picture.</p>
-        </li>
-        <li>
-          <h3>Try a track with a quiet intro.</h3>
-          <p>Watch the rings before the drums come in, then skip to the loudest part. Choose <strong>Listen to this computer</strong> instead if you want the whole desktop mix.</p>
-        </li>
-      </ol>
-    </section>
-    <section id="web">
-      <h2>Using Spotify in a browser?</h2>
-      <div>
-        <p>On a computer, open the <a href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">Spotify Web Player</a> in a separate Chrome or Edge tab. Start a song there. Then <a href="./" target="_blank" rel="noopener">open Waveline</a> and press <strong>A tab</strong>.</p>
-        <p>Select <strong>Choose the tab</strong>, pick Spotify’s tab, leave <strong>Also share tab audio</strong> on and confirm. You’ll need to choose the tab again next time. The optional Spotify login on the site is invitation-only. Sharing a tab works without it.</p>
+      <div class="ways">
+        <a class="way first windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span><strong>Get the Windows app</strong><small>Native Spotify support. Free, 14 MB</small></span></a>
+        <a class="way tabs windows" href="./"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6h17v12.500h-17zM3.5 10h17M11 6v4"/></svg><span><strong>Or try it with the Spotify tab</strong><small>In this browser, nothing to install</small></span></a>
+        <a class="way first tabs elsewhere" href="./"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6h17v12.500h-17zM3.5 10h17M11 6v4"/></svg><span><strong>Try it with the Spotify tab</strong><small>In this browser, nothing to install</small></span></a>
+        <button class="way first elsewhere alone" type="button" data-do="send"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16V16H4zM9 19.5h6M12 13.5v-5M9.5 10.5L12 8l2.5 2.5"/></svg><span><strong>Send this to my PC</strong><small data-send>The app is free, for Windows</small></span></button>
+        <a class="way alone" href="./"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.2v13.6c0 .8.9 1.3 1.6.9l10.8-6.8c.6-.4.6-1.3 0-1.7L9.100 4.3c-.7-.4-1.6.1-1.6.9z"/></svg><span><strong>Try it here with a song</strong><small>A file of yours, or the microphone</small></span></a>
+        <p class="fine">Waveline moves fast and can flash. It holds large flashes back, which lowers the risk for people with photosensitive epilepsy but does not remove it.</p>
+        <button class="hold" type="button" aria-pressed="false" hidden><span class="runs"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>Pause the picture</span><span class="stands"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.2v13.6c0 .8.9 1.3 1.6.9l10.8-6.8c.6-.4.6-1.3 0-1.7L9.100 4.3c-.7-.4-1.6.1-1.6.9z"/></svg>Play the picture</span></button>
       </div>
     </section>
-    <section>
-      <h2>The planet is still. What should I check?</h2>
-      <div>
-        <p>The Spotify desktop app and the Web Player are different audio sources. On Windows, use <strong>Only Spotify</strong> for the desktop app. For the Web Player, share the specific tab playing the song. If your browser only offers windows or screens, try a desktop version of Chrome or Edge.</p>
-        <p>On a phone, press <a href="./">Play a song</a>, or pick one of your own with <strong>A song file</strong>. Waveline is independent of Spotify.</p>
+    <article class="read">
+      <section id="windows">
+        <h2>On Windows, pick Only Spotify.</h2>
+        <p>This is the app’s native Spotify support. It listens to the Spotify app and to nothing else. A call, a game or a video in another window can make all the noise it wants. The picture only follows the song.</p>
+        <ol class="steps">
+          <li><h3>Play something in the Spotify app.</h3><p>The sound has to come out of this PC. If Spotify is playing on a speaker or a TV through Spotify Connect, switch it back to this computer first.</p></li>
+          <li><h3>Open Waveline and press Only Spotify.</h3><p>It is the second button on the start screen. The name of the song and its cover come along, the same ones Windows shows next to the volume slider.</p></li>
+          <li><h3>Change your mind any time.</h3><p>Press <kbd>P</kbd> for only Spotify, <kbd>T</kbd> for everything the computer plays, or <kbd>O</kbd> to pick another app or an input.</p></li>
+        </ol>
+        <figure>
+          <img src="./guide/spotify-start.webp" width="1440" height="900" loading="lazy" alt="Waveline’s start screen on Windows. Next to the planet are the buttons Listen to this computer, Only Spotify, Play a demo, Open your music and Something else.">
+          <figcaption>The start screen of the Windows app. Only Spotify is the second button.</figcaption>
+        </figure>
+      </section>
+      <section id="browser">
+        <h2>In a browser, share the Spotify tab.</h2>
+        <p>Play a song in the <a href="https://open.spotify.com/" rel="noopener noreferrer">Spotify Web Player</a>. Open Waveline in another tab, press <strong>A tab</strong>, pick the tab that plays Spotify and leave <strong>Also share tab audio</strong> switched on. That works in Chrome or Edge on a computer, with no login and no Premium.</p>
+        <p>The browser asks again on every visit, which is its rule and not mine. Every step with a picture is in <a href="./visualize-music-online.html">the guide to the browser version</a>.</p>
+      </section>
+      <section id="login">
+        <h2>What about logging in with Spotify?</h2>
+        <p>The site also has a Spotify login that plays your playlists right inside Waveline. It is for invited people only. Spotify lets a small app like this one name a handful of people, so the guest list holds five friends, and it needs Spotify Premium.</p>
+        <p>You don’t need it. The Windows app and the shared tab both work without any login. If you want it anyway, the login window has a way to use a free Spotify app entry of your own. That takes about three minutes, once.</p>
+      </section>
+      <section id="why">
+        <h2>Why it listens instead of asking Spotify.</h2>
+        <p>Visualizers used to ask Spotify for a map of each song: where the beats fall and how loud each part is. On 27 November 2024 Spotify <a href="https://developer.spotify.com/blog/2024-11-27-changes-to-the-web-api">closed that to new apps</a>. Waveline never used it. It hears the sound your computer is already making and finds the beat as it goes, so it follows Spotify the same way it follows anything else.</p>
+        <p>There is more on what Spotify itself offers in <a href="./does-spotify-have-a-visualizer.html">Does Spotify have a visualizer?</a></p>
+      </section>
+      <section id="still">
+        <h2>If the planet stays still.</h2>
+        <ul>
+          <li><strong>Spotify is playing somewhere else.</strong> With Spotify Connect the sound comes out of a speaker, not out of this PC, and there is nothing here to hear. Switch playback to this computer.</li>
+          <li><strong>The desktop app and the Web Player are two different things.</strong> Only Spotify follows the desktop app. For the Web Player, share its tab, or let the app listen to the whole computer.</li>
+          <li><strong>The tab was shared without its sound.</strong> Share it again and leave Also share tab audio on.</li>
+          <li><strong>You are on a phone.</strong> A web page on a phone can’t hear other apps, so it can’t hear Spotify there. It can hear the room through the microphone, or play a song file you have.</li>
+        </ul>
+      </section>
+      <section id="install">
+        <h2>Before you install it.</h2>
+        <p>The app is free and open source, 14 MB, with no account. I built and tested it on Windows 11 and haven’t tried it on Windows 10. Listening to one app alone uses a part of Windows that <a href="https://learn.microsoft.com/en-us/windows/win32/api/audioclientactivationparams/ns-audioclientactivationparams-audioclient_activation_params">Microsoft lists from build 20348 on</a>, and Windows 11 starts above that.</p>
+        <p>It is new and not signed yet, so Windows may say it protected your PC. Press <strong>More info</strong>, then <strong>Run anyway</strong>. Everything it does is in <a href="https://github.com/saakedev/waveline">the repository</a>, and every release comes with a checksum.</p>
+      </section>
+      <section class="by">
+        <p class="fine">Written by Saake, who makes Waveline. Checked on 25 December 2026.</p>
+      </section>
+      <section class="next" aria-labelledby="more">
+        <h2 id="more">More guides</h2>
+        <ul>
+          <li><a href="./spotify-visualizer.html" aria-current="page">A visualizer for Spotify</a></li>
+          <li><a href="./guides.html">All guides</a></li>
+        </ul>
+      </section>
+    </article>
+    <section class="end">
+      <div class="part">
+        <h2>Play Spotify. Watch it move.</h2>
+        <p class="windows">The app follows Spotify the moment you press play, and leaves everything else on your PC out of the picture.</p>
+        <p class="elsewhere tabs">Open Waveline, press A tab and pick the tab that plays Spotify.</p>
+        <p class="elsewhere alone">The app is for Windows. Send this page to your PC, or watch the planet move to a song right here.</p>
+        <p class="row">
+          <a class="big windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg>Get the Windows app</a>
+          <a class="chip tabs windows" href="./">Try it with a tab first</a>
+          <a class="big tabs elsewhere" href="./"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6h17v12.500h-17zM3.5 10h17M11 6v4"/></svg>Open Waveline and share the tab</a>
+          <button class="big elsewhere alone" type="button" data-do="send"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16V16H4zM9 19.5h6M12 13.5v-5M9.5 10.5L12 8l2.5 2.5"/></svg><span data-send>Send this to my PC</span></button>
+          <a class="chip alone" href="./">Play a song here</a>
+        </p>
+        <p class="fine windows">Free, 14 MB, no account. Not signed yet: press More info, then Run anyway.</p>
       </div>
-    </section>
-    <section>
-      <h2>Look inside Waveline.</h2>
-      <div>
-        <p>Waveline is free and open source. <a href="https://github.com/saakedev/waveline/blob/main/docs/HOW-IT-WORKS.md">See how it reads a song</a> or <a href="https://github.com/saakedev/waveline/blob/main/docs/SCENES.md">build a scene of your own</a>.</p>
-        <div class="actions">
-          <a class="action" href="./">Open Waveline<span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/saakedev/waveline">Star Waveline on GitHub</a>
-        </div>
-        <nav class="more" aria-label="More guides">
-          <a href="./visualize-music-online.html">Online music visualizer</a>
-          <a href="./music-wallpaper-windows.html">Music wallpaper for Windows</a>
-        </nav>
-      </div>
+      <footer>
+        <a class="saake-credit" href="https://saake.dev/" target="_blank" rel="noopener">Made with care by <strong>Saake</strong><svg aria-hidden="true" focusable="false" viewBox="0 0 600 600" fill="currentColor"><path transform="translate(0 650) scale(1 -1)" d="M186 90 104 148 151 216Q165 236 185 256Q205 276 226 293Q246 311 262 323L259 329Q239 330 213 332Q186 335 159 340Q132 345 110 353L33 381L67 476L144 448Q167 440 191 426Q215 412 237 396Q260 381 275 368L280 372Q275 392 267 418Q260 445 255 473Q250 502 250 527V610H350V527Q350 502 345 473Q340 445 333 418Q326 392 319 372L324 368Q340 381 362 397Q384 412 408 426Q432 440 455 448L533 476L567 381L489 353Q468 345 441 340Q414 335 388 332Q361 330 341 329L338 322Q354 310 374 293Q395 275 415 255Q435 236 448 216L496 148L414 90L365 159Q352 178 340 204Q328 230 318 255Q309 281 303 300H296Q291 281 281 255Q271 230 259 204Q247 178 233 159Z"/></svg></a>
+        <p>I build websites, business apps and things like this one. <a href="https://saake.dev/" target="_blank" rel="noopener">See the rest at saake.dev</a></p>
+        <p class="fine"><a href="./">Waveline</a><a href="./guides.html">All guides</a><a href="./privacy.html">What this site counts</a><a href="https://github.com/saakedev/waveline">GitHub</a></p>
+      </footer>
     </section>
   </main>
-  <footer>
-    <a href="./">Waveline</a>
-    <a href="./privacy.html">What this site counts</a>
-    <a href="https://saake.dev/">Made by Saake</a>
-  </footer>
   <script type="module" src="./count.js"></script>
 </body>
 </html>
