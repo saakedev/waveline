@@ -5,5 +5,7 @@ pub mod allow;
 pub mod clock;
 pub mod film;
 pub mod letters;
+#[cfg(feature = "rehearsal")]
+pub mod pretend;
 pub mod ring;
 pub mod window;

@@ -46,7 +46,8 @@ pub fn idle() -> Option<f64> {
 }
 
 /// What has nothing to do with the window.
-const OUTSIDE: [&str; 13] = ["gone", "second", "lamps", "idle", "busy", "call", "desktop", "tell", "state", "end", "screen", "listen", "hears"];
+const OUTSIDE: [&str; 16] =
+    ["gone", "second", "lamps", "idle", "busy", "call", "desktop", "tell", "state", "end", "screen", "listen", "hears", "beside", "screens", "put"];
 
 impl Script {
     pub fn new() -> Self {
@@ -94,9 +95,15 @@ impl Script {
                     let other = std::process::Command::new(me).args(with.split_whitespace()).env_remove("WAVELINE_TEST_SCRIPT").spawn();
                     std::thread::spawn(move || println!("the second one ended: {:?}", other.and_then(|mut other| other.wait())));
                 }
-                // The whole screen as it is now, with everything else that is on it.
+                // The whole screen as it is now, with everything else that is on it. One file for each screen.
                 #[cfg(target_os = "macos")]
-                "screen" => println!("{with}: {:?}", std::process::Command::new("screencapture").args(["-x", &with]).status().map(|ended| ended.success())),
+                "screen" => {
+                    let taken = std::process::Command::new("screencapture").arg("-x").args(with.split_whitespace()).status();
+                    println!("{with}: {:?}", taken.map(|ended| ended.success()));
+                }
+                // A screen more than there is.
+                #[cfg(target_os = "macos")]
+                "beside" => super::mac::pretend::screen(&with),
                 #[cfg(windows)]
                 "desktop" => super::backdrop::pretend::desktop(),
                 #[cfg(windows)]

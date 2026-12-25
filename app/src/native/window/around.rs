@@ -182,6 +182,19 @@ impl Open {
                 ("listen", kept) => crate::sound::Source::from_kept(kept).into_iter().for_each(|source| self.app.listen(source)),
                 #[cfg(target_os = "macos")]
                 ("hears", _) => super::super::ear::tell(),
+                // Which screens there are, and the window moved to another one of them.
+                ("screens", _) => {
+                    for screen in self.window.available_monitors() {
+                        println!("a screen at {:?} of {:?}, {} dots for one", screen.position(), screen.size(), screen.scale_factor());
+                    }
+                }
+                ("put", _) => {
+                    let here = self.window.current_monitor();
+                    if let Some(other) = self.window.available_monitors().find(|screen| Some(screen) != here.as_ref()) {
+                        let at = other.position();
+                        self.window.set_outer_position(winit::dpi::PhysicalPosition::new(at.x + 80, at.y + 80));
+                    }
+                }
                 _ => println!(
                     "{with}: seen {}, closed {}, minimized {:?}, full {}, small {}, dark {}, size {:?}, at {:?}, backdrop {}, drawn {}, picture {:?}, on {:?}, asks {:?}",
                     self.window.is_visible().unwrap_or_default(),
