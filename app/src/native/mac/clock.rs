@@ -250,7 +250,9 @@ pub fn given() -> Vec<PathBuf> {
 
 /// The Finder opens songs with Waveline, or somebody drops them on its icon in the Dock.
 unsafe extern "C-unwind" fn opened(_: &AnyObject, _: Sel, _: &AnyObject, places: &NSArray<NSURL>) {
-    let places = places.iter().filter_map(|place| place.path()).map(|place| PathBuf::from(place.to_string()));
+    let places: Vec<PathBuf> = places.iter().filter_map(|place| place.path()).map(|place| PathBuf::from(place.to_string())).collect();
+    #[cfg(feature = "rehearsal")]
+    println!("handed over: {places:?}");
     GIVEN.lock().unwrap_or_else(PoisonError::into_inner).extend(places);
 }
 
