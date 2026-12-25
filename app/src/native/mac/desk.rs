@@ -240,6 +240,8 @@ fn fetch(id: &str, track: &str) {
             .and_then(|about| serde_json::from_slice::<serde_json::Value>(&about).ok())
             .and_then(|about| get(about.get("thumbnail_url")?.as_str()?))
             .and_then(|picture| pictures::cover(&picture));
+        #[cfg(feature = "rehearsal")]
+        println!("the cover of {track}: {}", cover.as_ref().map_or("none".to_string(), |cover| format!("{} bytes", cover.dots.len())));
         *FETCHED.lock().unwrap_or_else(PoisonError::into_inner) = Some((id, cover.map(Arc::new)));
     });
 }

@@ -25,7 +25,7 @@ use objc2_core_foundation::CFDictionary;
 use objc2_foundation::{ns_string, NSArray, NSDictionary, NSNumber, NSString};
 use std::ffi::{c_char, c_void, CStr};
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -592,7 +592,10 @@ fn may_hear() -> Option<Option<bool>> {
 /// Mac again, which says what holds today and bothers nobody twice. Nothing when the Mac cannot be asked this way:
 /// then listening simply begins, and the Mac asks by itself.
 fn may_listen() -> Option<bool> {
-    if may_hear()? == Some(true) {
+    // A yes holds for as long as Waveline runs. The Mac would go on saying what it said first, and an app that is
+    // waited for is looked for four times a second.
+    static YES: AtomicBool = AtomicBool::new(false);
+    if YES.load(Ordering::Relaxed) || may_hear()? == Some(true) {
         return Some(true);
     }
     let asks = knows(c"TCCAccessRequest");
@@ -608,7 +611,9 @@ fn may_listen() -> Option<bool> {
         type Asks = unsafe extern "C" fn(*const NSString, *const c_void, &block2::Block<dyn Fn(u8)>);
         std::mem::transmute::<usize, Asks>(asks)(plays(), std::ptr::null(), &answer);
     }
-    told.recv().ok()
+    let said = told.recv().ok();
+    YES.store(said == Some(true), Ordering::Relaxed);
+    said
 }
 
 /// What the Mac says about the microphone: 0 for not asked yet, 3 for yes, anything else for no. Nothing when it
