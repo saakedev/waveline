@@ -24,11 +24,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The newest first: xcode-27 is what GitHub calls its Mac with macOS 27. It has few of the older ones to lend,
-        # and their turn may never come.
-        mac: [xcode-27, macos-26, macos-15]
+        # The newest first: xcode-27 is what GitHub calls its Mac with macOS 27, which Apple makes for its own chips
+        # only. The last two have an Intel chip. GitHub has few of the older ones to lend, and their turn may never
+        # come.
+        mac: [xcode-27, macos-26, macos-15, macos-26-intel, macos-15-intel]
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 130
+    # Nobody knows yet how fast a Mac with an Intel chip draws without a graphics card, so it gets longer.
+    timeout-minutes: ${{ contains(matrix.mac, 'intel') && 170 || 130 }}
     env:
       # A certificate from Apple, once there is one. Without it the app is signed for nobody in particular, and a Mac
       # asks whoever downloaded it before it opens.
@@ -68,7 +70,7 @@ jobs:
       - name: Start it and look
         if: ${{ !cancelled() }}
         # What comes after it is still made when this takes too long.
-        timeout-minutes: 70
+        timeout-minutes: ${{ contains(matrix.mac, 'intel') && 110 || 70 }}
         run: .github/looks.sh target/rehearsal/Waveline.app seen 2>&1 | tee seen/looks.txt
       - name: Where the Mac's settings say what Waveline may do
         if: ${{ !cancelled() }}
@@ -93,7 +95,8 @@ jobs:
           REAL="$PWD/out/Waveline.app" .github/looks.sh target/rehearsal/Waveline.app seen aloud 2>&1 | tee seen/aloud.txt
           ! grep -q FAILED seen/opened.txt seen/aloud.txt
       # A release is made once, on the newest Mac, and people open that one file on all of them. So the older Macs
-      # open the one from the newest too, when it is there by now.
+      # open the one from the newest too, when it is there by now. Its half for Intel chips is made on a Mac that
+      # cannot start it, and is only ever opened here, on the Macs that have such a chip.
       - uses: actions/download-artifact@v4
         if: ${{ !cancelled() && matrix.mac != 'xcode-27' }}
         continue-on-error: true
