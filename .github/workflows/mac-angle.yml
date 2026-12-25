@@ -75,8 +75,12 @@ jobs:
         run: |
           mkdir -p seen
           { sw_vers; uname -m; sysctl -n machdep.cpu.brand_string; system_profiler SPDisplaysDataType; } 2>&1 | tee seen/mac.txt
-          # What Metal itself has to draw with on this Mac. On a Mac of GitHub's that can be nothing.
-          echo 'import Metal; print("Metal has", MTLCopyAllDevices().map { $0.name })' | swift - 2>&1 | tee seen/metal.txt
+          # What Metal itself has to draw with on this Mac. ANGLE takes none of the first family, which is all that
+          # GitHub's Macs with an Intel chip have.
+          swift - << 'END' | tee seen/metal.txt
+          import Metal
+          for one in MTLCopyAllDevices() { print("Metal has \(one.name), of the second family: \(one.supportsFamily(.mac2))") }
+          END
           libraries="$PWD/angle"
           bench="$PWD/target/release/bench"
           codesign --verify --strict --verbose=2 "$libraries"/*.dylib
@@ -92,9 +96,9 @@ jobs:
               exit 1
             fi
             cut -c1-300 seen/about-alone.txt
-          elif grep -q "could not start with Metal" seen/about.txt && grep -q '^Metal has \[\]$' seen/metal.txt; then
+          elif grep -q "could not start with Metal" seen/about.txt && ! grep -q "of the second family: true" seen/metal.txt; then
             cat seen/about.txt
-            echo "NOTE: the libraries load on this Mac, and it has no Metal to draw with" | tee seen/no-metal.txt
+            echo "NOTE: the libraries load on this Mac, and ANGLE does not take the Metal it has" | tee seen/no-metal.txt
           else
             cat seen/about.txt
             echo "FAILED: the libraries do not work on this Mac"
