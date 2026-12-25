@@ -10,6 +10,7 @@ use super::super::newer::{self, After, Moment, Newer, Watch};
 use super::Open;
 use crate::app::{Ask, Note, Offer, Panel};
 use crate::keys::Do;
+#[cfg(not(target_os = "macos"))]
 use glutin::context::PossiblyCurrentGlContext;
 use std::time::{Duration, Instant};
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};

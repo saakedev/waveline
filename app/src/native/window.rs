@@ -5,6 +5,9 @@ mod around;
 use super::before::Before;
 use super::clip::{self, Clip};
 use super::clock::Clock;
+// A Mac has two ways to draw. They are in a file of their own, under the names that are used here.
+#[cfg(target_os = "macos")]
+use super::mac::draws::{Config, PossiblyCurrentContext, Surface, SurfaceAttributesBuilder, WindowSurface};
 use super::store::Store;
 #[cfg(windows)]
 use super::told::Told;
@@ -13,10 +16,15 @@ use crate::ui::Face;
 use around::Around;
 use egui_winit::accesskit_winit as access;
 use glow::HasContext;
+#[cfg(not(target_os = "macos"))]
 use glutin::config::{Config, ConfigTemplateBuilder, GlConfig};
+#[cfg(not(target_os = "macos"))]
 use glutin::context::{ContextApi, ContextAttributesBuilder, NotCurrentGlContext, PossiblyCurrentContext, PossiblyCurrentGlContext, Version};
+#[cfg(not(target_os = "macos"))]
 use glutin::display::{GetGlDisplay, GlDisplay};
-use glutin::surface::{GlSurface, Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface};
+use glutin::surface::SwapInterval;
+#[cfg(not(target_os = "macos"))]
+use glutin::surface::{GlSurface, Surface, SurfaceAttributesBuilder, WindowSurface};
 use stage::gl::{Gl, Kind, Target};
 use stage::Engine;
 use std::error::Error;
@@ -226,11 +234,16 @@ impl Open {
         };
         #[cfg(target_os = "macos")]
         let looks = super::mac::window::looks(looks);
-        let template = ConfigTemplateBuilder::new().with_alpha_size(0).with_depth_size(0).with_stencil_size(0);
-        let (window, config) = glutin_winit::DisplayBuilder::new()
-            .with_window_attributes(Some(looks))
-            .build(events, template, |all| all.min_by_key(|config| (!config.hardware_accelerated(), config.num_samples())).expect("a picture format"))?;
-        let window = window.ok_or("no window")?;
+        #[cfg(not(target_os = "macos"))]
+        let (window, config) = {
+            let template = ConfigTemplateBuilder::new().with_alpha_size(0).with_depth_size(0).with_stencil_size(0);
+            let (window, config) = glutin_winit::DisplayBuilder::new()
+                .with_window_attributes(Some(looks))
+                .build(events, template, |all| all.min_by_key(|config| (!config.hardware_accelerated(), config.num_samples())).expect("a picture format"))?;
+            (window.ok_or("no window")?, config)
+        };
+        #[cfg(target_os = "macos")]
+        let (window, config) = super::mac::draws::window(events, looks)?;
         #[cfg(target_os = "macos")]
         super::mac::window::settle(&window);
         let store = Store::new();
@@ -242,18 +255,24 @@ impl Open {
             }
             None => middle(&window),
         }
-        let handle = window.window_handle()?.as_raw();
-        let display = config.display();
-        let wish = ContextAttributesBuilder::new().with_context_api(kind()).build(Some(handle));
         let size = window.inner_size();
-        // SAFETY: the window is kept with the context and the surface, and dropped after both.
-        let (surface, context, load) = unsafe {
-            let surface = display
-                .create_window_surface(&config, &SurfaceAttributesBuilder::<WindowSurface>::new().build(handle, whole(size.width), whole(size.height)))?;
-            let context = display.create_context(&config, &wish)?.make_current(&surface)?;
-            let load = || glow::Context::from_loader_function_cstr(|name| display.get_proc_address(name));
-            (surface, context, [load(), load()])
+        #[cfg(not(target_os = "macos"))]
+        let (surface, context, load) = {
+            let handle = window.window_handle()?.as_raw();
+            let display = config.display();
+            let wish = ContextAttributesBuilder::new().with_context_api(kind()).build(Some(handle));
+            // SAFETY: the window is kept with the context and the surface, and dropped after both.
+            unsafe {
+                let surface = display
+                    .create_window_surface(&config, &SurfaceAttributesBuilder::<WindowSurface>::new().build(handle, whole(size.width), whole(size.height)))?;
+                let context = display.create_context(&config, &wish)?.make_current(&surface)?;
+                let load = || glow::Context::from_loader_function_cstr(|name| display.get_proc_address(name));
+                (surface, context, [load(), load()])
+            }
         };
+        // SAFETY: the window is kept with the context and the surface, and dropped after both.
+        #[cfg(target_os = "macos")]
+        let (config, surface, context, load) = unsafe { super::mac::draws::start(events, &window, config)? };
         let _ = surface.set_swap_interval(&context, SwapInterval::Wait(NonZeroU32::MIN));
         let [stage, controls] = load;
         // What the Finder opened it with comes another way than what is written behind its name.
@@ -792,13 +811,10 @@ fn whole(value: u32) -> NonZeroU32 {
     NonZeroU32::new(value).unwrap_or(NonZeroU32::MIN)
 }
 
-/// The OpenGL to ask for. A Mac has none for phones: its own is the kind for desktops, and 4.1 is the newest it has.
+/// The OpenGL to ask for: the kind for phones, which everything here is written in. A Mac asks in a file of its own.
+#[cfg(not(target_os = "macos"))]
 fn kind() -> ContextApi {
-    if cfg!(target_os = "macos") {
-        ContextApi::OpenGl(Some(Version::new(4, 1)))
-    } else {
-        ContextApi::Gles(Some(Version::new(3, 0)))
-    }
+    ContextApi::Gles(Some(Version::new(3, 0)))
 }
 
 fn icon() -> Result<winit::window::Icon, Box<dyn Error>> {

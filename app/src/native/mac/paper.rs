@@ -4,11 +4,9 @@
 //! the Mac draws itself and behind the icons of the Finder. A window there for each screen is all it takes, and the Mac
 //! says by itself whether anything of it can be seen.
 
+use super::super::mac::draws::{Config, PossiblyCurrentContext, Surface, SurfaceAttributesBuilder, WindowSurface};
 use super::{Area, LOOK};
-use glutin::config::Config;
-use glutin::context::{PossiblyCurrentContext, PossiblyCurrentGlContext};
-use glutin::display::{GetGlDisplay, GlDisplay};
-use glutin::surface::{GlSurface, Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface};
+use glutin::surface::SwapInterval;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{

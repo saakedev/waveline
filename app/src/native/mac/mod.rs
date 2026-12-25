@@ -3,6 +3,7 @@
 
 pub mod allow;
 pub mod clock;
+pub mod draws;
 pub mod film;
 pub mod letters;
 #[cfg(feature = "rehearsal")]
