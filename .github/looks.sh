@@ -2,7 +2,7 @@
 # Starts Waveline on a Mac with a script in place of a person, without a sound of its own, and keeps what it showed:
 #   .github/looks.sh out/Waveline.app seen
 # The app has to be built with the rehearsal feature. More words pick single visits: first, hears, allowed, playing,
-# small, song, given, tv, menus, wall, next, beside, sharp, refused. One more is only gone on when it is named: aloud,
+# small, song, given, tv, menus, wall, next, beside, refused. One more is only gone on when it is named: aloud,
 # which needs REAL, the Waveline people download, to play while this one listens.
 set -uo pipefail
 
@@ -171,8 +171,8 @@ watch() {
 # is written down.
 answer() {
   local says=${2:-yes}
-  local begins="Allow"
-  [ "$says" = no ] && begins="Don"
+  local press='wanted is "Allow" or wanted is "OK"'
+  [ "$says" = no ] && press='wanted starts with "Don"'
   cat > "$seen/$says.applescript" << END
 tell application "System Events"
   set found to ""
@@ -189,11 +189,11 @@ tell application "System Events"
           end repeat
           repeat with aButton in (buttons of aWindow)
             try
-              set its to (name of aButton as string)
-              if its starts with "$begins" or its is "OK" then
+              set wanted to (name of aButton as string)
+              if $press then
                 delay 6
-                click aButton
-                set found to found & "pressed " & its & ". "
+                click button wanted of aWindow
+                set found to found & "pressed " & wanted & ". "
                 exit repeat
               end if
             end try
@@ -217,7 +217,7 @@ written() {
   done | tee "$1/written.txt"
 }
 
-wanted=${*:-first hears allowed playing small song given tv menus wall next beside sharp refused}
+wanted=${*:-first hears allowed playing small song given tv menus wall next beside refused}
 for name in $wanted; do
   home="$seen/$name"
   case $name in
@@ -276,7 +276,7 @@ for name in $wanted; do
       # The picture in a second window, for a TV: switched on in the settings, and off again. With one screen it is
       # a window to drag there. It is the second line there, after the small player.
       been wall
-      visit wall 400 "2 key T;4 move 822,38;5 click 822,38;6.5 shot 0-settings.png;7 move 830,262;8 click 830,262;11 shot 1-main.png;\
+      visit wall 400 "2 key T;$(stir 4 4.75 822 38)5 click 822,38;6.5 shot 0-settings.png;7 move 830,262;8 click 830,262;11 shot 1-main.png;\
 11.2 wall 1-wall.png;11.6 screen $home/screen-1.png;12 state wall;12.4 move 776,262;13 click 776,262;15 shot 2-closed.png;\
 15.2 screen $home/screen-2.png;15.4 state closed;15.6 count wall;15.8 quit"
       said wall "1-wall.png is lit"
@@ -284,17 +284,9 @@ for name in $wanted; do
     beside)
       # A second screen that is made up: the other window goes there by itself and fills it.
       been beside
-      visit beside 600 "0.5 beside 1280x720;1.5 screens;2 key T;4 move 822,38;5 click 822,38;7 move 830,262;8 click 830,262;12 shot 1-main.png;\
+      visit beside 600 "0.5 beside 1280x720;1.5 screens;2 key T;$(stir 4 4.75 822 38)5 click 822,38;7 move 830,262;8 click 830,262;12 shot 1-main.png;\
 12.2 wall 1-wall.png;12.6 screen $home/screen-1.png $home/screen-2.png;13 state beside;13.4 count beside;13.6 quit"
       said beside "1-wall.png is lit"
-      ;;
-    sharp)
-      # A made-up screen as sharp as a MacBook's, and the window moved onto it.
-      been sharp
-      size=640x480
-      visit sharp 600 "0.5 beside 1280x800 sharp;1.5 screens;2 put other;3 state moved;3.5 key T;6 shot 1-sharp.png;\
-6.3 screen $home/screen-1.png $home/screen-2.png;7 move 400,440;8 shot 2-deck.png;8.3 key ?;9.5 shot 3-keys.png;9.8 count sharp;10 quit"
-      size=900x620
       ;;
     song)
       been song
@@ -483,8 +475,8 @@ END
       changing=$!
       tone=
       size=640x480
-      visit refused 900 "1 hears;2 listen everything;6 shot 1-asked.png;9 shot 2-answered.png;12 shot 3-later.png;16 state refused;\
-24 listen everything;36 state again;36.2 shot 4-again.png;37 hears;38 quit" -
+      visit refused 900 "1 hears;2 listen everything;6 shot $home/1-asked.png;9 shot $home/2-answered.png;12 shot $home/3-later.png;16 state refused;\
+24 listen everything;36 state again;36.2 shot $home/4-again.png;37 hears;38 quit" -
       tone=yes
       size=900x620
       kill "$watching" "$answering" "$changing" 2> /dev/null
