@@ -111,8 +111,8 @@ objc2-core-audio = { version = "0.3", default-features = false, features = ["std
 objc2-core-audio-types = { version = "0.3", default-features = false, features = ["std", "CoreAudioBaseTypes"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFDictionary"] }
 objc2-foundation = { version = "0.3", default-features = false, features = [
-  "std", "objc2-core-foundation", "block2", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSEnumerator", "NSError", "NSGeometry", "NSNotification",
-  "NSObject", "NSProcessInfo", "NSString", "NSThread", "NSURL", "NSUserDefaults", "NSValue",
+  "std", "objc2-core-foundation", "block2", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSEnumerator", "NSError",
+  "NSGeometry", "NSNotification", "NSObject", "NSOperation", "NSProcessInfo", "NSString", "NSThread", "NSURL", "NSUserDefaults", "NSValue",
 ] }
 
 [lints]

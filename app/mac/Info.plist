@@ -34,6 +34,8 @@
 	<string>Waveline turns what this Mac plays into light. It only listens: nothing is recorded, and no sound leaves this Mac.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Waveline turns the sound of the room, or of what is plugged in, into light. It only listens: nothing is recorded, and no sound leaves this Mac.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Waveline’s buttons pause, skip and wind the song in Spotify or Music. It asks them for nothing else.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
