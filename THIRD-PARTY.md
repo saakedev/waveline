@@ -168,3 +168,47 @@ The people in the Crowd are built from two bodies of the [Human Base Meshes](htt
 | [zmij](https://github.com/dtolnay/zmij) 1.0.23 | MIT |
 | [zune-core](https://github.com/etemesi254/zune-image) 0.5.6 | MIT OR Apache-2.0 OR Zlib |
 | [zune-jpeg](https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg) 0.5.19 | MIT OR Apache-2.0 OR Zlib |
+
+The Mac app has these as well:
+
+| Package | Licence |
+| --- | --- |
+| [accesskit_macos](https://github.com/AccessKit/accesskit) 0.27.3 | MIT OR Apache-2.0 |
+| [bitflags](https://github.com/bitflags/bitflags) 1.3.2 | MIT/Apache-2.0 |
+| [block2](https://github.com/madsmtm/objc2) 0.5.1 | MIT |
+| [block2](https://github.com/madsmtm/objc2) 0.6.2 | MIT |
+| [cgl](https://github.com/servo/cgl-rs) 0.3.2 | MIT / Apache-2.0 |
+| [core-foundation](https://github.com/servo/core-foundation-rs) 0.9.4 | MIT OR Apache-2.0 |
+| [core-foundation-sys](https://github.com/servo/core-foundation-rs) 0.8.7 | MIT OR Apache-2.0 |
+| [core-graphics](https://github.com/servo/core-foundation-rs) 0.23.2 | MIT OR Apache-2.0 |
+| [core-graphics-types](https://github.com/servo/core-foundation-rs) 0.1.3 | MIT OR Apache-2.0 |
+| [dispatch](https://github.com/SSheldon/rust-dispatch) 0.2.0 | MIT |
+| [dispatch2](https://github.com/madsmtm/objc2) 0.3.1 | Zlib OR Apache-2.0 OR MIT |
+| [document-features](https://github.com/slint-ui/document-features) 0.2.12 | MIT OR Apache-2.0 |
+| [egui_system_font_provider](https://github.com/emilk/egui/tree/main/crates/egui_system_font_provider) 0.38.1 | MIT OR Apache-2.0 |
+| [fontique](https://github.com/linebender/parley) 0.13.0 | Apache-2.0 OR MIT |
+| [foreign-types](https://github.com/sfackler/foreign-types) 0.5.0 | MIT/Apache-2.0 |
+| [foreign-types-macros](https://github.com/sfackler/foreign-types) 0.2.4 | MIT/Apache-2.0 |
+| [foreign-types-shared](https://github.com/sfackler/foreign-types) 0.3.1 | MIT/Apache-2.0 |
+| [glifo](https://github.com/linebender/vello) 0.5.0 | Apache-2.0 OR MIT |
+| [libc](https://github.com/rust-lang/libc) 0.2.192 | MIT OR Apache-2.0 |
+| [litrs](https://github.com/LukasKalbertodt/litrs) 1.1.0 | MIT OR Apache-2.0 |
+| [memmap2](https://github.com/RazrFalcon/memmap2-rs) 0.9.12 | MIT OR Apache-2.0 |
+| [objc2](https://github.com/madsmtm/objc2) 0.5.3 | MIT |
+| [objc2](https://github.com/madsmtm/objc2) 0.6.5 | MIT |
+| [objc2-app-kit](https://github.com/madsmtm/objc2) 0.2.2 | MIT |
+| [objc2-app-kit](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| [objc2-audio-toolbox](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| [objc2-core-audio](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| [objc2-core-audio-types](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| [objc2-core-foundation](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| [objc2-core-text](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| [objc2-encode](https://github.com/madsmtm/objc2) 4.1.0 | MIT |
+| [objc2-foundation](https://github.com/madsmtm/objc2) 0.2.2 | MIT |
+| [objc2-foundation](https://github.com/madsmtm/objc2) 0.3.2 | MIT |
+| [objc2-uniform-type-identifiers](https://github.com/madsmtm/objc2) 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| [objc-sys](https://github.com/madsmtm/objc2) 0.3.5 | MIT |
+| [parlance](https://github.com/linebender/parley) 0.1.2 | Apache-2.0 OR MIT |
+| [poll-promise](https://github.com/EmbarkStudios/poll-promise) 0.3.0 | MIT OR Apache-2.0 |
+| [sys-locale](https://github.com/1Password/sys-locale) 0.3.2 | MIT OR Apache-2.0 |
+| [unicode-script](https://github.com/unicode-rs/unicode-script) 0.5.9 | MIT OR Apache-2.0 |
