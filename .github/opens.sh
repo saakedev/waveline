@@ -48,9 +48,9 @@ END
 
 sw_vers
 codesign -dvv "$app"
-# Which chips it is for, the oldest macOS it says it opens on, and what it was built with.
+# Which chips it is for, and for each of them the oldest macOS it says it opens on and what it was built with.
 lipo -archs "$app/Contents/MacOS/Waveline"
-otool -l "$app/Contents/MacOS/Waveline" | grep -E "^ +(minos|sdk) "
+otool -arch all -l "$app/Contents/MacOS/Waveline" | grep -E "architecture|^ +(minos|sdk) "
 # What a Mac says to somebody who downloaded it.
 spctl --assess --type execute --verbose=4 "$app" || true
 open -n -a "$app" "$song"
@@ -60,6 +60,30 @@ if ! pgrep -lx Waveline; then
   echo "FAILED: it is not running"
   bad=1
 fi
+# Which half of it runs here. A Mac starts the one for its own chip, and an Intel chip can run no other: so the chip
+# of this Mac says it. What the Mac itself knows of the Waveline that runs is written beside it, and whatever that
+# is, it counts neither for nor against.
+echo "this Mac's chip: $(uname -m), $(sysctl -n machdep.cpu.brand_string)"
+running=$(pgrep -x Waveline | head -1)
+[ -z "$running" ] || python3 - "$running" << 'END' || true
+import ctypes, sys
+mac, program = ctypes.CDLL(None), int(sys.argv[1])
+# The chip the program is for, as the Mac counts chips.
+name, long, kind, size = (ctypes.c_int * 8)(), ctypes.c_size_t(7), ctypes.c_int(0), ctypes.c_size_t(4)
+chip = "a chip the Mac did not name"
+if mac.sysctlnametomib(b"sysctl.proc_cputype", name, ctypes.byref(long)) == 0:
+    name[long.value] = program
+    if mac.sysctl(name, long.value + 1, ctypes.byref(kind), ctypes.byref(size), None, ctypes.c_size_t(0)) == 0:
+        chip = {0x01000007: "x86_64", 0x0100000C: "arm64"}.get(kind.value, hex(kind.value))
+# The Mac marks a program it has to translate for its chip. The number of the program stands a little after the mark,
+# which tells that the right place was read.
+about, room = ctypes.create_string_buffer(1024), ctypes.c_size_t(1024)
+asked = mac.sysctl((ctypes.c_int * 4)(1, 14, 1, program), 4, about, ctypes.byref(room), None, ctypes.c_size_t(0))
+way = "and the Mac did not say whether it translates it"
+if asked == 0 and int.from_bytes(about.raw[40:44], sys.byteorder) == program:
+    way = "translated for this chip" if int.from_bytes(about.raw[32:36], sys.byteorder) & 0x20000 else "not translated"
+print(f"the Waveline that runs is for {chip}, {way}")
+END
 # Asked to quit the way the Dock asks.
 osascript -e 'tell application id "dev.saake.Waveline" to quit' &
 sleep 6
