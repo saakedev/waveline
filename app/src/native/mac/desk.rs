@@ -4,8 +4,9 @@
 //! whoever sits in front of it.
 
 use super::super::pictures;
+use super::art::{picture, Art};
 use super::next_order;
-use crate::playing::{Cover, Press, Song};
+use crate::playing::{Press, Song};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{define_class, msg_send, sel, AnyThread};
@@ -15,7 +16,7 @@ use objc2_foundation::{
 };
 use std::process::Command;
 use std::sync::mpsc::Receiver;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 /// An app that says what it plays: the name people and the ear know it by, the one the Mac knows it by, and what it
@@ -50,8 +51,17 @@ struct Said {
 }
 
 static SAID: Mutex<[Option<Said>; 2]> = Mutex::new([None, None]);
-/// The cover that was fetched last, with the song it is of.
-static FETCHED: Mutex<Option<(String, Option<Arc<Cover>>)>> = Mutex::new(None);
+static ART: LazyLock<Mutex<Art>> = LazyLock::new(Mutex::default);
+
+fn art() -> MutexGuard<'static, Art> {
+    ART.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The player decides this, even when Spotify keeps announcing songs in the background.
+pub fn showing(id: Option<&str>) {
+    art().show(id);
+}
+
 /// The app whose buttons the Mac did not let Waveline press.
 static REFUSED: Mutex<Option<&'static str>> = Mutex::new(None);
 
@@ -62,7 +72,7 @@ pub fn refused() -> Option<&'static str> {
 
 pub fn run(inbox: &Receiver<Press>, tell: impl Fn(Option<&str>, Option<Song>)) {
     listen();
-    let (mut only, mut wanted, mut looked) = (None, String::new(), Instant::now());
+    let (mut only, mut looked) = (None, Instant::now());
     while let Some(order) = next_order(inbox) {
         if let Some(Press::Only(program)) = order {
             only = program;
@@ -79,12 +89,11 @@ pub fn run(inbox: &Receiver<Press>, tell: impl Fn(Option<&str>, Option<Song>)) {
         tell(
             only.as_deref(),
             now.map(|(app, said)| {
-                let id = [app.name, &said.title, &said.artist, &said.album].join("\n");
-                if wanted != id {
-                    wanted.clone_from(&id);
+                let id = [app.name, &said.track, &said.title, &said.artist, &said.album].join("\n");
+                if app.id == "com.spotify.client" && art().ask(&id) {
                     fetch(&id, &said.track);
                 }
-                let cover = FETCHED.lock().unwrap_or_else(PoisonError::into_inner).as_ref().filter(|(of, _)| *of == id).and_then(|(_, cover)| cover.clone());
+                let cover = art().for_song(&id);
                 Song {
                     id,
                     title: said.title,
@@ -217,38 +226,35 @@ fn pass_on(order: &Press, app: &'static App) {
     });
 }
 
-/// Whether Spotify itself gave the song this name: a track or an episode, and nothing in it but letters and digits.
-fn known(track: &str) -> bool {
-    let name = track.strip_prefix("spotify:track:").or_else(|| track.strip_prefix("spotify:episode:"));
-    name.is_some_and(|name| !name.is_empty() && name.len() < 64 && name.bytes().all(|letter| letter.is_ascii_alphanumeric()))
-}
-
 /// Looks for the cover of a song away from everything else, because the answer takes a moment. Only Spotify gives an
 /// address to ask at; the cover of a song in Music stays with Music.
 fn fetch(id: &str, track: &str) {
-    if !known(track) {
-        return;
-    }
     let (id, track) = (id.to_string(), track.to_string());
     let _ = std::thread::Builder::new().name("cover".into()).spawn(move || {
-        let get = |address: &str| {
-            let got =
-                Command::new("/usr/bin/curl").args(["-sfL", "--proto", "=https", "--max-time", "8", "--max-filesize", "4000000", address]).output().ok()?;
+        let cover = picture(&track, |address| {
+            if !art().showing(&id) {
+                return None;
+            }
+            // Ignore local curl settings and URL expansion. Never follow a redirect off the checked address.
+            let got = Command::new("/usr/bin/curl")
+                .args(["-q", "-gsf", "--proto", "=https", "--max-time", "8", "--max-filesize", "4000000", "--", address])
+                .output()
+                .ok()?;
             got.status.success().then_some(got.stdout)
-        };
-        let cover = get(&format!("https://open.spotify.com/oembed?url={track}"))
-            .and_then(|about| serde_json::from_slice::<serde_json::Value>(&about).ok())
-            .and_then(|about| get(about.get("thumbnail_url")?.as_str()?))
-            .and_then(|picture| pictures::cover(&picture));
+        })
+        .and_then(|bytes| pictures::cover(&bytes));
         #[cfg(feature = "rehearsal")]
         println!("the cover of {track}: {}", cover.as_ref().map_or("none".to_string(), |cover| format!("{} bytes", cover.dots.len())));
-        *FETCHED.lock().unwrap_or_else(PoisonError::into_inner) = Some((id, cover.map(Arc::new)));
+        if let Some(cover) = cover {
+            art().finish(&id, cover);
+        }
     });
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{known, read, Said};
+    use super::super::art::known;
+    use super::{read, Said};
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
     use objc2_foundation::{NSDictionary, NSNumber, NSString};

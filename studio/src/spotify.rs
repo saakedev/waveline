@@ -135,7 +135,7 @@ fn names(from: &Value) -> String {
 }
 
 /// Whether a picture lies where Spotify keeps its pictures. Nothing else is ever fetched.
-fn trusted(url: &str) -> bool {
+pub fn trusted_picture(url: &str) -> bool {
     ["i.scdn.co", "mosaic.scdn.co", "image-cdn-ak.spotifycdn.com", "image-cdn-fa.spotifycdn.com"]
         .iter()
         .any(|host| url.strip_prefix("https://").and_then(|rest| rest.strip_prefix(host)).is_some_and(|rest| rest.starts_with('/')))
@@ -143,8 +143,10 @@ fn trusted(url: &str) -> bool {
 
 /// The smallest picture that is at least so wide, or else the largest there is.
 fn art(images: &Value, wide: u64) -> String {
-    let mut all: Vec<(u64, &str)> =
-        items(images).iter().filter_map(|image| Some((image["width"].as_u64().unwrap_or(300), image["url"].as_str().filter(|url| trusted(url))?))).collect();
+    let mut all: Vec<(u64, &str)> = items(images)
+        .iter()
+        .filter_map(|image| Some((image["width"].as_u64().unwrap_or(300), image["url"].as_str().filter(|url| trusted_picture(url))?)))
+        .collect();
     all.sort_unstable();
     all.iter().find(|(width, _)| *width >= wide).or(all.last()).map_or_else(String::new, |(_, url)| (*url).to_string())
 }
@@ -477,9 +479,9 @@ mod tests {
 
     #[test]
     fn fetches_pictures_from_spotify_only() {
-        assert!(trusted("https://i.scdn.co/image/x"));
+        assert!(trusted_picture("https://i.scdn.co/image/x"));
         for url in ["http://i.scdn.co/x", "https://i.scdn.co.evil.test/x", "https://evil.test/i.scdn.co/", "https://i.scdn.co@evil.test/"] {
-            assert!(!trusted(url), "{url}");
+            assert!(!trusted_picture(url), "{url}");
         }
     }
 

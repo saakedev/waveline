@@ -494,8 +494,7 @@ impl App {
             return Some(On { title: song.title.clone(), detail, cover: song.cover.clone(), song: Some(song) });
         }
         let source = self.ear.source().filter(|_| self.live.get())?;
-        // A song that is paused is not what is heard now, unless nothing is.
-        if let Some(song) = self.song.clone().filter(|song| song.playing || self.silent > 1.5) {
+        if let Some(song) = self.song.as_ref().filter(|song| song.shown_from_app(self.silent)).cloned() {
             let detail = if song.artist.is_empty() { "Unknown artist".to_string() } else { song.artist.clone() };
             return Some(On { title: song.title.clone(), detail, cover: song.cover.clone(), song: Some(song) });
         }
@@ -592,6 +591,10 @@ impl App {
         self.silent = if self.live.get() && self.frame.level < 0.004 { self.silent + self.frame.dt } else { 0.0 };
         self.song =
             if self.is_own() { self.songs.song() } else { self.desk.now().filter(|_| self.live.get() && !self.ear.source().is_some_and(Source::comes_in)) };
+        #[cfg(target_os = "macos")]
+        crate::native::desk::showing(
+            self.song.as_ref().filter(|song| self.ear.source().is_some() && song.shown_from_app(self.silent)).map(|song| song.id.as_str()),
+        );
         let now = self.song.clone().filter(|song| song.playing);
         if let Some(song) = &self.song {
             // The cover can come a moment after the name.

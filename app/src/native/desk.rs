@@ -231,8 +231,12 @@ mod platform {
 #[path = "mac/desk.rs"]
 mod platform;
 
+#[cfg(any(target_os = "macos", test))]
+#[path = "mac/art.rs"]
+mod art;
+
 #[cfg(target_os = "macos")]
-pub use platform::refused;
+pub use platform::{refused, showing};
 
 #[cfg(not(any(windows, target_os = "macos")))]
 mod platform {

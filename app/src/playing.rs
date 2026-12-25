@@ -35,6 +35,11 @@ pub struct Song {
 }
 
 impl Song {
+    /// A paused song from another app is shown only once everything else has gone quiet.
+    pub fn shown_from_app(&self, silent: f64) -> bool {
+        !self.own && (self.playing || silent > 1.5)
+    }
+
     /// One that Waveline plays: where it is and how long it is, in seconds, and whether there are others.
     pub fn own(id: u64, title: String, artist: String, cover: Option<Arc<Cover>>, playing: bool, [position, duration]: [f64; 2], more: bool) -> Self {
         let id = format!("own {id}");
