@@ -226,5 +226,8 @@ fn save(gl: &glow::Context, [width, height]: [u32; 2], path: &str) {
     if let Some(picture) = image::RgbaImage::from_raw(width, height, dots) {
         let picture = image::DynamicImage::ImageRgba8(image::imageops::flip_vertical(&picture)).to_rgb8();
         println!("{path}: {:?}", picture.save(path));
+        // How bright it is on the whole, which tells a picture from a window that stayed black.
+        let light = picture.iter().map(|part| u64::from(*part)).sum::<u64>() as f64 / picture.len().max(1) as f64;
+        println!("{path} is lit {light:.1} of 255");
     }
 }

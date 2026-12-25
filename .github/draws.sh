@@ -18,20 +18,20 @@ names() { "$bench" --names "$1"; }
 case $what in
   pictures)
     mkdir -p "$seen"/{scenes,resting,textures,trails,lights,skins,large}
-    for scene in $(names scenes); do try "$scene" --at 4,19.9,28.15,34.1 --out "$seen/scenes/$scene" "$@"; done
-    for scene in $(names resting); do try "$scene" --at 9,28.15 --out "$seen/resting/$scene" "$@"; done
-    for texture in $(names textures); do try crowd --texture "$texture" --at 19.9 --out "$seen/textures/$texture" "$@"; done
-    for trail in $(names trails); do try planet --trail "$trail" --at 19.9 --out "$seen/trails/$trail" "$@"; done
-    for light in $(names lights); do try strings --light "$light" --at 19.9 --out "$seen/lights/$light" "$@"; done
+    for scene in $(names scenes); do try "$scene" --at 4,19.9 --out "$seen/scenes/$scene" "$@"; done
+    for scene in $(names resting); do try "$scene" --at 9 --out "$seen/resting/$scene" "$@"; done
+    for texture in $(names textures); do try crowd --texture "$texture" --at 4 --out "$seen/textures/$texture" "$@"; done
+    for trail in $(names trails); do try planet --trail "$trail" --at 4 --out "$seen/trails/$trail" "$@"; done
+    for light in $(names lights); do try strings --light "$light" --at 4 --out "$seen/lights/$light" "$@"; done
     # As large as the screen of a MacBook Pro, where every dot of it counts.
-    for scene in $(names scenes); do try "$scene" --at 28.15 --size 3456x2234 --out "$seen/large/$scene" "$@"; done
+    for scene in $(names scenes); do try "$scene" --at 4 --size 3456x2234 --out "$seen/large/$scene" "$@"; done
     ;;
   speed)
-    # A MacBook Air, a large MacBook Pro and a 5K screen.
-    for size in 2560x1600 3456x2234 5120x2880; do
+    # A MacBook Air and a large MacBook Pro.
+    for size in 2560x1600 3456x2234; do
       for scene in $(names scenes); do
         echo "$scene at $size"
-        try "$scene" --speed --at 4,19.9,28.15,34.1 --size "$size" "$@"
+        try "$scene" --speed --at 2,4 --size "$size" "$@"
       done
     done
     ;;

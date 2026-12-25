@@ -1,5 +1,5 @@
-# What the Mac version does on a real Mac of GitHub's, which nobody here has: it is built, it draws everything out of
-# sight, and what it drew and said comes back to look at.
+# What the Mac version does on a real Mac of GitHub's, which nobody here has: it is built, started with a script in
+# place of a person, and what it showed and said comes back to look at.
 name: Mac
 on:
   push:
@@ -10,7 +10,107 @@ permissions:
 concurrency:
   group: mac-${{ github.ref }}
   cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  # The oldest Mac it is for: the first that lets one app hear what the others play.
+  MACOSX_DEPLOYMENT_TARGET: "14.2"
 jobs:
+  app:
+    name: The app on ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-26]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 60
+    env:
+      # A certificate from Apple, once there is one. Without it the app is signed for nobody in particular, and a Mac
+      # asks whoever downloaded it before it opens.
+      SIGN_AS: ${{ secrets.MAC_SIGN_AS }}
+      CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Which Mac this is
+        run: |
+          mkdir -p seen
+          { sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; system_profiler SPDisplaysDataType SPAudioDataType; } 2>&1 | tee seen/mac.txt
+      # With the rehearsal feature a script presses the keys, and nothing is played aloud.
+      - run: cargo build --locked -p waveline --features rehearsal
+      - run: .github/bundle.sh target/debug/waveline target/rehearsal
+      - name: Start it and look
+        run: .github/looks.sh target/rehearsal/Waveline.app seen 2>&1 | tee seen/looks.txt
+      - run: cargo clippy -p waveline -p studio -p stage -p bench --all-targets -- -D warnings
+        if: ${{ !cancelled() }}
+      - run: cargo test -p waveline --features rehearsal
+        if: ${{ !cancelled() }}
+      - run: cargo test -p studio -p stage
+        if: ${{ !cancelled() }}
+      - name: The certificate, when there is one
+        if: ${{ !cancelled() && env.CERTIFICATE != '' }}
+        env:
+          CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+        run: |
+          keys=$RUNNER_TEMP/waveline.keychain-db
+          lock=$(uuidgen)
+          security create-keychain -p "$lock" "$keys"
+          security set-keychain-settings -lut 3600 "$keys"
+          security unlock-keychain -p "$lock" "$keys"
+          echo "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keys"
+          security set-key-partition-list -S apple-tool:,apple: -k "$lock" "$keys" > /dev/null
+          security list-keychain -d user -s "$keys"
+          rm "$RUNNER_TEMP/certificate.p12"
+      - name: What people download
+        if: ${{ !cancelled() }}
+        run: |
+          cargo build --release --locked -p waveline
+          .github/bundle.sh target/release/waveline out disk 2>&1 | tee seen/bundle.txt
+      - name: Apple looks at it, when there is a certificate
+        if: ${{ !cancelled() && env.CERTIFICATE != '' }}
+        env:
+          APPLE_ID: ${{ secrets.MAC_APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.MAC_APPLE_PASSWORD }}
+          APPLE_TEAM: ${{ secrets.MAC_APPLE_TEAM }}
+        run: |
+          xcrun notarytool submit out/Waveline-*.dmg --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM" --wait
+          xcrun stapler staple out/Waveline-*.dmg
+      - name: Open it the way a person does
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            codesign -dvv out/Waveline.app
+            # What a Mac says to somebody who downloaded it.
+            spctl --assess --type execute --verbose=4 out/Waveline.app || true
+            open -n "$PWD/out/Waveline.app" "$PWD/seen/song/note.wav"
+            sleep 12
+            screencapture -x seen/opened.png
+            pgrep -lx Waveline || echo "FAILED: it is not running"
+            # Asked to quit the way the Dock asks.
+            osascript -e 'tell application id "dev.saake.Waveline" to quit' &
+            sleep 6
+            if pgrep -x Waveline > /dev/null; then
+              echo "FAILED: it did not quit when asked"
+              pkill -x Waveline
+            fi
+            ls -la "$HOME/Library/Application Support/saake.dev/Waveline" && cat "$HOME/Library/Application Support/saake.dev/Waveline/"*.json
+            log show --last 3m --style compact --predicate 'process == "Waveline"' | tail -60
+          } 2>&1 | tee seen/opened.txt
+          ! grep -q FAILED seen/opened.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: seen-app-${{ matrix.mac }}
+          path: seen
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && matrix.mac == 'macos-15' }}
+        with:
+          name: Waveline-mac
+          path: out/Waveline-*.dmg
+          retention-days: 14
   draws:
     name: Drawing on ${{ matrix.mac }}
     strategy:
@@ -22,32 +122,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
-      - name: Which Mac this is
-        run: |
-          mkdir -p seen
-          { sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; system_profiler SPDisplaysDataType; } 2>&1 | tee seen/mac.txt
       - run: cargo build --release --locked -p bench
       - name: What the graphics card says
-        run: target/release/bench --about 2>&1 | tee seen/card.txt
+        run: |
+          mkdir -p seen
+          target/release/bench --about 2>&1 | tee seen/card.txt
       - name: Every scene, texture, trail and light once
         if: ${{ !cancelled() }}
-        timeout-minutes: 20
+        timeout-minutes: 25
         run: .github/draws.sh target/release/bench seen pictures 2>&1 | tee seen/pictures.txt
       - name: How long a picture takes
         if: ${{ !cancelled() }}
-        timeout-minutes: 20
+        timeout-minutes: 15
         run: .github/draws.sh target/release/bench seen speed 2>&1 | tee seen/speed.txt
       - name: Changing scenes as fast as a hand can
         if: ${{ !cancelled() }}
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: .github/draws.sh target/release/bench seen switching 2>&1 | tee seen/switching.txt
       - name: The flash limiter holds
         if: ${{ !cancelled() }}
-        timeout-minutes: 40
+        timeout-minutes: 45
         run: .github/draws.sh target/release/bench seen flashes 2>&1 | tee seen/flashes.txt
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         with:
-          name: seen-${{ matrix.mac }}
+          name: seen-draws-${{ matrix.mac }}
           path: seen
           retention-days: 14
