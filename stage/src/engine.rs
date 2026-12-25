@@ -586,6 +586,11 @@ impl Engine {
         self.instant = value;
     }
 
+    /// One scene is the next at once. For a stage that is about to stand still, where a melt would stop half way.
+    pub fn cut(&mut self) {
+        self.melt.forget();
+    }
+
     /// Whether scenes may show their dark side.
     pub fn set_spooky(&mut self, spooky: bool) {
         self.kit.spooky = spooky;
