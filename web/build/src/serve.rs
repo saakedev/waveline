@@ -5,7 +5,9 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use std::sync::{Condvar, Mutex};
 use std::thread::spawn;
+use std::time::Duration;
 
 pub fn serve(folder: &Path) -> Result<(), Box<dyn Error>> {
     let door = TcpListener::bind(("127.0.0.1", 5188))?;
@@ -15,8 +17,17 @@ pub fn serve(folder: &Path) -> Result<(), Box<dyn Error>> {
 }
 
 /// A browser that draws on the processor is left a picture of the planet until somebody asks for more, and the browser
-/// that checks is one of those. So its copy of the page asks, by trying on a skin: the page itself is the same.
-const ASKS: &str = "<script type=\"module\">document.querySelector('[data-do^=wear]').click()</script>";
+/// that checks is one of those. So its copy of the page asks, by trying on a skin, and says `lit` once the stage is seen.
+/// Until then a picture called `wait` is on its way, which keeps the browser from being done with the page. The page
+/// itself is the same.
+const ASKS: &str = r#"<script type="module">
+document.querySelector('[data-do^=wear]').click();
+const look = setInterval(() => document.documentElement.hasAttribute('data-lit') && (clearInterval(look), fetch('lit')), 100);
+</script><img src="wait" alt="" hidden>"#;
+
+/// Whether the page that is checked has said `lit`, and how long it is given to.
+static LIT: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
+const PATIENCE: Duration = Duration::from_secs(90);
 
 /// Opens the page in Chrome, where nobody sees or hears it, and looks whether a picture was drawn.
 pub fn check(folder: &Path) -> Result<(), Box<dyn Error>> {
@@ -27,8 +38,8 @@ pub fn check(folder: &Path) -> Result<(), Box<dyn Error>> {
     let chrome = std::env::var("CHROME").unwrap_or_else(|_| "google-chrome".into());
     let own = std::env::temp_dir().join(format!("waveline-check-{}", std::process::id()));
     let said = Command::new(chrome)
-        .args(["--headless=new", "--mute-audio", "--no-first-run", "--no-sandbox", "--enable-unsafe-swiftshader", "--timeout=90000"])
-        .args([format!("--user-data-dir={}", own.display()), "--virtual-time-budget=60000".into(), "--dump-dom".into(), address])
+        .args(["--headless=new", "--mute-audio", "--no-first-run", "--no-sandbox", "--enable-unsafe-swiftshader", "--timeout=120000"])
+        .args([format!("--user-data-dir={}", own.display()), "--dump-dom".into(), address])
         .output();
     let _ = std::fs::remove_dir_all(own);
     let said = said?;
@@ -58,6 +69,23 @@ fn answer(mut guest: &TcpStream, folder: &Path, more: &str) -> std::io::Result<(
     while lines.next().transpose()?.is_some_and(|line| !line.is_empty()) {}
     let asked = first.split(' ').nth(1).unwrap_or("/");
     let asked = Path::new(asked.split('?').next().unwrap_or_default().trim_start_matches('/'));
+    if !more.is_empty() {
+        match asked.to_str() {
+            Some("lit") => {
+                if let Ok(mut lit) = LIT.0.lock() {
+                    *lit = true;
+                }
+                LIT.1.notify_all();
+            }
+            // Answered once the stage is seen, or when the page has had its time.
+            Some("wait") => {
+                if let Ok(lit) = LIT.0.lock() {
+                    drop(LIT.1.wait_timeout_while(lit, PATIENCE, |lit| !*lit));
+                }
+            }
+            _ => {}
+        }
+    }
     // Nothing outside of the folder is anybody's business.
     let inside = asked.components().all(|part| matches!(part, Component::Normal(_)));
     let file: PathBuf = if asked.as_os_str().is_empty() { folder.join("index.html") } else { folder.join(asked) };
