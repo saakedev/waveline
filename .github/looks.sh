@@ -233,21 +233,36 @@ for name in $wanted; do
 19.4 count tv;19.6 quit"
       ;;
     menus)
-      # The menus at the top of the screen, opened one after the other the way a hand opens them. Then one line is
-      # picked, TV mode, and Waveline is quit with the keys every Mac app is quit with.
+      # The menus at the top of the screen, opened with the keys, the way somebody without a mouse opens them: Control
+      # and F2 lead to the menu bar, and the arrows from one menu to the next. Then one line is picked, TV mode, and
+      # Waveline is quit with the keys every Mac app is quit with. A Mac this slow answers no questions about its
+      # menus while it draws, so nothing here asks any: the keys go to whoever is in front.
       been menus
       size=480x480
+      press() {
+        osascript -e "tell application \"System Events\" to key code $1 ${2:-}"
+        sleep 2
+      }
       (
         until grep -q "^up:" "$home/out.txt" 2> /dev/null; do sleep 1; done
         osascript -e 'tell application "System Events" to set frontmost of process "Waveline" to true'
+        sleep 2
+        # To the menu bar, where the apple comes first, one to the right and down into the first menu.
+        press 120 "using control down"
+        press 124
+        press 125
         for menu in Waveline File Controls View Window Help; do
-          osascript -e "tell application \"System Events\" to tell process \"Waveline\" to click menu bar item \"$menu\" of menu bar 1" > /dev/null
-          sleep 2
           screencapture -x "$home/menu-$menu.png"
-          osascript -e 'tell application "System Events" to key code 53'
-          sleep 1
+          press 124
         done
-        osascript -e 'tell application "System Events" to tell process "Waveline" to click menu item "TV Mode" of menu "View" of menu bar item "View" of menu bar 1' > /dev/null
+        press 53
+        press 53
+        # Once more: the fourth menu after the apple, down to its seventh line, and Return.
+        press 120 "using control down"
+        for _ in 1 2 3 4; do press 124; done
+        for _ in 1 2 3 4 5 6 7; do press 125; done
+        screencapture -x "$home/menu-picking.png"
+        press 36
         echo "picked TV mode"
         until grep -q "^picked:" "$home/out.txt" 2> /dev/null; do sleep 1; done
         osascript -e 'tell application "System Events" to set frontmost of process "Waveline" to true' \
@@ -258,8 +273,13 @@ for name in $wanted; do
         done
       ) > "$home/menus.txt" 2>&1 &
       pressing=$!
-      visit menus 900 "2 key T;3 state up;34 state picked;90 state late;91 quit" -
+      visit menus 900 "2 key T;3 state up;80 state picked;130 state late;131 quit" -
       size=900x620
+      # Whoever pressed the keys has a moment to write down that Waveline went.
+      for _ in $(seq 1 20); do
+        kill -0 "$pressing" 2> /dev/null || break
+        sleep 1
+      done
       kill "$pressing" 2> /dev/null
       cat "$home/menus.txt"
       said menus "picked: .*dark true"
@@ -474,11 +494,13 @@ END
       ) > "$home/changed.txt" &
       changing=$!
       tone=
-      size=640x480
-      visit refused 900 "1 hears;2 listen everything;6 shot $home/1-asked.png;9 shot $home/2-answered.png;12 shot $home/3-later.png;16 state refused;\
-24 listen everything;36 state again;36.2 shot $home/4-again.png;37 hears;38 quit" -
+      # What Waveline says about the no stays for a few seconds, and how many of the script's seconds that is depends
+      # on how fast the Mac draws. So there are many pictures, and it is in some of them.
+      shots=""
+      for at in 3 3.5 4 4.5 5 5.5 6 7 8 9 10 12; do shots+="$at shot $home/said-$at.png;"; done
+      visit refused 900 "1 hears;2 listen everything;${shots}16 state refused;24 listen everything;36 state again;36.2 shot $home/4-again.png;\
+37 hears;38 quit" -
       tone=yes
-      size=900x620
       kill "$watching" "$answering" "$changing" 2> /dev/null
       quiet
       written "$home"
