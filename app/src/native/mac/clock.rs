@@ -7,11 +7,12 @@ use crate::app::{Panel, HUB};
 use crate::keys::Do;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, Imp, NSObject, NSObjectProtocol, Sel};
-use objc2::{define_class, msg_send, sel, MainThreadMarker, MainThreadOnly};
+use objc2::{define_class, msg_send, sel, Encode, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
 use objc2_foundation::{NSArray, NSString, NSURL};
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::ffi::CString;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
@@ -303,14 +304,18 @@ pub fn listen() {
     let app = NSApplication::sharedApplication(main);
     let Some(told) = app.delegate() else { return };
     let kind = AsRef::<AnyObject>::as_ref(&*told).class();
+    // The letter for a yes is not the same on every Mac: B with Apple silicon, c with an Intel chip.
+    let yes = Bool::ENCODING;
+    let says = |letters: String| CString::new(letters).expect("only letters");
+    let (safe_says, again_says) = (says(format!("{yes}@:@")), says(format!("{yes}@:@{yes}")));
     // SAFETY: all do what the Mac expects of these names, and take and give what the letters say: an object and its
     // name first, then one or two more objects or a yes, and nothing or a yes back.
     unsafe {
         let kind = std::ptr::from_ref(kind).cast_mut();
         objc2::ffi::class_addMethod(kind, sel!(application:openURLs:), std::mem::transmute::<Opened, Imp>(opened), c"v@:@@".as_ptr());
-        objc2::ffi::class_addMethod(kind, sel!(applicationSupportsSecureRestorableState:), std::mem::transmute::<Safe, Imp>(safe), c"B@:@".as_ptr());
+        objc2::ffi::class_addMethod(kind, sel!(applicationSupportsSecureRestorableState:), std::mem::transmute::<Safe, Imp>(safe), safe_says.as_ptr());
         let name = sel!(applicationShouldHandleReopen:hasVisibleWindows:);
-        objc2::ffi::class_addMethod(kind, name, std::mem::transmute::<Again, Imp>(again), c"B@:@B".as_ptr());
+        objc2::ffi::class_addMethod(kind, name, std::mem::transmute::<Again, Imp>(again), again_says.as_ptr());
     }
     // What it can do is looked at when it is named, so it is named again.
     app.setDelegate(None);
