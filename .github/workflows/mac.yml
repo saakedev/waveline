@@ -22,8 +22,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The newer one first: GitHub has few of the older ones to lend, and their turn may never come.
-        mac: [macos-26, macos-15]
+        # The newest first: xcode-27 is what GitHub calls its Mac with macOS 27. It has few of the older ones to lend,
+        # and their turn may never come.
+        mac: [xcode-27, macos-26, macos-15]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 130
     env:
@@ -45,7 +46,25 @@ jobs:
       # With the rehearsal feature a script presses the keys, and nothing is played aloud.
       - run: cargo build --release --locked -p waveline --features rehearsal
       - run: .github/bundle.sh target/release/waveline target/rehearsal
+      # Made by the script a release makes it with, so that a release has nothing that was not tried here. With a
+      # certificate from Apple, once there is one, it is signed with it and Apple looks at it. It is made before
+      # anything is looked at, so that the other Macs find it when their turn comes to open it.
+      - name: What people download
+        if: ${{ !cancelled() }}
+        env:
+          CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.MAC_APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.MAC_APPLE_PASSWORD }}
+          APPLE_TEAM: ${{ secrets.MAC_APPLE_TEAM }}
+        run: .github/download.sh out 2>&1 | tee seen/bundle.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: Waveline-mac-${{ matrix.mac }}
+          path: out/Waveline-*.dmg
+          retention-days: 14
       - name: Start it and look
+        if: ${{ !cancelled() }}
         # What comes after it is still made when this takes too long.
         timeout-minutes: 70
         run: .github/looks.sh target/rehearsal/Waveline.app seen 2>&1 | tee seen/looks.txt
@@ -64,32 +83,33 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo test -p studio -p stage
         if: ${{ !cancelled() }}
-      # Made by the script a release makes it with, so that a release has nothing that was not tried here. With a
-      # certificate from Apple, once there is one, it is signed with it and Apple looks at it.
-      - name: What people download
-        if: ${{ !cancelled() }}
-        env:
-          CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
-          APPLE_ID: ${{ secrets.MAC_APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.MAC_APPLE_PASSWORD }}
-          APPLE_TEAM: ${{ secrets.MAC_APPLE_TEAM }}
-        run: .github/download.sh out 2>&1 | tee seen/bundle.txt
       - name: Open it the way a person does
         if: ${{ !cancelled() }}
         run: |
-          .github/opens.sh out/Waveline.app seen/opened.png 2>&1 | tee seen/opened.txt || true
+          .github/opens.sh out/Waveline-*.dmg seen/opened.png 2>&1 | tee seen/opened.txt || true
           # And it is heard: it plays a song aloud while the Waveline with the script listens to this Mac.
           REAL="$PWD/out/Waveline.app" .github/looks.sh target/rehearsal/Waveline.app seen aloud 2>&1 | tee seen/aloud.txt
           ! grep -q FAILED seen/opened.txt seen/aloud.txt
+      # A release is made once, on the newest Mac, and people open that one file on all of them. So the older Macs
+      # open the one from the newest too, when it is there by now.
+      - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() && matrix.mac != 'xcode-27' }}
+        continue-on-error: true
+        with:
+          name: Waveline-mac-xcode-27
+          path: newest
+      - name: The download made on the newest Mac opens here too
+        if: ${{ !cancelled() && matrix.mac != 'xcode-27' }}
+        run: |
+          if ! ls newest/Waveline-*.dmg > /dev/null 2>&1; then
+            echo "NOTE: the download made on the newest Mac was not there to open" | tee seen/opened-newest.txt
+            exit 0
+          fi
+          .github/opens.sh newest/Waveline-*.dmg seen/opened-newest.png 2>&1 | tee seen/opened-newest.txt || true
+          ! grep -q FAILED seen/opened-newest.txt
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
           name: seen-app-${{ matrix.mac }}
           path: seen
-          retention-days: 14
-      - uses: actions/upload-artifact@v4
-        if: ${{ always() }}
-        with:
-          name: Waveline-mac-${{ matrix.mac }}
-          path: out/Waveline-*.dmg
           retention-days: 14

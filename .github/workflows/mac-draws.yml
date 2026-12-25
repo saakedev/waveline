@@ -21,10 +21,11 @@ jobs:
     name: Drawing on ${{ matrix.mac }}
     strategy:
       fail-fast: false
-      # One after the other: GitHub has few of these Macs to lend.
+      # One after the other: GitHub has few of these Macs to lend. The newest first: xcode-27 is what GitHub calls its
+      # Mac with macOS 27.
       max-parallel: 1
       matrix:
-        mac: [macos-26, macos-15]
+        mac: [xcode-27, macos-26, macos-15]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 120
     steps:
