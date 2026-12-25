@@ -110,6 +110,30 @@ jobs:
         env:
           SLOW: "1"
         run: .github/draws.sh target/release/bench seen pictures --through "$PWD/angle" 2>&1 | tee seen/pictures.txt
+      # A Mac with Apple silicon runs the half for Intel chips too, when it has Rosetta. There that half draws,
+      # whatever GitHub's Macs with an Intel chip have to draw with.
+      - name: The half for Intel chips, as Rosetta runs it
+        if: ${{ !contains(matrix.mac, 'intel') && hashFiles('seen/no-metal.txt') == '' }}
+        timeout-minutes: 40
+        env:
+          SLOW: "1"
+        run: |
+          if ! arch -x86_64 /usr/bin/true 2> /dev/null; then
+            echo "NOTE: this Mac has no Rosetta, so the half for Intel chips is not tried here" | tee seen/no-rosetta.txt
+            exit 0
+          fi
+          rustup target add x86_64-apple-darwin
+          cargo build --release --locked -p bench --target x86_64-apple-darwin
+          intel="$PWD/target/x86_64-apple-darwin/release/bench"
+          lipo -archs "$intel"
+          if ! "$intel" planet --about --through "$PWD/angle" > seen/about-intel.txt 2>&1; then
+            cat seen/about-intel.txt
+            echo "FAILED: the half for Intel chips does not work through Rosetta"
+            exit 1
+          fi
+          cut -c1-300 seen/about-intel.txt
+          grep -q "Metal" seen/about-intel.txt
+          .github/draws.sh "$intel" seen/intel pictures --through "$PWD/angle" 2>&1 | tee seen/pictures-intel.txt
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
