@@ -239,6 +239,29 @@ written() {
   done | tee "$1/written.txt"
 }
 
+# What the part of the Mac that asks said to itself in the last minutes: why it asked, or why it did not.
+asking() {
+  log show --last 8m --info --debug --style compact --predicate 'subsystem == "com.apple.TCC"' 2> /dev/null |
+    grep -i -E "waveline|AudioCapture|Microphone" | tail -n 400 > "$1/asking.txt"
+  echo "the Mac said $(wc -l < "$1/asking.txt" | tr -d ' ') lines about asking, the last of them:"
+  tail -n 8 "$1/asking.txt" | cut -c1-360
+}
+
+# An answer written where this Mac keeps its answers, for a Mac of GitHub's that never asks: 2 for yes or 0 for no,
+# and then what it is an answer to. A line the Mac has there already is copied, with Waveline's name on it.
+answered() {
+  local value=$1 what
+  shift
+  for what in "$@"; do
+    sudo sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "
+      create temp table one as select * from access where service = 'kTCCServiceMicrophone' limit 1;
+      update one set service = '$what', client = 'dev.saake.Waveline', client_type = 0, auth_value = $value, csreq = null;
+      insert or replace into access select * from one;
+      select 'written for ' || client || ': ' || service || ' ' || auth_value from access
+        where client = 'dev.saake.Waveline' and service = '$what';" 2>&1
+  done
+}
+
 wanted=${*:-first hears allowed playing small song given tv menus wall next beside paper papers kept refused}
 for name in $wanted; do
   home="$seen/$name"
@@ -361,10 +384,20 @@ for name in $wanted; do
       kill "$watching" "$answering" 2> /dev/null
       quiet
       written "$home"
+      asking "$home"
       said hears "may hear"
       said hears "pressed Allow" pressed.txt
       said hears "hears Everything at"
       said hears "hears Microphone at"
+      # A Mac that never asked has nobody to say yes to, and Waveline waits for an answer. On a Mac of GitHub's the
+      # yes is then written where the Mac keeps its answers, so that what comes after still shows whether Waveline
+      # hears there. That the Mac asks has not been seen there, and stays counted above.
+      rm -f "$seen/unasked"
+      if [ -n "${CI:-}" ] && ! grep -q "asks with" "$home/pressed.txt"; then
+        touch "$seen/unasked"
+        echo "NOTE: this Mac never asked, so a yes is written for what comes after"
+        answered 2 kTCCServiceAudioCapture kTCCServiceMicrophone
+      fi
       ;;
     allowed)
       # Opened again after the yes of the visit before: the Mac remembers, and nothing is asked.
@@ -577,6 +610,8 @@ END
           sudo sqlite3 "$whose/Library/Application Support/com.apple.TCC/TCC.db" \
             "delete from access where client = 'dev.saake.Waveline' and service = 'kTCCServiceAudioCapture'" 2>&1
         done
+        # Where the Mac never asks, the no is written too.
+        [ ! -e "$seen/unasked" ] || answered 0 kTCCServiceAudioCapture
       fi
       written "$home"
       plays
@@ -604,7 +639,7 @@ END
       quiet
       written "$home"
       cat "$home/changed.txt"
-      said refused "pressed Don" pressed.txt
+      [ -e "$seen/unasked" ] || said refused "pressed Don" pressed.txt
       said refused "may not hear Everything: Refused"
       # Whether the Mac takes an answer that was written and not pressed is the Mac's business: said, not counted.
       grep -q "hears Everything at" "$home/out.txt" || echo "NOTE: after the answer was changed, refused still did not hear"
@@ -635,6 +670,7 @@ END
           sudo sqlite3 "$whose/Library/Application Support/com.apple.TCC/TCC.db" \
             "delete from access where client = 'dev.saake.Waveline' and service = 'kTCCServiceAudioCapture'" 2>&1
         done
+        [ ! -e "$seen/unasked" ] || answered 2 kTCCServiceAudioCapture
       fi
       open -n -a "$REAL" "$long"
       sleep 10
