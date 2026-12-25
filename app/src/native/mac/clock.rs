@@ -1,6 +1,6 @@
 //! Waveline at the top of a Mac's screen: the menus every app has there, with the shortcuts people know, the songs
 //! that are opened with it from the Finder or dropped on its icon in the Dock, and that icon pressed to get the
-//! window back.
+//! window back. And a small icon of its own up there, on the right, for when its window is closed and it goes on.
 
 use super::super::clock::{Call, Now};
 use crate::app::{Panel, HUB};
@@ -8,8 +8,11 @@ use crate::keys::Do;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, Imp, NSObject, NSObjectProtocol, Sel};
 use objc2::{define_class, msg_send, sel, Encode, MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
-use objc2_foundation::{NSArray, NSString, NSURL};
+use objc2_app_kit::{
+    NSApplication, NSBezierPath, NSColor, NSEventModifierFlags, NSImage, NSLineJoinStyle, NSMenu, NSMenuItem, NSSquareStatusItemLength, NSStatusBar,
+    NSStatusItem,
+};
+use objc2_foundation::{ns_string, NSArray, NSPoint, NSRect, NSSize, NSString, NSURL};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::ffi::CString;
@@ -23,6 +26,31 @@ thread_local! {
     static PICKER: RefCell<Option<Retained<Picker>>> = const { RefCell::new(None) };
     /// The line for the wallpaper, which has a tick while it is there.
     static PAPER: RefCell<Option<Retained<NSMenuItem>>> = const { RefCell::new(None) };
+    /// The icon on the right, with the lines of its menu.
+    static ICON: RefCell<Option<Icon>> = const { RefCell::new(None) };
+}
+
+/// What the icon's menu holds from the top: what a line says and what it asks for. Without a name it is a gap.
+const ICON_LINES: [(&str, Option<Call>); 10] = [
+    ("Open Waveline", Some(Call::Up)),
+    ("", None),
+    ("Play or Pause", Some(Call::Play)),
+    ("Next Song", Some(Call::Next)),
+    ("Next Scene", Some(Call::Scene)),
+    ("", None),
+    ("Living Wallpaper", Some(Call::Backdrop)),
+    ("Small Player", Some(Call::Small)),
+    ("", None),
+    ("Quit Waveline", Some(Call::Quit)),
+];
+/// Its lines are numbered from here, apart from those of the menus on the left.
+const ICON_FROM: isize = 1000;
+
+struct Icon {
+    item: Retained<NSStatusItem>,
+    lines: Vec<(Call, Retained<NSMenuItem>)>,
+    /// What it was told last, so that nothing is said to the Mac twice.
+    now: Option<Now>,
 }
 
 /// How the Mac hands over songs, how it asks whether what it kept of the windows is safe to read, and how it says
@@ -83,6 +111,14 @@ define_class!(
         /// A line was picked. Its number says which.
         #[unsafe(method(pick:))]
         fn pick(&self, line: &NSMenuItem) {
+            if line.tag() >= ICON_FROM {
+                if let Some((_, Some(call))) = ICON_LINES.get((line.tag() - ICON_FROM) as usize) {
+                    #[cfg(feature = "rehearsal")]
+                    println!("picked from the icon: {call:?}");
+                    PICKED.with_borrow_mut(|picked| picked.push_back(call.clone()));
+                }
+                return;
+            }
             let Some((.., Some(means))) = lines().nth(line.tag() as usize) else { return };
             let call = match means {
                 Means::Do(what) => Call::Do(what),
@@ -243,16 +279,37 @@ impl Clock {
             }
         }
         app.setMainMenu(Some(&bar));
+        ICON.set(icon(main, &picker));
         PICKER.set(Some(picker));
         Some(Self { keys: [false; 2] })
     }
 
-    /// The wallpaper has a tick in the menu while it is there.
+    /// The wallpaper has a tick in the menu while it is there, and the icon is there while it is wanted.
     pub fn tell(&self, now: Now) {
         PAPER.with_borrow(|line| {
             if let Some(line) = line.as_ref().filter(|line| (line.state() != 0) != now.backdrop) {
                 line.setState(isize::from(now.backdrop));
             }
+        });
+        ICON.with_borrow_mut(|icon| {
+            let Some(icon) = icon.as_mut().filter(|icon| icon.now.as_ref() != Some(&now)) else { return };
+            if icon.item.isVisible() != now.icon {
+                icon.item.setVisible(now.icon);
+                #[cfg(feature = "rehearsal")]
+                println!("the icon at the top of the screen: {}", now.icon);
+            }
+            for (call, line) in &icon.lines {
+                match call {
+                    Call::Play | Call::Next | Call::Scene => line.setEnabled(now.on),
+                    Call::Backdrop => line.setState(isize::from(now.backdrop)),
+                    _ => {}
+                }
+            }
+            // Pointed at, it says what is on.
+            if let Some(button) = MainThreadMarker::new().and_then(|main| icon.item.button(main)) {
+                button.setToolTip(Some(&NSString::from_str(if now.title.is_empty() { "Waveline" } else { &now.title })));
+            }
+            icon.now = Some(now);
         });
     }
 
@@ -267,6 +324,64 @@ impl Clock {
         }
         calls.into_iter()
     }
+}
+
+/// The icon on the right with its menu, not to be seen until it is wanted.
+fn icon(main: MainThreadMarker, picker: &Retained<Picker>) -> Option<Icon> {
+    let item = NSStatusBar::systemStatusBar().statusItemWithLength(NSSquareStatusItemLength);
+    item.setVisible(false);
+    item.button(main)?.setImage(Some(&mark()));
+    let menu = NSMenu::new(main);
+    // Which lines can be picked is said here, line by line.
+    menu.setAutoenablesItems(false);
+    let mut lines = vec![];
+    for (number, (says, call)) in ICON_LINES.iter().enumerate() {
+        let Some(call) = call else {
+            menu.addItem(&NSMenuItem::separatorItem(main));
+            continue;
+        };
+        // SAFETY: the name is that of what the one here can do, and it lives as long as the menu does.
+        let line = unsafe {
+            let line = NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(main), &NSString::from_str(says), Some(sel!(pick:)), ns_string!(""));
+            line.setTarget(Some(picker));
+            line
+        };
+        line.setTag(ICON_FROM + number as isize);
+        menu.addItem(&line);
+        lines.push((call.clone(), line));
+    }
+    item.setMenu(Some(&menu));
+    Some(Icon { item, lines, now: None })
+}
+
+/// The mark as a Mac wants it up there: black and nothing else, which the Mac turns light or dark as its bar needs.
+/// It is the edge of the mark in the window, at rest.
+fn mark() -> Retained<NSImage> {
+    let draw = block2::RcBlock::new(|place: NSRect| {
+        let path = NSBezierPath::bezierPath();
+        let (wide, high) = (place.size.width, place.size.height);
+        for i in 0..96 {
+            let a = f64::from(i) / 96.0 * std::f64::consts::TAU;
+            let bend = (a * 3.0).sin() * 0.5 + (a * 2.0 - 1.1).sin() * 0.35 + (a * 5.0 + 2.0).sin() * 0.18;
+            let r = 0.37 * wide.min(high) * (1.0 + 0.13 * bend);
+            let at = NSPoint::new(place.origin.x + wide / 2.0 + a.cos() * r, place.origin.y + high / 2.0 + a.sin() * r);
+            if i == 0 {
+                path.moveToPoint(at);
+            } else {
+                path.lineToPoint(at);
+            }
+        }
+        path.closePath();
+        path.setLineWidth(wide.min(high) * 0.09);
+        path.setLineJoinStyle(NSLineJoinStyle::Round);
+        NSColor::blackColor().setStroke();
+        path.stroke();
+        Bool::YES
+    });
+    // Counted from the top, as the window counts.
+    let image = NSImage::imageWithSize_flipped_drawingHandler(NSSize::new(18.0, 18.0), true, &draw);
+    image.setTemplate(true);
+    image
 }
 
 /// The songs that were handed over and have not been taken yet.
