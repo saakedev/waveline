@@ -2,7 +2,7 @@
 # Starts Waveline on a Mac with a script in place of a person, without a sound of its own, and keeps what it showed:
 #   .github/looks.sh out/Waveline.app seen
 # The app has to be built with the rehearsal feature. More words pick single visits: first, hears, allowed, playing,
-# small, song, given, tv, menus, wall, next, beside, refused. One more is only gone on when it is named: aloud,
+# small, song, given, tv, menus, wall, next, beside, paper, refused. One more is only gone on when it is named: aloud,
 # which needs REAL, the Waveline people download, to play while this one listens.
 set -uo pipefail
 
@@ -65,7 +65,7 @@ visit() {
     bad=$((bad + 1))
   fi
   # Every picture that was asked for has to be there, and has to show something.
-  for picture in $(echo "$script" | tr ';' '\n' | awk '$2 == "shot" || $2 == "wall" {print $3}'); do
+  for picture in $(echo "$script" | tr ';' '\n' | awk '$2 == "shot" || $2 == "wall" || $2 == "paper" {print $3}'); do
     picture=$(basename "$picture")
     local lit
     lit=$(sed -n "s|^.*$picture is lit \([0-9.]*\) of 255|\1|p" "$home/out.txt" | tail -1)
@@ -217,7 +217,7 @@ written() {
   done | tee "$1/written.txt"
 }
 
-wanted=${*:-first hears allowed playing small song given tv menus wall next beside refused}
+wanted=${*:-first hears allowed playing small song given tv menus wall next beside paper refused}
 for name in $wanted; do
   home="$seen/$name"
   case $name in
@@ -294,17 +294,17 @@ for name in $wanted; do
       ;;
     wall)
       # The picture in a second window, for a TV: switched on in the settings, and off again. With one screen it is
-      # a window to drag there. It is the second line there, after the small player.
+      # a window to drag there. It is the third line there, after the wallpaper and the small player.
       been wall
-      visit wall 400 "2 key T;$(stir 4 4.75 822 38)5 click 822,38;6.5 shot 0-settings.png;7 move 830,262;8 click 830,262;11 shot 1-main.png;\
-11.2 wall 1-wall.png;11.6 screen $home/screen-1.png;12 state wall;12.4 move 776,262;13 click 776,262;15 shot 2-closed.png;\
+      visit wall 400 "2 key T;$(stir 4 4.75 822 38)5 click 822,38;6.5 shot 0-settings.png;7 move 830,361;8 click 830,361;11 shot 1-main.png;\
+11.2 wall 1-wall.png;11.6 screen $home/screen-1.png;12 state wall;12.4 move 776,361;13 click 776,361;15 shot 2-closed.png;\
 15.2 screen $home/screen-2.png;15.4 state closed;15.6 count wall;15.8 quit"
       said wall "1-wall.png is lit"
       ;;
     beside)
       # A second screen that is made up: the other window goes there by itself and fills it.
       been beside
-      visit beside 600 "0.5 beside 1280x720;1.5 screens;2 key T;$(stir 4 4.75 822 38)5 click 822,38;7 move 830,262;8 click 830,262;12 shot 1-main.png;\
+      visit beside 600 "0.5 beside 1280x720;1.5 screens;2 key T;$(stir 4 4.75 822 38)5 click 822,38;7 move 830,361;8 click 830,361;12 shot 1-main.png;\
 12.2 wall 1-wall.png;12.6 screen $home/screen-1.png $home/screen-2.png;13 state beside;13.4 count beside;13.6 quit"
       said beside "1-wall.png is lit"
       ;;
@@ -467,6 +467,56 @@ END
       cat "$home/profile/saake.dev/Waveline/settings.json"
       echo
       grep -q '"scene":"crowd"' "$home/profile/saake.dev/Waveline/settings.json" || echo "NOTE: next did not keep the crowd as its scene"
+      ;;
+    paper)
+      # The picture behind the icons of the desktop. The window is closed and the picture stays; the app is opened
+      # once more, as pressing its icon in the Dock does, and the window is back; then the picture is taken down.
+      been paper
+      stand="${TMPDIR:-/tmp}/waveline-stand-in"
+      mkdir -p "$home" "$stand"
+      echo "an icon to lie in front of the picture" > "$HOME/Desktop/Waveline was here.txt"
+      # Every window that lies below the usual ones, from front to back: who it belongs to and on which level it is.
+      cat > "$stand/windows.swift" << 'END'
+import CoreGraphics
+import Foundation
+let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+for one in all {
+    let level = one[kCGWindowLayer as String] as? Int ?? 0
+    if level < 0 {
+        let place = one[kCGWindowBounds as String] as? [String: Any] ?? [:]
+        print(level, one[kCGWindowOwnerName as String] ?? "", "|", one[kCGWindowName as String] ?? "", "|", place["Width"] ?? "", place["Height"] ?? "",
+            "| on screen", one[kCGWindowIsOnscreen as String] ?? 0)
+    }
+}
+END
+      swiftc -O "$stand/windows.swift" -o "$stand/windows" 2>&1 | tail -5
+      watch "$home" 8
+      # From outside, as the Finder and the Dock are: the windows are listed while the picture hangs, and when the
+      # window is closed the app is opened once more.
+      (
+        until grep -q "^hung:" "$home/out.txt" 2> /dev/null; do sleep 1; done
+        "$stand/windows" > "$home/windows.txt" 2>&1
+        until grep -q "^closed:" "$home/out.txt" 2> /dev/null; do sleep 1; done
+        sleep 4
+        screencapture -x "$home/only-the-wallpaper.png"
+        open "$app"
+        echo "opened once more"
+      ) > "$home/again.txt" 2>&1 &
+      again=$!
+      size=520x360
+      visit paper 900 "2 key T;4 call backdrop;8 state hung;8.4 paper $home/1-paper.png;12 call close;13 state closed;30 state again;31 call backdrop;\
+34 state down;35 end" -
+      size=900x620
+      kill "$watching" "$again" 2> /dev/null
+      rm -f "$HOME/Desktop/Waveline was here.txt"
+      cat "$home/windows.txt" "$home/again.txt"
+      # One of the windows that lie below the usual ones is Waveline's.
+      said paper "Waveline" windows.txt
+      said paper "hung: seen true, closed false.*backdrop true"
+      said paper "closed: seen false, closed true.*backdrop true"
+      said paper "asked for again"
+      said paper "again: seen true, closed false"
+      said paper "down: .*backdrop false"
       ;;
     refused)
       # Somebody says no to the Mac's question. Waveline says so once and shows the way to where that is changed,
