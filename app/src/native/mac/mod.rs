@@ -3,4 +3,5 @@
 
 pub mod clock;
 pub mod film;
+pub mod ring;
 pub mod window;

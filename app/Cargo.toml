@@ -103,6 +103,10 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
   "std", "objc2-core-foundation", "NSAlert", "NSApplication", "NSButton", "NSColor", "NSColorSpace", "NSControl", "NSEvent", "NSGraphics", "NSImage",
   "NSMenu", "NSMenuItem", "NSResponder", "NSRunningApplication", "NSScreen", "NSView", "NSWindow", "NSWorkspace",
 ] }
+objc2-audio-toolbox = { version = "0.3", default-features = false, features = [
+  "std", "objc2-core-audio-types", "AUComponent", "AudioComponent", "AudioOutputUnit", "AudioUnitProperties",
+] }
+objc2-core-audio-types = { version = "0.3", default-features = false, features = ["std", "CoreAudioBaseTypes"] }
 objc2-foundation = { version = "0.3", default-features = false, features = [
   "std", "objc2-core-foundation", "block2", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSEnumerator", "NSError", "NSGeometry", "NSNotification",
   "NSObject", "NSProcessInfo", "NSString", "NSThread", "NSURL", "NSUserDefaults", "NSValue",
