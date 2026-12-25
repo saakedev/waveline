@@ -37,6 +37,8 @@ pub struct Face {
     awake: f32,
     /// The colour of what is heard.
     now: Color32,
+    /// How far down the message reached in the last picture, when there was one.
+    noted: Option<f32>,
 }
 
 impl Face {
@@ -51,6 +53,7 @@ impl Face {
             read: false,
             awake: 1.0,
             now: Color32::WHITE,
+            noted: None,
         }
     }
 
@@ -79,7 +82,7 @@ impl Face {
         // On the web the start is part of the page itself.
         let shown = if WEB { 0.0 } else { ui.ctx().animate_bool_with_time(parts::id("welcome"), rest && !dark, 0.5) };
         if shown > 0.0 {
-            faded(ui, shown, |ui| welcome::show(app, ui, screen, self.now));
+            faded(ui, shown, |ui| welcome::show(app, ui, screen, self.now, self.noted));
         }
         title(app, ui, screen, dark);
 
@@ -109,7 +112,7 @@ impl Face {
                 faded(ui, seen.max(0.002), |ui| top::tv(app, ui, screen, self.now));
             }
         }
-        asks::note(app, ui, screen);
+        self.noted = asks::note(app, ui, screen);
         if app.dropping {
             asks::drop_here(app, ui, screen, self.now);
         }

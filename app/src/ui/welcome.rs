@@ -1,7 +1,7 @@
 //! The start: one line about what this is, and the ways to begin.
 
 use super::edge_of;
-use super::parts::{chips, edge, glow, lines, press, put, ring, row, shade, text, warmth};
+use super::parts::{chips, edge, glow, id, lines, press, put, ring, row, shade, text, warmth};
 use super::top::LINE;
 use crate::app::{App, Panel, SPOTIFY};
 use crate::icons::Icon;
@@ -17,7 +17,8 @@ const LINES: f32 = 1.8;
 /// Smaller than this it is no headline any more, and is left out.
 const LEAST: f32 = 30.0;
 
-pub fn show(app: &mut App, ui: &Ui, screen: Rect, now: Color32) {
+/// `note` is how far down the message reaches that lies on the window, if there is one.
+pub fn show(app: &mut App, ui: &Ui, screen: Rect, now: Color32, note: Option<f32>) {
     let edge_width = edge_of(screen);
     let small = screen.width() < 760.0;
     if small {
@@ -88,15 +89,18 @@ pub fn show(app: &mut App, ui: &Ui, screen: Rect, now: Color32) {
     // way first, and the lines get as large as what is left.
     let roof = screen.top() + LINE * 2.0;
     let whole = bottom - high - 22.0 - size * LINES >= roof;
+    let (base, size) = if whole { (bottom - high - 22.0, size) } else { (bottom, size.min((bottom - roof) / LINES)) };
+    // A message lies where these words are in a narrow window. They make way for as long as it stays.
+    let free = app.note.is_none() || !note.is_some_and(|note| note > base - size * LINES);
+    let clear = ui.ctx().animate_bool_with_time(id("words"), free, 0.25);
     if whole {
-        text(ui, pos2(left, bottom - high), room.min(420.0), body, SOFT, about);
+        text(ui, pos2(left, bottom - high), room.min(420.0), body, SOFT.gamma_multiply(clear), about);
     }
-    let (bottom, size) = if whole { (bottom - high - 22.0, size) } else { (bottom, size.min((bottom - roof) / LINES)) };
     if size < LEAST {
         return;
     }
     let head = voice(size, 560.0, 118.0, -0.055).line(LINES / 2.0);
-    let from = pos2(left - size * 0.045, bottom);
-    let below = put(ui, from, Align2::LEFT_BOTTOM, head.job("you’re hearing.", WHITE));
-    put(ui, pos2(from.x, below.top()), Align2::LEFT_BOTTOM, head.job("See what", WHITE));
+    let from = pos2(left - size * 0.045, base);
+    let below = put(ui, from, Align2::LEFT_BOTTOM, head.job("you’re hearing.", WHITE.gamma_multiply(clear)));
+    put(ui, pos2(from.x, below.top()), Align2::LEFT_BOTTOM, head.job("See what", WHITE.gamma_multiply(clear)));
 }

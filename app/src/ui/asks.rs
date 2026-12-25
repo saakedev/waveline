@@ -6,8 +6,9 @@ use crate::theme::{film, voice, Voice, BODY, INK, LABEL, SOFT, WHITE};
 use egui::epaint::StrokeKind;
 use egui::{pos2, vec2, Align2, Color32, Rect, Sense, Stroke, Ui};
 
-pub fn note(app: &mut App, ui: &Ui, screen: Rect) {
-    let Some(note) = &app.note else { return };
+/// Shows the message there is, and says how far down it reaches.
+pub fn note(app: &mut App, ui: &Ui, screen: Rect) -> Option<f32> {
+    let note = app.note.as_ref()?;
     // Under the top bar, where it covers neither the name of the song nor what is open beside it.
     let open = app.panel != Panel::None && screen.width() >= 760.0;
     let room = if open { super::panel::place(app, screen).left() } else { screen.width() };
@@ -45,6 +46,7 @@ pub fn note(app: &mut App, ui: &Ui, screen: Rect) {
             app.note = None;
         }
     }
+    Some(area.bottom())
 }
 
 /// While files are held over the window.
