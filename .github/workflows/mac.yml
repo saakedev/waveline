@@ -64,58 +64,20 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo test -p studio -p stage
         if: ${{ !cancelled() }}
-      - name: The certificate, when there is one
-        if: ${{ !cancelled() && env.CERTIFICATE != '' }}
-        env:
-          CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
-        run: |
-          keys=$RUNNER_TEMP/waveline.keychain-db
-          lock=$(uuidgen)
-          security create-keychain -p "$lock" "$keys"
-          security set-keychain-settings -lut 3600 "$keys"
-          security unlock-keychain -p "$lock" "$keys"
-          echo "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
-          security import "$RUNNER_TEMP/certificate.p12" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keys"
-          security set-key-partition-list -S apple-tool:,apple: -k "$lock" "$keys" > /dev/null
-          security list-keychain -d user -s "$keys"
-          rm "$RUNNER_TEMP/certificate.p12"
+      # Made by the script a release makes it with, so that a release has nothing that was not tried here. With a
+      # certificate from Apple, once there is one, it is signed with it and Apple looks at it.
       - name: What people download
         if: ${{ !cancelled() }}
-        run: |
-          cargo build --release --locked -p waveline
-          .github/bundle.sh target/release/waveline out disk 2>&1 | tee seen/bundle.txt
-      - name: Apple looks at it, when there is a certificate
-        if: ${{ !cancelled() && env.CERTIFICATE != '' }}
         env:
+          CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
           APPLE_ID: ${{ secrets.MAC_APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.MAC_APPLE_PASSWORD }}
           APPLE_TEAM: ${{ secrets.MAC_APPLE_TEAM }}
-        run: |
-          xcrun notarytool submit out/Waveline-*.dmg --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM" --wait
-          xcrun stapler staple out/Waveline-*.dmg
+        run: .github/download.sh out 2>&1 | tee seen/bundle.txt
       - name: Open it the way a person does
         if: ${{ !cancelled() }}
         run: |
-          {
-            codesign -dvv out/Waveline.app
-            # What a Mac says to somebody who downloaded it.
-            spctl --assess --type execute --verbose=4 out/Waveline.app || true
-            open -n -a "$PWD/out/Waveline.app" "$PWD/seen/note.wav"
-            sleep 15
-            screencapture -x seen/opened.png
-            pgrep -lx Waveline || echo "FAILED: it is not running"
-            # Asked to quit the way the Dock asks.
-            osascript -e 'tell application id "dev.saake.Waveline" to quit' &
-            sleep 6
-            if pgrep -x Waveline > /dev/null; then
-              echo "FAILED: it did not quit when asked"
-              pkill -x Waveline
-            fi
-            ls -la "$HOME/Library/Application Support/saake.dev/Waveline" && cat "$HOME/Library/Application Support/saake.dev/Waveline/"*.json
-            echo
-            grep -q note.wav "$HOME/Library/Application Support/saake.dev/Waveline/queue.json" || echo "FAILED: the song it was opened with is not in its queue"
-            log show --last 3m --style compact --predicate 'process == "Waveline"' | grep -v "com.apple.xpc\|StateRestoration" | tail -40
-          } 2>&1 | tee seen/opened.txt
+          .github/opens.sh out/Waveline.app seen/opened.png 2>&1 | tee seen/opened.txt || true
           # And it is heard: it plays a song aloud while the Waveline with the script listens to this Mac.
           REAL="$PWD/out/Waveline.app" .github/looks.sh target/rehearsal/Waveline.app seen aloud 2>&1 | tee seen/aloud.txt
           ! grep -q FAILED seen/opened.txt seen/aloud.txt
