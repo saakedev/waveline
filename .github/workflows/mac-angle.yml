@@ -1,0 +1,114 @@
+# The two libraries a Mac draws Waveline through Metal with, built by angle.sh on a Mac of GitHub's: ANGLE at one
+# commit, a half for Macs with Apple silicon and a half for Macs with an Intel chip, joined. They are built once.
+# After that they come out of a cache named after that commit and the script, until one of the two changes.
+name: Mac Metal
+on:
+  push:
+    branches: [mac, main]
+    paths: [.github/angle.sh, .github/workflows/mac-angle.yml]
+  # For a workflow that needs the libraries: it runs this one as a job of its own, and the jobs after that one find
+  # them as the artifact angle-mac.
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  # A newer push ends what an older one began. A workflow that asked for the libraries is left alone.
+  group: mac-angle-${{ contains(github.workflow_ref, 'mac-angle.yml') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ contains(github.workflow_ref, 'mac-angle.yml') }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  libraries:
+    name: The two libraries
+    # GitHub lends its Macs with an Intel chip at once, and those with Apple silicon late or not at all. Either kind
+    # builds both halves.
+    runs-on: macos-26-intel
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: What they are kept under
+        id: name
+        run: echo "key=angle-mac-$(sed -n 's/^ANGLE=\(.\{12\}\).*/\1/p' .github/angle.sh)-${{ hashFiles('.github/angle.sh') }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: kept
+        with:
+          path: angle-mac
+          key: ${{ steps.name.outputs.key }}
+      - name: Build them
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          .github/angle.sh angle
+          mkdir -p angle-mac
+          cp angle/libEGL.dylib angle/libGLESv2.dylib angle/LICENSES.txt angle-mac/
+          du -sh angle/sources
+      - uses: actions/upload-artifact@v4
+        with:
+          name: angle-mac
+          path: angle-mac
+          if-no-files-found: error
+          retention-days: 90
+  # Only when this workflow runs by itself: the bench draws through them on every kind of Mac GitHub has. A Mac
+  # loads only the half for its own chip, so the Macs with an Intel chip are where that half is seen to work.
+  tried:
+    name: Through Metal on ${{ matrix.mac }}
+    needs: libraries
+    if: contains(github.workflow_ref, 'mac-angle.yml')
+    strategy:
+      fail-fast: false
+      # Two at a time, so that the tests of the app keep their Macs. Those with an Intel chip first.
+      max-parallel: 2
+      matrix:
+        mac: [macos-26-intel, macos-15-intel, xcode-27, macos-26, macos-15]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 60
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.2"
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked -p bench
+      - uses: actions/download-artifact@v4
+        with:
+          name: angle-mac
+          path: angle
+      - name: Do they load, and what do they draw with?
+        run: |
+          mkdir -p seen
+          { sw_vers; uname -m; sysctl -n machdep.cpu.brand_string; system_profiler SPDisplaysDataType; } 2>&1 | tee seen/mac.txt
+          # What Metal itself has to draw with on this Mac. On a Mac of GitHub's that can be nothing.
+          echo 'import Metal; print("Metal has", MTLCopyAllDevices().map { $0.name })' | swift - 2>&1 | tee seen/metal.txt
+          libraries="$PWD/angle"
+          bench="$PWD/target/release/bench"
+          codesign --verify --strict --verbose=2 "$libraries"/*.dylib
+          if "$bench" planet --about --through "$libraries" > seen/about.txt 2>&1; then
+            cut -c1-300 seen/about.txt
+            # Through Metal, and through the ANGLE that angle.sh names and no other.
+            grep -q "Metal" seen/about.txt
+            grep -q "git hash: $(sed -n 's/^ANGLE=\(.\{12\}\).*/\1/p' .github/angle.sh)" seen/about.txt
+            # libEGL alone, asked for from somewhere else: it has to find libGLESv2 next to itself.
+            if ! (cd / && "$bench" planet --about --through "$libraries/libEGL.dylib") > seen/about-alone.txt 2>&1; then
+              cat seen/about-alone.txt
+              echo "FAILED: libEGL does not find libGLESv2 next to itself"
+              exit 1
+            fi
+            cut -c1-300 seen/about-alone.txt
+          elif grep -q "could not start with Metal" seen/about.txt && grep -q '^Metal has \[\]$' seen/metal.txt; then
+            cat seen/about.txt
+            echo "NOTE: the libraries load on this Mac, and it has no Metal to draw with" | tee seen/no-metal.txt
+          else
+            cat seen/about.txt
+            echo "FAILED: the libraries do not work on this Mac"
+            exit 1
+          fi
+      - name: Every scene, texture, trail and light once
+        if: ${{ hashFiles('seen/no-metal.txt') == '' }}
+        timeout-minutes: 30
+        env:
+          SLOW: "1"
+        run: .github/draws.sh target/release/bench seen pictures --through "$PWD/angle" 2>&1 | tee seen/pictures.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: metal-${{ matrix.mac }}
+          path: seen
+          retention-days: 14
