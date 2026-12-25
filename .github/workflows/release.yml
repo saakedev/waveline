@@ -1,5 +1,5 @@
 # A new version in Cargo.toml becomes a release by itself: built, tried on a clean Windows, and put on the releases page
-# with what CHANGELOG.md says about it.
+# with what CHANGELOG.md says about it. The download for a Mac follows it there.
 name: Release
 on:
   push:
@@ -13,6 +13,10 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
+    # What the job for the Mac has to know.
+    outputs:
+      new: ${{ steps.version.outputs.new }}
+      name: ${{ steps.version.outputs.name }}
     defaults:
       run:
         shell: bash
@@ -55,3 +59,38 @@ jobs:
           cat .github/ABOUT-A-RELEASE.md >> notes.txt
           name=${{ steps.version.outputs.name }}
           gh release create "v$name" --target "$GITHUB_SHA" --title "Waveline $name: $(cat title.txt)" --notes-file notes.txt Waveline-Setup.exe Waveline-Setup.exe.sha256
+  # The same for a Mac, once the one for Windows is out: made by the script the test on GitHub's Macs makes it with,
+  # opened once, and added to the same release. It is made on the newest Mac GitHub has, which it calls xcode-27, the
+  # way the test makes the one that every older Mac opens too. GitHub has few Macs to lend, and when none is free this
+  # job is called off. "Re-run failed jobs" then runs it alone; running all jobs again would find the release already
+  # out and leave the Mac without one. The release for Windows is there either way.
+  mac:
+    needs: windows
+    if: needs.windows.outputs.new
+    runs-on: xcode-27
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # The oldest Mac it is for: the first that lets one app hear what the others play.
+      MACOSX_DEPLOYMENT_TARGET: "14.2"
+      # A certificate from Apple, once there is one. Without it the app is signed for nobody in particular, and a Mac
+      # asks whoever downloaded it before it opens.
+      SIGN_AS: ${{ secrets.MAC_SIGN_AS }}
+      CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Build it
+        env:
+          CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.MAC_APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.MAC_APPLE_PASSWORD }}
+          APPLE_TEAM: ${{ secrets.MAC_APPLE_TEAM }}
+        run: .github/download.sh out
+      - name: Open it once and ask it to quit
+        run: .github/opens.sh out/Waveline-*.dmg
+      - name: Put it on the releases page
+        run: gh release upload "v${{ needs.windows.outputs.name }}" out/Waveline-*.dmg --clobber
