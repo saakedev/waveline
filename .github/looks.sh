@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Starts Waveline on a Mac with a script in place of a person, without a sound of its own, and keeps what it showed:
 #   .github/looks.sh out/Waveline.app seen
-# The app has to be built with the rehearsal feature. More words pick single visits: first, tv, small, wall, beside,
-# sharp, song, given, playing, hears, allowed, next.
+# The app has to be built with the rehearsal feature. More words pick single visits: first, hears, allowed, playing,
+# small, song, given, tv, wall, next, beside, sharp.
 set -uo pipefail
 
 app=$(cd "$1" && pwd)
@@ -123,17 +123,30 @@ with wave.open(sys.argv[1], "wb") as song:
 END
 }
 
-# Two things play while Waveline listens: the Mac's own player the low note, over and over, and a browser the high one.
+# Three things play while Waveline listens: the Mac's own player the low note, over and over, and a browser and the
+# Mac's film player the high one. Nothing here waits for any of them: a browser that is opened like an app asks for
+# the keychain first, with nobody there to answer, and whoever opened it waits for ever. So it is started as a program.
 plays() {
   (while true; do afplay "$seen/note.wav"; done) &
   playing=$!
-  open -na "Google Chrome" --args --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required "file://$high" \
-    || echo "There is no Chrome here to play the high note."
+  local chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+  if [ -x "$chrome" ]; then
+    "$chrome" --use-mock-keychain --no-first-run --no-default-browser-check --disable-search-engine-choice-screen \
+      --autoplay-policy=no-user-gesture-required "--user-data-dir=${TMPDIR:-/tmp}/waveline-chrome" "file://$high" > /dev/null 2>&1 &
+  else
+    echo "There is no Chrome here to play the high note."
+  fi
+  osascript -e 'tell application "QuickTime Player"' -e "set film to open POSIX file \"$high\"" -e 'play film' -e 'end tell' > "$seen/film.txt" 2>&1 &
+  # Both need a moment before there is anything to hear.
+  sleep 12
+  pgrep -lf "Google Chrome|QuickTime Player" | cut -c1-120 | head -8
+  cat "$seen/film.txt"
 }
 quiet() {
   kill "$playing" 2> /dev/null
   pkill -x afplay
   pkill -x "Google Chrome"
+  pkill -x "QuickTime Player"
 }
 
 # What the whole screen shows every few seconds, taken from here: an app the Finder opened may not look at the screen.
@@ -184,7 +197,7 @@ written() {
   done | tee "$1/written.txt"
 }
 
-wanted=${*:-first tv small wall beside sharp song given playing hears allowed next}
+wanted=${*:-first hears allowed playing small song given tv wall next beside sharp}
 for name in $wanted; do
   home="$seen/$name"
   case $name in
@@ -207,17 +220,20 @@ for name in $wanted; do
       said small "small true, dark false, size \[352, 198\]"
       ;;
     wall)
-      # The picture in a second window, for a TV. With one screen it is a window to drag there.
+      # The picture in a second window, for a TV: switched on in the settings, and off again. With one screen it is
+      # a window to drag there.
       been wall
-      visit wall 400 "2 key T;4 move 803,578;4.5 click 803,578;7 shot 1-main.png;7.2 wall 1-wall.png;7.6 screen $home/screen-1.png;8 state wall;\
-8.5 move 803,578;9 click 803,578;11 shot 2-closed.png;11.2 screen $home/screen-2.png;11.4 state closed;11.6 count wall;11.8 quit"
+      visit wall 400 "2 key T;4 move 822,38;5 click 822,38;7 move 830,163;8 click 830,163;11 shot 1-main.png;11.2 wall 1-wall.png;\
+11.6 screen $home/screen-1.png;12 state wall;12.4 move 776,163;13 click 776,163;15 shot 2-closed.png;15.2 screen $home/screen-2.png;15.4 state closed;\
+15.6 count wall;15.8 quit"
       said wall "1-wall.png is lit"
       ;;
     beside)
       # A second screen that is made up: the other window goes there by itself and fills it.
       been beside
-      visit beside 600 "0.5 beside 1280x720;1.5 screens;2 key T;4 move 803,578;4.5 click 803,578;8 shot 1-main.png;8.2 wall 1-wall.png;\
-8.6 screen $home/screen-1.png $home/screen-2.png;9 state beside;9.4 count beside;9.6 quit"
+      visit beside 600 "0.5 beside 1280x720;1.5 screens;2 key T;4 move 822,38;5 click 822,38;7 move 830,163;8 click 830,163;12 shot 1-main.png;\
+12.2 wall 1-wall.png;12.6 screen $home/screen-1.png $home/screen-2.png;13 state beside;13.4 count beside;13.6 quit"
+      said beside "1-wall.png is lit"
       ;;
     sharp)
       # A made-up screen as sharp as a MacBook's, and the window moved onto it.
@@ -230,9 +246,10 @@ for name in $wanted; do
     song)
       been song
       note
-      visit song 300 "2 drop $seen/note.wav;6 shot 1-song.png;6.2 state song;6.4 move 450,560;7 shot 2-deck.png;7.2 screen $home/screen-2.png;\
-7.4 drop $far/夜に駆ける 밤편지 你好.wav;7.6 drop $far/नमस्ते สวัสดี Привет.wav;7.8 drop $far/مرحبا שלום ← → ♫.wav;8.2 key Q;\
-10 shot 3-queue.png;10.2 count song;10.4 quit"
+      # The controls take a moment to come up once the pointer moves.
+      visit song 300 "2 drop $seen/note.wav;6 shot 1-song.png;6.2 state song;6.4 move 450,560;8.4 shot 2-deck.png;8.6 screen $home/screen-2.png;\
+8.8 drop $far/夜に駆ける 밤편지 你好.wav;9 drop $far/नमस्ते สวัสดี Привет.wav;9.2 drop $far/مرحبا שלום ← → ♫.wav;9.6 key Q;\
+11.6 shot 3-queue.png;11.8 count song;12 quit"
       said song 'on Some("note")'
       ;;
     given)
@@ -280,21 +297,21 @@ update access set auth_value = 2 where client = 'dev.saake.Waveline' and service
       watch "$home"
       tone=
       size=480x480
-      visit allowed 900 "1 hears;2 listen everything;8 state everything;9 listen Google Chrome;15 state chrome;16 key P;18 state spotify;\
-19 listen microphone;24 state microphone;25 hears;26 quit" -
+      visit allowed 900 "1 hears;2 listen everything;8 state everything;9 listen Google Chrome;15 state chrome;15.5 listen QuickTime Player;\
+21.5 state film;22 key P;24 state spotify;25 listen microphone;30 state microphone;31 hears;32 quit" -
       tone=yes
       size=900x620
       kill "$watching" 2> /dev/null
       quiet
       said allowed "hears Everything at"
-      said allowed 'hears App("Google Chrome") at'
       said allowed "hears Microphone at"
       # The button for Spotify asks the ear for the app by the name a Mac knows it by. Nobody plays Spotify here.
       said allowed "nothing of Spotify has sound open"
-      # All of it is loud and low, and the browser alone is quiet and high: one app really is heard by itself.
+      # All of it is loud and low, and the browser or the film player alone is quiet and high: one app really is heard
+      # by itself.
       wrong=$(awk '
         /^hears Everything at/ { now = "all" }
-        /^hears App\("Google Chrome"\) at/ { now = "one" }
+        /^hears App\(/ { now = "one" }
         /^hears Microphone at/ { now = "room" }
         /the loudest/ {
           loud = $6 + 0
@@ -304,7 +321,7 @@ update access set auth_value = 2 where client = 'dev.saake.Waveline' and service
         }
         END {
           if (!all) print "FAILED: allowed never heard everything, loud and low"
-          if (!one) print "FAILED: allowed never heard the browser alone, quiet and high"
+          if (!one) print "FAILED: allowed never heard one app alone, quiet and high"
         }' "$home/out.txt")
       if [ -n "$wrong" ]; then
         echo "$wrong"
