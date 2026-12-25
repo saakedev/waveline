@@ -25,6 +25,9 @@ mod work;
 pub use window::start;
 pub use work::work;
 
+/// A page stays in its tab. It can save a video of itself, and that is all.
+pub const CAN: crate::app::Can = crate::app::Can { starts: false, stays: false, backdrop: false, away: false, small: false, clip: true, lamps: false };
+
 /// Opens an address in another tab.
 pub fn open(address: &str) {
     let _ = js::window().open_with_url_and_target_and_features(address, "_blank", "noopener");

@@ -121,7 +121,9 @@ impl Open {
     /// The window is there to be looked at.
     pub fn in_sight(&self) -> bool {
         let size = self.window.inner_size();
-        !self.around.closed && self.window.is_minimized() != Some(true) && size.width > 0 && size.height > 0
+        // Before it has come up for the first time there is nothing over it yet that would count.
+        let covered = self.shown && self.covered;
+        !self.around.closed && !covered && self.window.is_minimized() != Some(true) && size.width > 0 && size.height > 0
     }
 
     /// Once a round, before anything is drawn.
@@ -135,6 +137,10 @@ impl Open {
         if self.around.look.now() {
             // The picture over the whole screen is not something else.
             self.around.busy = !self.app.show.dark && busy();
+        }
+        #[cfg(target_os = "macos")]
+        {
+            self.app.home.lights = super::super::mac::window::lights(&self.window, f64::from(crate::ui::LINE), self.face.awake());
         }
         self.paper();
         self.empty_room();
@@ -214,6 +220,13 @@ impl Open {
             Call::Given(places) => {
                 self.come_up();
                 self.app.dropped(places.into_iter().filter(|place| place.exists()).collect());
+            }
+            #[cfg(target_os = "macos")]
+            Call::Do(what) => self.app.run(what),
+            #[cfg(target_os = "macos")]
+            Call::Show(panel) => {
+                self.come_up();
+                self.app.panel = panel;
             }
         }
     }

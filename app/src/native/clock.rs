@@ -17,6 +17,12 @@ pub enum Call {
     Before,
     Quit,
     Given(Vec<PathBuf>),
+    /// What a key would do, picked from the menus at the top of a Mac's screen.
+    #[cfg(target_os = "macos")]
+    Do(crate::keys::Do),
+    /// One of the lists, opened from there.
+    #[cfg(target_os = "macos")]
+    Show(crate::app::Panel),
 }
 
 /// What the menu has to know.
@@ -359,13 +365,16 @@ mod platform {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub use super::mac::clock::Clock;
+
 /// Somewhere else there is no such thing yet.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub struct Clock {
     pub keys: [bool; 2],
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 impl Clock {
     pub fn new(_: bool) -> Option<Self> {
         None

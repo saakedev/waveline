@@ -22,7 +22,12 @@ fn main() {
         return;
     }
     if let Err(error) = window::run(given, quiet) {
-        window::excuse(&format!("Waveline could not start: {error}.\n\nIt needs a graphics driver with OpenGL ES 3. Updating the driver usually helps."));
+        let needs = if cfg!(target_os = "macos") {
+            "It needs a Mac with Apple silicon and macOS 14.2 or newer."
+        } else {
+            "It needs a graphics driver with OpenGL ES 3. Updating the driver usually helps."
+        };
+        window::excuse(&format!("Waveline could not start: {error}.\n\n{needs}"));
     }
 }
 

@@ -9,6 +9,9 @@ mod small;
 mod top;
 mod welcome;
 
+#[cfg(target_os = "macos")]
+pub use top::LINE;
+
 use crate::app::{App, Panel};
 use crate::keys;
 use crate::WEB;
@@ -54,6 +57,12 @@ impl Face {
     /// Whether the pointer has nothing to point at.
     pub fn sleeps(&self) -> bool {
         self.awake < 0.02
+    }
+
+    /// How much of the picture belongs to the controls, 0 to 1. The buttons a Mac puts on a window fade with them.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn awake(&self) -> f32 {
+        self.awake
     }
 
     pub fn show(&mut self, app: &mut App, ui: &mut Ui) {

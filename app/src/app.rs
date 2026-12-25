@@ -22,7 +22,8 @@ use studio::hearing::Hearing;
 use studio::show::Show;
 use web_time::{Duration, Instant};
 
-pub const SPOTIFY: &str = "spotify.exe";
+/// What the computer calls Spotify.
+pub const SPOTIFY: &str = if cfg!(target_os = "macos") { "Spotify" } else { "spotify.exe" };
 /// Where the code lives, and where a star is given.
 pub const HUB: &str = "https://github.com/saakedev/waveline";
 
@@ -116,6 +117,27 @@ pub enum Wish {
     /// Ends, and lets the newer one take over.
     Renew,
     Close,
+    /// The top of the window was pressed twice, where the system decides what that does.
+    Bar,
+}
+
+/// What Waveline can do beyond its window on the kind of computer it runs on. What it can't do there is not shown at
+/// all, and no key asks for it.
+pub struct Can {
+    /// Open when somebody signs in.
+    pub starts: bool,
+    /// Go on when its window is closed.
+    pub stays: bool,
+    /// Move behind the icons of the desktop.
+    pub backdrop: bool,
+    /// Take the screen when nobody is there.
+    pub away: bool,
+    /// Become a small player that stays on top.
+    pub small: bool,
+    /// Save a video of the picture, and with that the last thirty seconds.
+    pub clip: bool,
+    /// Light up keyboards and mice.
+    pub lamps: bool,
 }
 
 /// What an installed Waveline does beyond its window, as far as the controls show it. The window keeps it up to date.
@@ -135,6 +157,8 @@ pub struct Home {
     pub updates: bool,
     /// The version of a newer Waveline that is ready to move in.
     pub newer: Option<String>,
+    /// How much of the top of the window, from the left, the buttons of the system take up. Only a Mac has those.
+    pub lights: f32,
 }
 
 pub struct App {

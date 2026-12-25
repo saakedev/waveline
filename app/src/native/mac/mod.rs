@@ -1,0 +1,6 @@
+//! What only a Mac has: a window with three lights in its corner, menus at the top of the screen, and its own ways of
+//! hearing and of playing.
+
+pub mod clock;
+pub mod film;
+pub mod window;
