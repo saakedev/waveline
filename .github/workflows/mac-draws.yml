@@ -22,10 +22,10 @@ jobs:
     strategy:
       fail-fast: false
       # One after the other: GitHub has few of these Macs to lend. The newest first: xcode-27 is what GitHub calls its
-      # Mac with macOS 27.
+      # Mac with macOS 27. The last one has an Intel chip, and comes when the others are done.
       max-parallel: 1
       matrix:
-        mac: [xcode-27, macos-26, macos-15]
+        mac: [xcode-27, macos-26, macos-15, macos-15-intel]
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 120
     steps:
@@ -46,7 +46,8 @@ jobs:
           retention-days: 14
       - name: Every scene, texture, trail and light once
         if: ${{ !cancelled() }}
-        timeout-minutes: 50
+        # Nobody knows yet how fast a Mac with an Intel chip works the dots out, so it gets longer.
+        timeout-minutes: ${{ contains(matrix.mac, 'intel') && 90 || 50 }}
         run: .github/draws.sh target/release/bench seen pictures 2>&1 | tee seen/pictures.txt
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
@@ -54,12 +55,14 @@ jobs:
           name: pictures-${{ matrix.mac }}
           path: seen
           retention-days: 14
+      # Not on the Mac with an Intel chip: counting takes twice as long as drawing everything once, and three Macs
+      # before it have counted what the same code and the same shaders draw.
       - name: The flash limiter holds
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !contains(matrix.mac, 'intel') }}
         timeout-minutes: 60
         run: .github/draws.sh target/release/bench seen flashes 2>&1 | tee seen/flashes.txt
       - uses: actions/upload-artifact@v4
-        if: ${{ always() }}
+        if: ${{ always() && !contains(matrix.mac, 'intel') }}
         with:
           name: flashes-${{ matrix.mac }}
           path: seen/flashes.txt
