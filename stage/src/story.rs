@@ -111,6 +111,11 @@ impl Story {
         frame.travel += dt * (0.12 + frame.energy * 0.9 + frame.bass * 0.35 + frame.drop * 1.3) * (1.0 - frame.tension * 0.45);
     }
 
+    /// Begins at a later part of the song, to try what only comes there.
+    pub fn begin(&mut self, chapters: i64) {
+        self.chapters = Some(chapters);
+    }
+
     /// Nothing plays: time still moves, slowly.
     pub fn rest(&mut self, frame: &mut Frame, dt: f64) {
         self.awake = 0.0;

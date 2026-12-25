@@ -18,6 +18,7 @@ pub mod lights;
 mod limit;
 mod math;
 mod melt;
+pub mod model;
 pub mod scenes;
 pub mod skins;
 pub mod song;

@@ -4,11 +4,12 @@
 use crate::bend::{Bend, Moment};
 use crate::ear::Ear;
 use crate::frame::{ease, Frame};
-use crate::gl::{begun, done, floats, smooth, Gl, Kind, Pair, Program, Target, Texture};
+use crate::gl::{begun, done, floats, smooth, Gl, Kind, Mesh, Pair, Program, Target, Texture};
 use crate::guest::{Company, Guest};
 use crate::lights::{lights, Light, Stops};
 use crate::limit::Limit;
 use crate::melt::Melt;
+use crate::model::{self, Model};
 use crate::scenes::{self, Entry};
 use crate::skins::Skin;
 use crate::story::Story;
@@ -34,6 +35,8 @@ pub trait Scene {
 pub struct Kit {
     pub gl: Gl,
     pub frame: Frame,
+    /// Somebody is feeling spooky: a scene may show its dark side.
+    pub spooky: bool,
     head: f64,
     history: Texture,
     wave: Texture,
@@ -43,6 +46,8 @@ pub struct Kit {
     scene: Option<Target>,
     corner: Option<Target>,
     seen: RefCell<Option<Target>>,
+    /// Models that were handed in from outside, as they came.
+    given: HashMap<&'static str, Vec<u8>>,
 }
 
 impl Kit {
@@ -58,6 +63,7 @@ impl Kit {
         Self {
             gl: gl.clone(),
             frame: Frame::default(),
+            spooky: false,
             head: 0.0,
             history: numbers(glow::RG32F, glow::RG, 64, HISTORY as i32),
             wave: numbers(glow::R32F, glow::RED, 1024, 2),
@@ -67,6 +73,7 @@ impl Kit {
             scene: None,
             corner: None,
             seen: RefCell::new(None),
+            given: HashMap::new(),
         }
     }
 
@@ -183,6 +190,45 @@ impl Kit {
         self.full();
     }
 
+    fn has(&self, name: &str) -> bool {
+        model::built_in(name).is_some() || self.given.contains_key(name)
+    }
+
+    /// A shape that was made in Blender, by its name. None when it has not arrived yet.
+    pub fn model(&self, name: &str) -> Option<Model> {
+        model::built_in(name).or_else(|| self.given.get(name).map(Vec::as_slice)).and_then(Model::read)
+    }
+
+    /// The triangles of a model, on the graphics card. A vertex shader gets `place`, `facing` and `more`, in this order.
+    pub fn mesh(&self, model: &Model) -> Mesh {
+        Mesh::new(&self.gl, &[(3, &model.places), (3, &model.facing), (4, &model.more)], &model.triangles)
+    }
+
+    /// A picture in which what is near hides what is behind it.
+    pub fn deep(&self, width: f64, height: f64) -> Target {
+        Target::deep(&self.gl, width, height)
+    }
+
+    /// From here on what is near hides what is behind it, in a picture made with `deep`. Everything in it starts far away.
+    pub fn hide(&self) {
+        unsafe {
+            self.gl.enable(glow::DEPTH_TEST);
+            self.gl.depth_func(glow::LEQUAL);
+            self.gl.depth_mask(true);
+            self.gl.clear(glow::DEPTH_BUFFER_BIT);
+        }
+    }
+
+    /// Back to drawing everything, whatever is in front of it.
+    pub fn flat(&self) {
+        unsafe { self.gl.disable(glow::DEPTH_TEST) }
+    }
+
+    /// How large the picture is that a scene draws into right now.
+    pub fn room(&self) -> [f64; 2] {
+        self.corner.as_ref().map_or(self.size, Target::size)
+    }
+
     pub fn target(&self, width: f64, height: f64) -> Target {
         Target::new(&self.gl, width, height, Kind::Hdr)
     }
@@ -275,6 +321,8 @@ pub struct Engine {
     textures: HashMap<&'static str, Program>,
     /// Shaders of the engine itself and of textures that are not done yet.
     waiting: Vec<glow::Program>,
+    /// What was asked for last, even if it could not be begun.
+    asked: Option<&'static Entry>,
     clock: f64,
     changing: f64,
     flash: f64,
@@ -321,6 +369,7 @@ impl Engine {
             texture: None,
             textures: HashMap::new(),
             waiting: vec![],
+            asked: None,
             clock: 0.0,
             changing: 1.0,
             flash: 0.0,
@@ -352,6 +401,21 @@ impl Engine {
     /// The picture as the stage made it, before the flash limiter has had its say.
     pub fn drawn(&self) -> Option<&Target> {
         self.rooms.as_ref().filter(|_| self.guarded).map(|rooms| &rooms.shown)
+    }
+
+    /// The models a scene was asked for and cannot begin without. Hand each in with `give`.
+    pub fn wants(&self) -> Vec<&'static str> {
+        self.asked.map_or(vec![], |entry| model::needed(entry.id).iter().copied().filter(|name| !self.kit.has(name)).collect())
+    }
+
+    /// A model that was fetched from somewhere, as it came. What is not a model, or not a whole one, is not kept
+    /// and stays wanted: then the answer is no.
+    pub fn give(&mut self, name: &'static str, bytes: Vec<u8>) -> bool {
+        let whole = Model::read(&bytes).is_some();
+        if whole {
+            self.kit.given.insert(name, bytes);
+        }
+        whole
     }
 
     fn is_on(&self, entry: &Entry) -> bool {
@@ -399,7 +463,12 @@ impl Engine {
     /// Hands the shaders of a scene to the driver, which works on them while the picture goes on.
     /// Only one scene is ever on its way: whatever was coming before is let go, and gives back what it took.
     pub fn begin(&mut self, entry: &'static Entry) {
+        self.asked = Some(entry);
         if self.is_on(entry) || self.next.as_ref().is_some_and(|next| next.entry.id == entry.id) {
+            return;
+        }
+        // A model that has not arrived holds the scene up; `wants` says which.
+        if model::needed(entry.id).iter().any(|name| !self.kit.has(name)) {
             return;
         }
         self.next = None;
@@ -437,6 +506,7 @@ impl Engine {
         self.kit.corner = Some(corner);
         next.scene.draw(&self.kit);
         self.kit.solid();
+        self.kit.flat();
         self.kit.corner = None;
         next.drawn = true;
     }
@@ -514,6 +584,16 @@ impl Engine {
 
     pub fn set_instant(&mut self, value: bool) {
         self.instant = value;
+    }
+
+    /// Whether scenes may show their dark side.
+    pub fn set_spooky(&mut self, spooky: bool) {
+        self.kit.spooky = spooky;
+    }
+
+    /// The part of the song the story is in, counted from nought. Scenes show another side of themselves in each.
+    pub fn set_chapter(&mut self, chapters: i64) {
+        self.story.begin(chapters);
     }
 
     /// Off unless somebody has asked for strobing and read what it can do. The flash limiter steps aside with it.
@@ -612,6 +692,7 @@ impl Engine {
         }
         running.draw(kit);
         kit.solid();
+        kit.flat();
 
         // Old light goes under the new before anything glows, so trails glow too.
         let mut picture = melt.step(stage, dt, self.clock, 0.4 + frame.energy + frame.drop * 2.0, draw).unwrap_or(stage);

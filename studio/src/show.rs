@@ -505,6 +505,9 @@ impl Show {
         if new(|a, b| a.company == b.company) {
             engine.set_company(now.company);
         }
+        if new(|a, b| a.settings.spooky == b.settings.spooky) {
+            engine.set_spooky(now.settings.spooky);
+        }
         if new(|a, b| a.strobe == b.strobe) {
             engine.set_strobe(now.strobe);
         }
