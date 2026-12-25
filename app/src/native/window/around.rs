@@ -191,8 +191,9 @@ impl Open {
                 ("put", _) => {
                     let here = self.window.current_monitor();
                     if let Some(other) = self.window.available_monitors().find(|screen| Some(screen) != here.as_ref()) {
-                        let at = other.position();
-                        self.window.set_outer_position(winit::dpi::PhysicalPosition::new(at.x + 80, at.y + 80));
+                        // Counted the way the screen it goes to counts, which may be sharper than the one it is on.
+                        let at = other.position().to_logical::<f64>(other.scale_factor());
+                        self.window.set_outer_position(winit::dpi::LogicalPosition::new(at.x + 80.0, at.y + 80.0));
                     }
                 }
                 _ => println!(

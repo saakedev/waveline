@@ -4,7 +4,7 @@
 use objc2::msg_send;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject, Bool};
-use objc2_foundation::{NSArray, NSSize, NSString};
+use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSSize, NSString};
 use std::ffi::{c_void, CStr};
 
 extern "C" {
@@ -12,15 +12,48 @@ extern "C" {
     static _dispatch_main_q: c_void;
 }
 
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    /// Asks for every way a screen can be set, the sharp ones as well.
+    static kCGDisplayShowDuplicateLowResolutionModes: *const NSString;
+    fn CGDisplayCopyAllDisplayModes(screen: u32, how: *const c_void) -> *const c_void;
+    fn CGDisplayModeGetWidth(way: *const c_void) -> usize;
+    fn CGDisplayModeGetPixelWidth(way: *const c_void) -> usize;
+    fn CGDisplaySetDisplayMode(screen: u32, way: *const c_void, how: *const c_void) -> i32;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+extern "C" {
+    fn CFArrayGetCount(list: *const c_void) -> isize;
+    fn CFArrayGetValueAtIndex(list: *const c_void, at: isize) -> *const c_void;
+    fn CFRelease(what: *const c_void);
+}
+
 /// Makes one of so many dots, `1280x720`, and with `sharp` after it one that has four dots for each of them.
 pub fn screen(with: &str) {
     match make(with) {
-        Ok((number, taken)) => println!("another screen, {with}: number {number}, settings taken {taken}"),
+        Ok((number, taken, sharp)) => println!("another screen, {with}: number {number}, settings taken {taken}, four dots for one {sharp}"),
         Err(why) => println!("another screen, {with}: {why}"),
     }
 }
 
-fn make(with: &str) -> Result<(u32, bool), &'static str> {
+/// Sets a screen to the way that is so many points wide with four dots for every point. Left alone, a Mac begins a
+/// new screen with as many points as it has dots.
+unsafe fn sharpen(screen: u32, wide: usize) -> bool {
+    let yes = NSNumber::numberWithBool(true);
+    let every: Retained<NSDictionary<NSString, NSNumber>> = NSDictionary::from_slices(&[&*kCGDisplayShowDuplicateLowResolutionModes], &[&*yes]);
+    let ways = CGDisplayCopyAllDisplayModes(screen, Retained::as_ptr(&every).cast());
+    if ways.is_null() {
+        return false;
+    }
+    let mut all = (0..CFArrayGetCount(ways)).map(|at| CFArrayGetValueAtIndex(ways, at));
+    let way = all.find(|way| CGDisplayModeGetWidth(*way) == wide && CGDisplayModeGetPixelWidth(*way) == wide * 2);
+    let set = way.is_some_and(|way| CGDisplaySetDisplayMode(screen, way, std::ptr::null()) == 0);
+    CFRelease(ways);
+    set
+}
+
+fn make(with: &str) -> Result<(u32, bool, bool), &'static str> {
     let mut words = with.split_whitespace();
     let size = words.next().and_then(|size| size.split_once('x'));
     let (wide, high) = size.and_then(|(wide, high)| Some((wide.parse::<u32>().ok()?, high.parse::<u32>().ok()?))).ok_or("it needs a size")?;
@@ -50,6 +83,12 @@ fn make(with: &str) -> Result<(u32, bool), &'static str> {
         let taken: Bool = msg_send![&*screen, applySettings: &*settings];
         let number: u32 = msg_send![&*screen, displayID];
         std::mem::forget(screen);
-        Ok((number, taken.as_bool()))
+        // The ways it can be set are there a moment after it is.
+        let twice = sharp
+            && (0..10).any(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                sharpen(number, wide as usize)
+            });
+        Ok((number, taken.as_bool(), twice))
     }
 }
