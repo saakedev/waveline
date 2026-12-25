@@ -6,7 +6,7 @@
 
 - Price: free. No account, no ads. The source is at https://github.com/saakedev/waveline under the MIT licence.
 - Windows app: a 14 MB installer, built and tested on Windows 11 and not tried on Windows 10. The installer is not code-signed yet, so Windows shows a warning: press More info, then Run anyway. The newest release is at https://github.com/saakedev/waveline/releases/latest.
-- What the Windows app listens to: everything the PC plays, one app alone, or an input such as a line-in. It has native Spotify support: the button Only Spotify follows the Spotify desktop app and nothing else.
+- What the Windows app listens to: everything the PC plays, one app alone, or something plugged in, such as a line input. Plugged-in inputs have only been tested silent so far, not with a real turntable or mixer. It has native Spotify support: the button Only Spotify follows the Spotify desktop app and nothing else.
 - Browser version: in Chrome, Edge and browsers built on them, on a computer, it takes a shared tab, a song file or the microphone. In Firefox, in Safari and on phones it takes song files and the microphone. A web page on a phone cannot hear other apps.
 - The Spotify login on the website is for invited people only. A shared tab and the Windows app need no login.
 - Looks: 5 scenes and 31 skins. Some are dark and only appear when Feeling spooky? is switched on.
