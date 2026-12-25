@@ -76,6 +76,10 @@ The app is not signed yet, so Windows may say it protected your PC. Press **More
 - [Use Waveline with Spotify](https://wavelineapp.com/spotify-visualizer.html): pick **Only Spotify** on Windows, or share the Web Player tab.
 - [Visualize music in your browser](https://wavelineapp.com/visualize-music-online.html): try a song, a YouTube tab or the microphone.
 - [Set up a music-reactive wallpaper](https://wavelineapp.com/music-wallpaper-windows.html): put the planet behind your Windows desktop icons.
+- [Follow YouTube or YouTube Music](https://wavelineapp.com/youtube-music-visualizer.html): share the tab in Chrome or Edge, or let the app listen to your browser.
+- [Put it on a TV or a projector](https://wavelineapp.com/music-visualizer-for-tv.html): a second window with only the picture, and TV mode.
+- [Let it follow a record player](https://wavelineapp.com/music-visualizer-for-record-player.html): the microphone with no cables, or the turntable plugged into the PC.
+- [All guides](https://wavelineapp.com/guides.html), among them a comparison with other free visualizers and the way back to the old Media Player visualizations.
 
 ## It listens to the song
 
