@@ -38,10 +38,12 @@
   <link rel="preload" href="./fonts/MonaSans.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="modulepreload" href="{script}">
   <link rel="modulepreload" href="{glue}">
-  <link rel="preload" href="{program}" as="fetch" type="application/wasm" crossorigin>
   <style>{style}</style>
 </head>
 <body>
+  <!-- The planet as a picture, until the real one is there. The program is asked for after it, being twenty times its size. -->
+  <picture id="still" aria-hidden="true"><source media="(min-aspect-ratio: 1/1)" srcset="{wide} 1387w, {wider} 2080w" sizes="140vh" width="1387" height="960"><img src="{tall}" alt="" width="720" height="1154" fetchpriority="high"></picture>
+  <link rel="preload" href="{program}" as="fetch" type="application/wasm" crossorigin>
   <canvas id="stage" aria-hidden="true"></canvas>
   <div id="shade" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   <main id="start">
