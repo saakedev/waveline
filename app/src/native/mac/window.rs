@@ -41,7 +41,16 @@ fn of(window: &Window) -> Option<Retained<NSWindow>> {
 
 /// Whether the Mac says, right now, that some of the window can be seen.
 pub fn seen(window: &Window) -> bool {
-    of(window).is_some_and(|window| window.occlusionState().contains(NSWindowOcclusionState::Visible))
+    let seen = of(window).is_some_and(|window| window.occlusionState().contains(NSWindowOcclusionState::Visible));
+    // A test says each time the answer changes, since it is only asked about a window that was said to be covered.
+    #[cfg(feature = "rehearsal")]
+    {
+        static SAID: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
+        if SAID.swap(u8::from(seen), std::sync::atomic::Ordering::Relaxed) != u8::from(seen) {
+            println!("said to be covered, and the Mac says it can be seen: {seen}");
+        }
+    }
+    seen
 }
 
 /// What the Mac says about the window, for a test that wants to know why nothing was drawn.
