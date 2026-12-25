@@ -19,7 +19,7 @@
 .headline { width:54%; padding:42px 0 56px; pointer-events:none; }
 .headline>* {pointer-events:auto}
 .journal h1 {font-size:clamp(54px,6.9vw,110px);line-height:.96;letter-spacing:-.04em;font-stretch:111%;font-weight:600;text-wrap:balance;text-shadow:0 3px 40px #000,0 2px 14px #0008;max-width:12em;}
-.headline p { margin-top:30px; max-width:34ch; font-size:clamp(19px,1.6vw,26px); letter-spacing:-.018em; line-height:1.35; color:#eee4d8; text-wrap:pretty; text-shadow:0 2px 14px black; }
+.headline p { margin-top:30px; max-width:34ch; font-size:clamp(19px,1.6vw,26px); letter-spacing:-.018em; line-height:1.5; color:#eee4d8; text-wrap:pretty; text-shadow:0 2px 14px black; }
 .byline, .edition time { font-size:14px; font-weight:550; color:var(--now); display:flex; gap:11px; margin-top:24px; }
 .feature { display:inline-block; margin-top:24px; text-decoration:none; color:var(--now); font-weight:650; }
 .journal h2,.journal h3 {font-weight:560;letter-spacing:-.035em;line-height:1.06;text-wrap:balance;}
@@ -35,7 +35,7 @@
 .story a:hover,.feature:hover {color:var(--white);}
 .story h3 { margin:2em 0 .5em; font-size:clamp(26px,2.4vw,38px); }
 .story h3:first-child {margin-top:0;}
-.story kbd {font:inherit; font-weight:620; border:1px solid var(--line);padding:1px 7px 2px; border-radius:5px; background:#191614;}
+.story kbd {color:var(--white); font:inherit; font-weight:620; border:1px solid var(--line);padding:1px 7px 2px; border-radius:5px; background:#191614;}
 .story .chooser {display:block;padding:44px 0 62px;}
 .chooser h2 {font-size:clamp(28px,2.8vw,46px);}
 .story .chooser>div {max-width:none;}
@@ -54,7 +54,7 @@
 .journal .hero-shot img {box-shadow:none;border-radius:6px;}
 .journal .hero-shot figcaption {margin-top:14px;max-width:65ch;}
 .journal #flash {max-width:72ch;font-size:14px;color:var(--soft);margin:0 0 52px;}
-.continue a {display:flex;justify-content:space-between;gap:15px;align-items:center;padding:18px 0;text-decoration:none;border-bottom:1px solid var(--line);font-size:clamp(20px,2vw,32px);line-height:1.2;letter-spacing:-.02em;}
+.continue a {display:flex;justify-content:space-between;gap:15px;align-items:center;padding:18px 0;text-decoration:none;border-bottom:1px solid var(--line);font-size:clamp(20px,2vw,32px);line-height:1.4;letter-spacing:-.02em;}
 .continue a:first-child {padding-top:4px;}
 .edition {display:grid;grid-template-columns:32% 1fr auto;gap:5%;align-items:center;text-decoration:none;padding:42px 0;border-bottom:1px solid var(--line);}
 .edition h3 {margin:12px 0;font-size:clamp(30px,3.8vw,60px);}
