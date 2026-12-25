@@ -183,7 +183,10 @@ impl Tap {
                 about.setMuteBehavior(CATapMuteBehavior::Unmuted);
                 about.setName(ns_string!("Waveline"));
                 let mut made = kAudioObjectUnknown;
-                if AudioHardwareCreateProcessTap(Some(&about), &mut made) != 0 || made == kAudioObjectUnknown {
+                let done = AudioHardwareCreateProcessTap(Some(&about), &mut made);
+                #[cfg(feature = "rehearsal")]
+                println!("to listen: the tap came back with {done}");
+                if done != 0 || made == kAudioObjectUnknown {
                     return Err(Some(Trouble::Failed));
                 }
                 tap.tap = Some(made);
@@ -209,15 +212,23 @@ impl Tap {
                 .is_some_and(|kind| kind.mFormatID == kAudioFormatLinearPCM && kind.mFormatFlags & kAudioFormatFlagIsFloat != 0 && kind.mBitsPerChannel == 32)
         };
         let rate = value::<f64>(tap.device, kAudioDevicePropertyNominalSampleRate, ANY).filter(|rate| *rate > 0.0);
+        #[cfg(feature = "rehearsal")]
+        println!("to listen: {} lines, all plain {}, at {rate:?} a second", lines.len(), lines.iter().all(plain));
         let (Some(rate), false, true) = (rate, lines.is_empty(), lines.iter().all(plain)) else { return Err(Some(Trouble::Failed)) };
         let mut asks: AudioDeviceIOProcID = None;
         let to = Arc::as_ptr(&tap.heard).cast_mut().cast();
-        if AudioDeviceCreateIOProcID(tap.device, Some(comes), to, NonNull::from(&mut asks)) != 0 || asks.is_none() {
+        let done = AudioDeviceCreateIOProcID(tap.device, Some(comes), to, NonNull::from(&mut asks));
+        #[cfg(feature = "rehearsal")]
+        println!("to listen: somebody to bring the sound came back with {done}");
+        if done != 0 || asks.is_none() {
             return Err(Some(Trouble::Failed));
         }
         tap.asks = asks;
         // Here the Mac asks whoever sits at it, the first time.
-        if AudioDeviceStart(tap.device, asks) != 0 {
+        let done = AudioDeviceStart(tap.device, asks);
+        #[cfg(feature = "rehearsal")]
+        println!("to listen: the start came back with {done}");
+        if done != 0 {
             return Err(Some(Trouble::Failed));
         }
         RATE.store(rate.to_bits(), Ordering::Relaxed);
@@ -422,6 +433,8 @@ unsafe fn around(tap: AudioObjectID) -> Option<AudioObjectID> {
     let mut device = kAudioObjectUnknown;
     // The Mac reads such a list in either of its two ways of writing one.
     let made = AudioHardwareCreateAggregateDevice(&*Retained::as_ptr(&about).cast::<CFDictionary>(), NonNull::from(&mut device));
+    #[cfg(feature = "rehearsal")]
+    println!("to listen: the device around the tap came back with {made}");
     (made == 0 && device != kAudioObjectUnknown).then_some(device)
 }
 
@@ -606,12 +619,16 @@ fn may_listen() -> Option<bool> {
     let answer = block2::RcBlock::new(move |yes: u8| {
         let _ = tell.send(yes != 0);
     });
+    #[cfg(feature = "rehearsal")]
+    println!("to listen: the Mac is asked about what plays");
     // SAFETY: what was found takes a name, nothing, and somebody to tell the answer, who is kept until it is told.
     unsafe {
         type Asks = unsafe extern "C" fn(*const NSString, *const c_void, &block2::Block<dyn Fn(u8)>);
         std::mem::transmute::<usize, Asks>(asks)(plays(), std::ptr::null(), &answer);
     }
     let said = told.recv().ok();
+    #[cfg(feature = "rehearsal")]
+    println!("to listen: the Mac answered {said:?} about what plays");
     YES.store(said == Some(true), Ordering::Relaxed);
     said
 }
@@ -637,12 +654,17 @@ fn may_record() -> Option<bool> {
             let answer = block2::RcBlock::new(move |yes: Bool| {
                 let _ = tell.send(yes.as_bool());
             });
+            #[cfg(feature = "rehearsal")]
+            println!("to listen: the Mac is asked about the microphone");
             // SAFETY: the same part of the Mac, asked the way it is written down.
             unsafe {
                 let knows = AnyClass::get(c"AVCaptureDevice")?;
                 let _: () = msg_send![knows, requestAccessForMediaType: ns_string!("soun"), completionHandler: &*answer];
             }
-            told.recv().ok()
+            let said = told.recv().ok();
+            #[cfg(feature = "rehearsal")]
+            println!("to listen: the Mac answered {said:?} about the microphone");
+            said
         }
         _ => Some(false),
     }
