@@ -222,7 +222,7 @@ impl Tap {
         let mut heard: Vec<f32> = Vec::with_capacity(8192);
         let mut looked = Instant::now();
         #[cfg(feature = "rehearsal")]
-        let (mut loudest, mut count, mut said) = (0.0f32, 0usize, Instant::now());
+        let (mut loudest, mut count, mut waves, mut last, mut said) = (0.0f32, 0usize, 0usize, 0.0f32, Instant::now());
         while (hearer.wanted)() {
             std::thread::sleep(BEAT);
             heard.clear();
@@ -234,9 +234,15 @@ impl Tap {
             {
                 loudest = heard.iter().fold(loudest, |loudest, value| loudest.max(value.abs()));
                 count += heard.len() / 2;
+                // How often the left side comes up through the middle tells one note from another.
+                for left in heard.iter().step_by(2) {
+                    waves += usize::from(last <= 0.0 && *left > 0.0);
+                    last = *left;
+                }
                 if said.elapsed() > Duration::from_secs(1) {
-                    println!("heard {count} moments, the loudest {loudest:.3}");
-                    (loudest, count, said) = (0.0, 0, Instant::now());
+                    let note = waves as f64 * rate() / count.max(1) as f64;
+                    println!("heard {count} moments, the loudest {loudest:.3}, a note of {note:.0}");
+                    (loudest, count, waves, said) = (0.0, 0, 0, Instant::now());
                 }
             }
             if looked.elapsed() > LOOK {
