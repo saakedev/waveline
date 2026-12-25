@@ -6,6 +6,8 @@ const tabs = !!navigator.mediaDevices?.getDisplayMedia && is(/Chrom|Edg/) && !is
 page.toggleAttribute('data-tabs', tabs);
 page.toggleAttribute('data-computers', tabs && is(/Windows|Macintosh|CrOS/));
 page.toggleAttribute('data-windows', is(/Windows/));
+// An iPad calls itself a Mac too. It has a screen to touch, and no Mac has one.
+page.toggleAttribute('data-mac', is(/Macintosh/) && !(navigator.maxTouchPoints > 1));
 
 // Where the planet is goes by what is being read, and its picture is on the page before the program is. Until the
 // program is here to say what is read, this does.

@@ -30,18 +30,19 @@
     <div class="chips">
       <a class="chip" href="https://github.com/saakedev/waveline" aria-label="Star Waveline on GitHub"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.03a9.6 9.6 0 0 1 5 0c1.91-1.3 2.75-1.03 2.75-1.03.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.94.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2z"/></svg><span>Star<span class="wide"> on GitHub</span></span></a>
       <a class="chip get windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe">Download<span class="wide">&nbsp;for Windows</span></a>
+      <a class="chip get mac" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg">Download<span class="wide">&nbsp;for Mac</span></a>
     </div>
   </header>
   <main>
     <article class="read">
       <section>
         <h1>Your music stays with you.</h1>
-        <p class="answer">What you play, share or say into the microphone is turned into light on your own device and never sent anywhere. I do count visits to this website, to know if anybody is here.</p>
+        <p class="answer">The sound you play, share or pick up with the microphone is turned into light on your own device and never sent anywhere. I do count visits to this website, to know if anybody is here.</p>
       </section>
       <section>
         <h2>What gets counted</h2>
         <p>Which page was opened, and the site or link that led to it.</p>
-        <p>Which buttons were pressed: the demo, the download, the star and the links to GitHub, a new look and which one, the planet itself, what you asked it works with, whether it was a tab, the whole computer, a file or the microphone, sending the page to your PC and the Spotify login. Never which song.</p>
+        <p>Which buttons were pressed: the demo, the download and whether it was the one for Windows or for the Mac, the star and the links to GitHub, a new look and which one, the planet itself, what you asked it works with, whether it was a tab, the whole computer, a file or the microphone, sending the page to your PC and the Spotify login. Never which song.</p>
         <p>Roughly how long the picture ran: 1, 5, 15, 30 or 60 minutes.</p>
         <p>The country, the kind of device and browser, its language and the size of its screen.</p>
       </section>
@@ -59,6 +60,13 @@
         <h2>The Windows app</h2>
         <p>There is no counting in the app. Twice a day it asks GitHub whether there is a newer Waveline, and you can switch that off in Settings.</p>
         <p>Everything here can be checked: <a href="./count.js" target="_blank" rel="noopener">this is the whole script that counts</a>.</p>
+      </section>
+      <section>
+        <h2>The Mac app</h2>
+        <p>There is no counting in the Mac app and no login. It records nothing, and it never looks for a newer Waveline.</p>
+        <p>While Waveline is open and the Spotify app plays a song, Waveline asks Spotify’s public address for the cover. This can happen even while you play your own file. It sends the song or episode ID and loads the picture from the address Spotify gives it. Spotify sees which song and the Mac’s internet address. No cookie or account goes with the request. For Apple Music, Waveline makes no online request.</p>
+        <p>The Mac asks before Waveline first listens to the computer’s sound. It asks for the microphone only when you pick it or a plugged-in input. The first time you press play, pause, next, previous or jump to a place in a song, the Mac asks if Waveline can control Spotify or Music.</p>
+        <p>It keeps its settings and the list of your songs on the Mac.</p>
       </section>
     </article>
     <section class="end">

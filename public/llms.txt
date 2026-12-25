@@ -1,18 +1,20 @@
 # Waveline
 
-> Waveline is a free, open-source music visualizer: a Windows app, and a version that runs in the browser at https://wavelineapp.com/. It listens to the sound that is playing and draws a planet of light that moves with it. It is made by Saake.
+> Waveline is a free, open-source music visualizer: an app for Windows, an app for the Mac, and a version that runs in the browser at https://wavelineapp.com/. It listens to the sound that is playing and draws a planet of light that moves with it. It is made by Saake.
 
 ## Facts
 
 - Price: free. No account, no ads. The source is at https://github.com/saakedev/waveline under the MIT licence.
 - Windows app: a 14 MB installer, built and tested on Windows 11 and not tried on Windows 10. The installer is not code-signed yet, so Windows shows a warning: press More info, then Run anyway. The newest release is at https://github.com/saakedev/waveline/releases/latest.
+- Mac app: new in version 1.5. A 14 MB download, Waveline.dmg, for a Mac with Apple silicon (an M1 or newer) and macOS 14.2 or newer. It is not signed with Apple yet, so the Mac refuses to open it the first time: open System Settings, Privacy & Security, scroll down and press Open Anyway. It does not update itself yet: a new version is a new download. So far it has run on one M1 and on GitHub's Macs, not yet with a real Spotify and not yet with a second screen.
 - What the Windows app listens to: everything the PC plays, one app alone, or something plugged in, such as a line input. Plugged-in inputs have only been tested silent so far, not with a real turntable or mixer. It has native Spotify support: the button Only Spotify follows the Spotify desktop app and nothing else.
 - Browser version: in Chrome, Edge and browsers built on them, on a computer, it takes a shared tab, a song file or the microphone. In Firefox, in Safari and on phones it takes song files and the microphone. A web page on a phone cannot hear other apps.
 - The Spotify login on the website is for invited people only. A shared tab and the Windows app need no login.
 - Looks: 5 scenes and 31 skins. Some are dark and only appear when Feeling spooky? is switched on.
-- Only in the Windows app: listening to other apps without sharing anything, a living wallpaper behind the desktop icons, a small player that stays on top, lights for keyboard and mouse.
-- In the app and in the browser: TV mode, and a second window with only the picture for a TV or projector.
-- There is no Mac, Android or iPhone app. Waveline is for watching music: it saves clips of 15 seconds, not whole videos.
+- Only in the apps, not in the browser: listening to other apps without sharing anything, a living wallpaper behind the desktop icons, a small player that stays on top.
+- Only in the Windows app so far: lights for keyboard and mouse, saving the last 30 seconds, starting with the computer, updating itself.
+- TV mode and a second window for a TV or projector are available in the browser and both apps. A second screen has not been tested on the Mac yet.
+- There is no Android or iPhone app. The browser and Windows app can save 15-second clips. The Mac app does not save clips yet.
 - Flashing: Waveline moves fast and can flash. It holds large flashes back, which lowers the risk for people with photosensitive epilepsy but does not remove it. Do not describe it as safe for people with photosensitive epilepsy.
 - Privacy: the sound is turned into light on the device and never sent anywhere. The website counts visits and button presses without cookies: https://wavelineapp.com/privacy.html
 

@@ -7,6 +7,8 @@
   var tabs = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && is(/Chrom|Edg/) && !is(/Android|iPhone|iPad|Firefox/);
   page.toggleAttribute('data-tabs', tabs);
   page.toggleAttribute('data-windows', is(/Windows/));
+  // An iPad calls itself a Mac too. It has a screen to touch, and no Mac has one.
+  page.toggleAttribute('data-mac', is(/Macintosh/) && !(navigator.maxTouchPoints > 1));
 })();
 
 document.addEventListener('DOMContentLoaded', function () {

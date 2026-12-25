@@ -54,7 +54,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 }
 @media (hover: hover) { .lit::before { opacity: 1; } }
 
-html:not([data-tabs]) .tabs, html[data-tabs] .alone, html:not([data-computers]) .computers, html:not([data-windows]) .windows, html[data-windows] .elsewhere { display: none !important; }
+html:not([data-tabs]) .tabs, html[data-tabs] .alone, html:not([data-computers]) .computers, html:not([data-windows]) .windows, html[data-windows] .elsewhere, html:not([data-mac]) .mac, html[data-mac] :is(.elsewhere, .pc) { display: none !important; }
 
 /* The start is one long page over the stage, and the planet behind it changes on the way down. */
 /* What leaves goes at once, and what comes back waits half a second first. However fast a panel is opened and closed,

@@ -15,7 +15,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 :focus-visible { outline: 2px solid var(--white); outline-offset: 3px; border-radius: 6px; }
 [hidden] { display: none !important; }
 /* The same four words as on the start page: what this browser can do decides which buttons there are. */
-html:not([data-tabs]) .tabs, html[data-tabs] .alone, html:not([data-windows]) .windows, html[data-windows] .elsewhere { display: none !important; }
+html:not([data-tabs]) .tabs, html[data-tabs] .alone, html:not([data-windows]) .windows, html[data-windows] .elsewhere, html:not([data-mac]) .mac, html[data-mac] .elsewhere { display: none !important; }
 
 /* ---------- The planet ---------- */
 /* The film may only be moved as far as it was made larger, (--zoom - 1) × 50 of the screen each way: further, and its edge would show. */
