@@ -541,7 +541,7 @@ fn may_hear() -> Option<Option<bool>> {
     // SAFETY: the place is part of every Mac, and what is found in it takes a name and nothing, and gives a number.
     unsafe {
         let asks = *ASKS.get_or_init(|| {
-            let from = dlopen(c"/System/Library/PrivateFrameworks/TCC.framework/TCC".as_ptr(), 1);
+            let from = dlopen(c"/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC".as_ptr(), 1);
             if from.is_null() {
                 0
             } else {
@@ -565,7 +565,7 @@ fn may_hear() -> Option<Option<bool>> {
 fn microphone() -> Option<isize> {
     // SAFETY: the part of the Mac that knows is loaded first, and is asked the way it is written down.
     unsafe {
-        dlopen(c"/System/Library/Frameworks/AVFoundation.framework/AVFoundation".as_ptr(), 1);
+        dlopen(c"/System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation".as_ptr(), 1);
         let knows = AnyClass::get(c"AVCaptureDevice")?;
         Some(msg_send![knows, authorizationStatusForMediaType: ns_string!("soun")])
     }
