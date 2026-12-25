@@ -12,9 +12,13 @@
 //! With `--about` it only says which graphics card draws, and what that one can do. `--names scenes` lists what can be
 //! asked for: scenes, resting, torture, textures, trails, lights or skins.
 //! A Mac draws with the OpenGL of desktops, because it has no other. `--desktop` does the same on any computer.
+//! With `--through folder` a Mac draws with the OpenGL for phones instead, which the two libraries of ANGLE in that
+//! folder turn into Metal.
 //! `--pace 10` takes ten pictures for a second of the song instead of sixty, where every picture takes long.
 
 mod flash;
+#[cfg(target_os = "macos")]
+mod metal;
 mod switch;
 mod torture;
 
@@ -53,6 +57,8 @@ struct Ask {
     flash: bool,
     about: bool,
     desktop: bool,
+    /// The folder with the libraries that turn what is drawn into Metal, on a Mac that is to draw that way.
+    through: Option<String>,
     /// The shortest wait between two keys in pictures, when it is about changing fast.
     switch: Option<u32>,
     guarded: bool,
@@ -89,6 +95,15 @@ impl ApplicationHandler for Ask {
 
 impl Ask {
     fn run(&self, events: &ActiveEventLoop) -> Result<(), Box<dyn Error>> {
+        if let Some(folder) = &self.through {
+            #[cfg(target_os = "macos")]
+            {
+                let through = metal::Through::open(folder)?;
+                return self.draw(&|| through.fresh());
+            }
+            #[cfg(not(target_os = "macos"))]
+            return Err(format!("only a Mac draws through Metal, and {folder} is no use here").into());
+        }
         // Windows only hands out a graphics context for a window, so there is one, and it never shows.
         let hidden = Window::default_attributes().with_visible(false);
         let (window, config) =
@@ -113,6 +128,11 @@ impl Ask {
             let context = display.create_context(&config, &wish)?.make_current(&surface)?;
             std::mem::forget((surface, context));
         }
+        self.draw(&fresh)
+    }
+
+    /// What was asked for, once there is something to draw with.
+    fn draw(&self, fresh: &dyn Fn() -> glow::Context) -> Result<(), Box<dyn Error>> {
         if self.about {
             return about(&fresh());
         }
@@ -125,7 +145,7 @@ impl Ask {
                 out: Some(self.out.as_str()).filter(|out| *out != self.scene),
                 scenes: switch::scenes(&self.scene),
             };
-            return switch::run(&fresh, &ask);
+            return switch::run(fresh, &ask);
         }
         let gl = fresh();
         let (width, height) = self.size;
@@ -367,6 +387,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         flash: args.iter().any(|arg| arg == "--flash"),
         about: args.iter().any(|arg| arg == "--about"),
         desktop: args.iter().any(|arg| arg == "--desktop"),
+        through: Some(flag("--through", "")).filter(|folder| !folder.is_empty()),
         switch: switch.then(|| flag("--every", "3").parse()).transpose()?,
         guarded: !args.iter().any(|arg| arg == "--unguarded"),
         skins: flag("--skins", "own").split(',').map(str::to_string).collect(),
