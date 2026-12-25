@@ -1,6 +1,6 @@
 # How Waveline works
 
-One program in Rust, twice: as an app for Windows, and compiled to WebAssembly as a page.
+One program in Rust, three times: as an app for Windows, as an app for the Mac, and compiled to WebAssembly as a page.
 
 ```
  the computer · one app · whatever is plugged in · a tab · the microphone · a file · a demo
@@ -15,9 +15,10 @@ One program in Rust, twice: as an app for Windows, and compiled to WebAssembly a
 | Folder | |
 | --- | --- |
 | [`studio/`](../studio) | Everything about music that needs no computer to be tested: hearing, beat and tempo, reading a song ahead, the queue, the demos, the director that picks scenes, trips |
-| [`stage/`](../stage) | Draws music as light on any OpenGL ES 3 or WebGL 2 context: scenes, skins, the melt between scenes and the flash limiter. It opens no window and makes no sound |
+| [`stage/`](../stage) | Draws music as light on any OpenGL ES 3 or WebGL 2 context, and on the OpenGL of a Mac: scenes, skins, the melt between scenes and the flash limiter. It opens no window and makes no sound |
 | [`app/src/`](../app/src) | Waveline itself, with its controls. What the app and the page share is directly in here |
 | [`app/src/native/`](../app/src/native), [`app/src/web/`](../app/src/web) | What each of them does its own way: the window, the sound, files, clips |
+| [`app/src/native/mac/`](../app/src/native/mac) | What only a Mac needs, kept apart from the Windows files: [On a Mac](#on-a-mac) |
 | [`web/`](../web) | The page around it: HTML, styles, and `web/build`, which puts it all together |
 | [`bench/`](../bench) | Films scenes, measures them and counts flashes, out of sight |
 
@@ -35,6 +36,19 @@ One program in Rust, twice: as an app for Windows, and compiled to WebAssembly a
 - Shaders compile beside the drawing, and the next scene is prepared while the current one plays, so changing never freezes the picture.
 - Heavy scenes draw fewer pixels when a graphics card cannot keep up (`studio/src/pace.rs`).
 - The controls are drawn with [egui](https://github.com/emilk/egui). On the page they have a canvas of their own and are drawn only as often as there is time for. Every button there has an invisible twin in HTML (`web/mirror.rs`), so that Tab and screen readers find it.
+
+## On a Mac
+
+The same program, built for Apple silicon and for macOS 14.2 or newer.
+
+- **Drawing.** A Mac has no OpenGL ES. Its own OpenGL stops at 4.1, and that has everything the stage uses, so the window asks for it (`kind()` in `native/window.rs`) and `stage/src/gl.rs` changes one line of every shader as it is compiled: `#version 300 es` becomes `#version 410 core`. A Mac also has to be asked before a shader may choose how large its dots are, and makes its bright textures the older way. Nothing else differs: the scenes, the skins and the flash limiter are the same files, and `bench` draws the same pictures.
+- **Why not Metal.** The other way is ANGLE, which turns OpenGL ES into Metal. It would mean two libraries that have to be built, signed and kept up to date with every release, and another way of getting a window than the one Windows uses, to draw pictures that the Mac’s own OpenGL already draws from the same shaders. Apple has called its OpenGL old since 2018 and still ships it in macOS 26. Should that end, ANGLE speaks exactly the OpenGL ES the stage is written in: the lines that open the window change and the two libraries come along, and no scene is touched. So the stage stays written once, for OpenGL ES 3, whichever way a Mac draws it.
+- **Hearing.** `mac/ear.rs` asks the Mac for a tap, which it has had since macOS 14.2: on everything that plays, or on one app alone. No driver is installed, and nobody else hears a difference. The Mac asks whoever sits at it the first time, for the sound only; the older way, ScreenCaptureKit, reaches back to macOS 13 but asks to record the screen as well, and macOS 15 keeps asking that again. The microphone and whatever else is plugged in are asked for only when somebody picks them. After a no, Waveline says so once and shows the way to System Settings (`mac/allow.rs`).
+- **Which song it is** Spotify and Music say themselves, to every app that listens (`mac/desk.rs`), so nothing has to be allowed for it. The cover of a song in Spotify comes from Spotify. Before Waveline first presses play or skip in one of them, the Mac asks.
+- **The window** has the three lights of every Mac window instead of buttons of its own (`mac/window.rs`), and the menus are at the top of the screen with the shortcuts people know (`mac/clock.rs`). Songs opened from the Finder or dropped on the icon in the Dock arrive there too. What Mona Sans cannot write is written with the fonts the Mac itself would pick (`mac/letters.rs`).
+- **The package** is made by `.github/bundle.sh`: `Waveline.app` in a disk image. Without a certificate from Apple it is signed for nobody in particular, and whoever downloads it has to allow it once in System Settings.
+
+It is checked on GitHub’s Macs (`.github/workflows/mac.yml`, `mac-draws.yml`). `.github/looks.sh` starts the packed app with a script in place of a person and brings back what it showed and said; `.github/draws.sh` draws every scene, texture, trail and light and counts flashes. Those Macs work every dot out without a graphics card, so they show that it draws and hears, and never how fast.
 
 ## Flashing
 
