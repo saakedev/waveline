@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Starts Waveline on a Mac with a script in place of a person, without a sound of its own, and keeps what it showed:
 #   .github/looks.sh out/Waveline.app seen
-# The app has to be built with the rehearsal feature. More words pick single visits: first, tv, wall, beside, sharp,
-# song, given, playing, hears, allowed, next.
+# The app has to be built with the rehearsal feature. More words pick single visits: first, tv, small, wall, beside,
+# sharp, song, given, playing, hears, allowed, next.
 set -uo pipefail
 
 app=$(cd "$1" && pwd)
@@ -184,7 +184,7 @@ written() {
   done | tee "$1/written.txt"
 }
 
-wanted=${*:-first tv wall beside sharp song given playing hears allowed next}
+wanted=${*:-first tv small wall beside sharp song given playing hears allowed next}
 for name in $wanted; do
   home="$seen/$name"
   case $name in
@@ -198,6 +198,13 @@ for name in $wanted; do
       visit tv 300 "2 key T;5 key M;8 shot 1-tv.png;8.3 screen $home/screen-1.png;8.5 state tv;9 key Escape;11 shot 2-back.png;\
 11.2 state back;11.5 key F;15 shot 3-full.png;15.2 screen $home/screen-3.png;15.4 state full;16 key F;19 shot 4-window.png;19.2 state window;\
 19.4 count tv;19.6 quit"
+      ;;
+    small)
+      # The small player, which stays over everything else in a corner of the screen.
+      been small
+      visit small 300 "2 key T;3 key W;5 state small;5.2 move 170,100;6 shot 1-small.png;6.3 screen $home/screen-1.png;7 key W;9 state large;\
+9.2 shot 2-large.png;9.4 count small;9.6 quit"
+      said small "small true, dark false, size \[352, 198\]"
       ;;
     wall)
       # The picture in a second window, for a TV. With one screen it is a window to drag there.
