@@ -7,6 +7,9 @@
 //! `--greeting` plays what the start screen moves to, round and round; with `--fingers` somebody strikes the planet eight
 //! times a second.
 //! With `--switch` it changes scenes and skins as fast as a hand can, and then looks whether anything was left behind.
+//! With `--about` it only says which graphics card draws, and what that one can do. `--names scenes` lists what can be
+//! asked for: scenes, resting, torture, textures, trails, lights or skins.
+//! A Mac draws with the OpenGL of desktops, because it has no other. `--desktop` does the same on any computer.
 
 mod flash;
 mod switch;
@@ -15,7 +18,7 @@ mod torture;
 use flash::{small, Judge};
 use glow::HasContext;
 use glutin::config::ConfigTemplateBuilder;
-use glutin::context::{ContextApi, ContextAttributesBuilder, Version};
+use glutin::context::{ContextApi, ContextAttributesBuilder, GlProfile, Version};
 use glutin::display::GetGlDisplay;
 use glutin::prelude::*;
 use glutin::surface::{SurfaceAttributesBuilder, WindowSurface};
@@ -45,6 +48,8 @@ struct Ask {
     out: String,
     speed: bool,
     flash: bool,
+    about: bool,
+    desktop: bool,
     /// The shortest wait between two keys in pictures, when it is about changing fast.
     switch: Option<u32>,
     guarded: bool,
@@ -82,7 +87,13 @@ impl Ask {
         let window = window.ok_or("no window")?;
         let handle = window.window_handle()?.as_raw();
         let display = config.display();
-        let wish = ContextAttributesBuilder::new().with_context_api(ContextApi::Gles(Some(Version::new(3, 0)))).build(Some(handle));
+        // A Mac has no OpenGL for phones. Its own is the kind for desktops, and 4.1 is the newest it will ever be.
+        let wish = if self.desktop || cfg!(target_os = "macos") {
+            ContextAttributesBuilder::new().with_profile(GlProfile::Core).with_context_api(ContextApi::OpenGl(Some(Version::new(4, 1))))
+        } else {
+            ContextAttributesBuilder::new().with_context_api(ContextApi::Gles(Some(Version::new(3, 0))))
+        };
+        let wish = wish.build(Some(handle));
         // SAFETY: the window outlives the context and the surface, which end with this function.
         let fresh = || unsafe { glow::Context::from_loader_function_cstr(|name| display.get_proc_address(name)) };
         unsafe {
@@ -90,6 +101,9 @@ impl Ask {
             let surface = display.create_window_surface(&config, &SurfaceAttributesBuilder::<WindowSurface>::new().build(handle, small, small))?;
             let context = display.create_context(&config, &wish)?.make_current(&surface)?;
             std::mem::forget((surface, context));
+        }
+        if self.about {
+            return about(&fresh());
         }
         if let Some(every) = self.switch {
             let ask = switch::Ask {
@@ -232,6 +246,27 @@ impl Ask {
     }
 }
 
+/// What the graphics card says about itself.
+fn about(gl: &glow::Context) -> Result<(), Box<dyn Error>> {
+    unsafe {
+        for (name, what) in [("OpenGL", glow::VERSION), ("Shaders", glow::SHADING_LANGUAGE_VERSION), ("Card", glow::RENDERER), ("By", glow::VENDOR)] {
+            println!("{name}: {}", gl.get_parameter_string(what));
+        }
+        let mut dots = [0.0; 2];
+        gl.get_parameter_f32_slice(if gl.version().is_embedded { glow::ALIASED_POINT_SIZE_RANGE } else { glow::POINT_SIZE_RANGE }, &mut dots);
+        println!("Dots: {} to {} wide", dots[0], dots[1]);
+        println!("Largest picture: {}", gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE));
+        let mut knows: Vec<&str> = gl.supported_extensions().iter().map(String::as_str).collect();
+        knows.sort_unstable();
+        println!("Knows {}: {}", knows.len(), knows.join(" "));
+        let wrong = gl.get_error();
+        if wrong != glow::NO_ERROR {
+            return Err(format!("OpenGL error {wrong:#x}").into());
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn read(gl: &Gl, from: &Target) -> Vec<u8> {
     let mut dots = vec![0; (from.width * from.height * 4) as usize];
     unsafe {
@@ -261,6 +296,20 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("{file}: {judge}");
         return Ok(());
     }
+    if let Some(kind) = args.iter().position(|arg| arg == "--names").and_then(|i| args.get(i + 1)) {
+        let names: Vec<&str> = match kind.as_str() {
+            "scenes" => SCENES.iter().map(|entry| entry.id).collect(),
+            "resting" => RESTING.iter().map(|entry| entry.id).collect(),
+            "torture" => TORTURE.iter().map(|entry| entry.id).collect(),
+            "textures" => stage::textures::TEXTURES.iter().map(|texture| texture.id).collect(),
+            "trails" => stage::trails::TRAILS.iter().map(|trail| trail.id).collect(),
+            "lights" => stage::lights::lights().iter().map(|light| light.id).collect(),
+            "skins" => SKINS.iter().map(|skin| skin.id).collect(),
+            _ => return Err(format!("there are no {kind}").into()),
+        };
+        println!("{}", names.join(" "));
+        return Ok(());
+    }
     let size = flag("--size", "960x540");
     let (width, height) = size.split_once('x').ok_or("--size takes 960x540")?;
     let switch = args.iter().any(|arg| arg == "--switch");
@@ -281,6 +330,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         out: flag("--out", &scene),
         speed: args.iter().any(|arg| arg == "--speed"),
         flash: args.iter().any(|arg| arg == "--flash"),
+        about: args.iter().any(|arg| arg == "--about"),
+        desktop: args.iter().any(|arg| arg == "--desktop"),
         switch: switch.then(|| flag("--every", "3").parse()).transpose()?,
         guarded: !args.iter().any(|arg| arg == "--unguarded"),
         skins: flag("--skins", "own").split(',').map(str::to_string).collect(),
