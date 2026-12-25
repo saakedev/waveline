@@ -2,6 +2,7 @@
 
 use super::edge_of;
 use super::parts::{chips, edge, glow, lines, press, put, ring, row, shade, text, warmth};
+use super::top::LINE;
 use crate::app::{App, Panel, SPOTIFY};
 use crate::icons::Icon;
 use crate::sound::Source;
@@ -10,6 +11,11 @@ use crate::COMPUTER;
 use egui::epaint::StrokeKind;
 use egui::{pos2, vec2, Align2, Color32, Rect, Stroke, Ui};
 use studio::queue::Kind;
+
+/// How high the two lines of the headline are together, in parts of its size.
+const LINES: f32 = 1.8;
+/// Smaller than this it is no headline any more, and is left out.
+const LEAST: f32 = 30.0;
 
 pub fn show(app: &mut App, ui: &Ui, screen: Rect, now: Color32) {
     let edge_width = edge_of(screen);
@@ -77,10 +83,20 @@ pub fn show(app: &mut App, ui: &Ui, screen: Rect, now: Color32) {
     let bottom = if small { first.top() - 22.0 } else { foot };
     let body = crate::theme::Voice { size: if small { 16.0 } else { 17.0 }, line: 1.5, ..BODY };
     let high = super::parts::size_of(ui, body.wrapped(about, SOFT, room.min(420.0))).y;
-    text(ui, pos2(left, bottom - high), room.min(420.0), body, SOFT, about);
     let size = if small { (screen.width() * 0.145).clamp(30.0, 84.0).min(room / 6.7) } else { (screen.width() * 0.074).clamp(46.0, 140.0).min(room / 6.1) };
-    let head = voice(size, 560.0, 118.0, -0.055).line(0.9);
-    let from = pos2(left - size * 0.045, bottom - high - 22.0);
+    // The two lines stay under the name of the app. A low window has no room for all of it: there the sentence gives
+    // way first, and the lines get as large as what is left.
+    let roof = screen.top() + LINE * 2.0;
+    let whole = bottom - high - 22.0 - size * LINES >= roof;
+    if whole {
+        text(ui, pos2(left, bottom - high), room.min(420.0), body, SOFT, about);
+    }
+    let (bottom, size) = if whole { (bottom - high - 22.0, size) } else { (bottom, size.min((bottom - roof) / LINES)) };
+    if size < LEAST {
+        return;
+    }
+    let head = voice(size, 560.0, 118.0, -0.055).line(LINES / 2.0);
+    let from = pos2(left - size * 0.045, bottom);
     let below = put(ui, from, Align2::LEFT_BOTTOM, head.job("you’re hearing.", WHITE));
     put(ui, pos2(from.x, below.top()), Align2::LEFT_BOTTOM, head.job("See what", WHITE));
 }
