@@ -1,0 +1,53 @@
+# What the Mac version does on a real Mac of GitHub's, which nobody here has: it is built, it draws everything out of
+# sight, and what it drew and said comes back to look at.
+name: Mac
+on:
+  push:
+    branches: [mac]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  draws:
+    name: Drawing on ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-26]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Which Mac this is
+        run: |
+          mkdir -p seen
+          { sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; system_profiler SPDisplaysDataType; } 2>&1 | tee seen/mac.txt
+      - run: cargo build --release --locked -p bench
+      - name: What the graphics card says
+        run: target/release/bench --about 2>&1 | tee seen/card.txt
+      - name: Every scene, texture, trail and light once
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        run: .github/draws.sh target/release/bench seen pictures 2>&1 | tee seen/pictures.txt
+      - name: How long a picture takes
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        run: .github/draws.sh target/release/bench seen speed 2>&1 | tee seen/speed.txt
+      - name: Changing scenes as fast as a hand can
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: .github/draws.sh target/release/bench seen switching 2>&1 | tee seen/switching.txt
+      - name: The flash limiter holds
+        if: ${{ !cancelled() }}
+        timeout-minutes: 40
+        run: .github/draws.sh target/release/bench seen flashes 2>&1 | tee seen/flashes.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: seen-${{ matrix.mac }}
+          path: seen
+          retention-days: 14
