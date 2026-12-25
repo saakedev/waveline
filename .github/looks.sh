@@ -330,7 +330,9 @@ update access set auth_value = 2 where client = 'dev.saake.Waveline' and service
       ;;
     playing)
       # Spotify calls out which song is on, and Waveline shows it. There is no Spotify here: an app that only bears
-      # its name stands in, and a small program calls out in its place.
+      # its name stands in, and a small program calls out in its place. It calls while the Finder is in front, as
+      # somebody does who picks the next song in another app: a Mac keeps such calls back from whoever is behind,
+      # unless they ask for them at once.
       been playing
       stand="${TMPDIR:-/tmp}/waveline-stand-in"
       mkdir -p "$home" "$stand/Spotify.app/Contents/MacOS"
@@ -363,17 +365,27 @@ let about: [String: Any] = [
 ]
 for _ in 0..<60 {
     DistributedNotificationCenter.default().postNotificationName(
-        Notification.Name("com.spotify.client.PlaybackStateChanged"), object: nil, userInfo: about, deliverImmediately: true)
+        Notification.Name("com.spotify.client.PlaybackStateChanged"), object: nil, userInfo: about, deliverImmediately: false)
     print("called out")
     Thread.sleep(forTimeInterval: 4)
 }
 END
       swiftc -O "$stand/calls.swift" -o "$stand/calls" 2>&1 | tail -5
-      "$stand/calls" > "$home/called.txt" 2>&1 &
+      (
+        for n in $(seq 1 100); do
+          sleep 2
+          osascript -e 'tell application "Finder" to activate' \
+            -e 'tell application "System Events" to get name of first process whose frontmost is true' 2>&1
+          # Not before Waveline is there, and behind.
+          [ "$n" = 5 ] && "$stand/calls" > "$home/called.txt" 2>&1 &
+        done > "$home/front.txt"
+      ) &
       calling=$!
       visit playing 400 "2 key T;10 move 450,560;11 shot 1-playing.png;11.2 state playing;11.4 screen $home/screen-1.png;12 quit"
       kill "$calling" 2> /dev/null
+      pkill -f "waveline-stand-in/calls"
       pkill -f "waveline-stand-in/Spotify.app"
+      echo "in front meanwhile: $(sort "$home/front.txt" | uniq -c | tr '\n' ' ')"
       said playing 'on Some("A song")'
       ;;
     next)

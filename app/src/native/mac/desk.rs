@@ -6,12 +6,14 @@
 use super::super::pictures;
 use super::next_order;
 use crate::playing::{Cover, Press, Song};
-use block2::RcBlock;
+use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
+use objc2::{define_class, msg_send, sel, AnyThread};
 use objc2_app_kit::NSRunningApplication;
-use objc2_foundation::{NSDictionary, NSDistributedNotificationCenter, NSNotification, NSNumber, NSString};
+use objc2_foundation::{
+    NSDictionary, NSDistributedNotificationCenter, NSNotification, NSNotificationSuspensionBehavior, NSNumber, NSObject, NSObjectProtocol, NSString,
+};
 use std::process::Command;
-use std::ptr::NonNull;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -104,20 +106,47 @@ pub fn run(inbox: &Receiver<Press>, tell: impl Fn(Option<&str>, Option<Song>)) {
     }
 }
 
+define_class!(
+    // SAFETY: an object without anything of its own has nothing that could go wrong when it is made or let go.
+    #[unsafe(super(NSObject))]
+    #[name = "WavelineListens"]
+    struct Listens;
+
+    impl Listens {
+        /// An app called out what it plays. Only what the note says is read, and kept where any thread may look.
+        #[unsafe(method(said:))]
+        fn said(&self, note: &NSNotification) {
+            let name = note.name().to_string();
+            let Some(which) = APPS.iter().position(|app| app.calls == name) else { return };
+            let said = note.userInfo().and_then(|about| read(&about));
+            SAID.lock().unwrap_or_else(PoisonError::into_inner)[which] = said;
+        }
+    }
+
+    unsafe impl NSObjectProtocol for Listens {}
+);
+
 /// From now on what the apps call out is kept. The Mac brings it where the windows are looked after, whoever asked.
 fn listen() {
     let center = NSDistributedNotificationCenter::defaultCenter();
-    for (which, app) in APPS.iter().enumerate() {
-        let heard = RcBlock::new(move |note: NonNull<NSNotification>| {
-            // SAFETY: the Mac hands over a note that is there for as long as this runs.
-            let said = unsafe { note.as_ref() }.userInfo().and_then(|about| read(&about));
-            SAID.lock().unwrap_or_else(PoisonError::into_inner)[which] = said;
-        });
-        // SAFETY: what is called only reads the note and keeps what it says in a place any thread may use.
-        let listener = unsafe { center.addObserverForName_object_queue_usingBlock(Some(&NSString::from_str(app.calls)), None, None, &heard) };
-        // It listens for as long as Waveline runs.
-        std::mem::forget(listener);
+    // SAFETY: made the way every such object is.
+    let listens: Retained<Listens> = unsafe { msg_send![Listens::alloc(), init] };
+    for app in &APPS {
+        // A Mac keeps such calls back from an app that is not in front, until it is in front again. Waveline is
+        // looked at while the next song is picked somewhere else, so it asks for every call at once.
+        // SAFETY: the one who listens has what is called, and is never let go.
+        unsafe {
+            center.addObserver_selector_name_object_suspensionBehavior(
+                &listens,
+                sel!(said:),
+                Some(&NSString::from_str(app.calls)),
+                None,
+                NSNotificationSuspensionBehavior::DeliverImmediately,
+            );
+        }
     }
+    // It listens for as long as Waveline runs.
+    std::mem::forget(listens);
 }
 
 /// What an app said, in its own words: `Name`, `Artist`, `Player State` and so on. Nothing when it has stopped.
