@@ -591,6 +591,18 @@ impl Open {
             self.fit();
         }
         self.engine.step(at, dt);
+        if self.picture.is_none() && self.engine.bare() {
+            // Before the first scene is ready the stage draws nothing, and the window is black rather than whatever the
+            // graphics card had lying there.
+            let gl = self.engine.gl();
+            // SAFETY: the window's own picture of the context that is current.
+            unsafe {
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+                gl.disable(glow::SCISSOR_TEST);
+                gl.clear_color(0.0, 0.0, 0.0, 1.0);
+                gl.clear(glow::COLOR_BUFFER_BIT);
+            }
+        }
         self.app.update(&mut self.engine);
         let from = match &self.picture {
             Some(picture) => (Some(picture.fbo), [picture.width, picture.height]),

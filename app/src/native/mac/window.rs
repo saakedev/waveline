@@ -55,6 +55,10 @@ pub fn lights(window: &Window, line: f64, strength: f32) -> f32 {
     let [Some(close), Some(small), Some(zoom)] = all else { return 0.0 };
     let (first, size) = (close.frame(), zoom.frame().size);
     let step = small.frame().origin.x - first.origin.x;
+    // Before the window has been up once the Mac has not laid them out, and they are where they are on every Mac.
+    if step <= 0.0 || size.width <= 0.0 {
+        return (LEFT + 20.0 * 2.0 + 14.0) as f32;
+    }
     // The row they stand in, and the strip at the top of the window that row lies in. Both belong to the Mac. If it
     // ever builds its windows another way, the lights stay where it puts them and only their place is told.
     // SAFETY: only asks which view they are in.
@@ -69,7 +73,7 @@ pub fn lights(window: &Window, line: f64, strength: f32) -> f32 {
     if full {
         return 0.0;
     }
-    let Some(strip) = strip.filter(|_| step > 0.0 && line * 2.0 >= size.height) else {
+    let Some(strip) = strip.filter(|_| line * 2.0 >= size.height) else {
         return (zoom.frame().origin.x + size.width) as f32;
     };
     // They stand in the middle of their strip, so the strip is made twice as high as they should be low.

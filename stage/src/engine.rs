@@ -355,6 +355,11 @@ impl Engine {
         self.rooms.as_ref().filter(|_| self.guarded).map(|rooms| &rooms.shown)
     }
 
+    /// Whether no scene is on yet, so that nothing is drawn.
+    pub fn bare(&self) -> bool {
+        self.on.is_none()
+    }
+
     fn is_on(&self, entry: &Entry) -> bool {
         self.on.as_ref().is_some_and(|(on, _)| on.id == entry.id)
     }
