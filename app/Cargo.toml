@@ -101,8 +101,8 @@ block2 = "0.6"
 egui_system_font_provider = "0.38.1"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
-  "std", "objc2-core-foundation", "NSAlert", "NSApplication", "NSButton", "NSColor", "NSColorSpace", "NSControl", "NSEvent", "NSGraphics", "NSImage",
-  "NSMenu", "NSMenuItem", "NSResponder", "NSRunningApplication", "NSScreen", "NSView", "NSWindow", "NSWorkspace",
+  "std", "objc2-core-foundation", "NSAlert", "NSApplication", "NSButton", "NSCell", "NSColor", "NSColorSpace", "NSControl", "NSEvent", "NSGraphics",
+  "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSRunningApplication", "NSScreen", "NSView", "NSWindow", "NSWindowRestoration", "NSWorkspace",
 ] }
 objc2-audio-toolbox = { version = "0.3", default-features = false, features = [
   "std", "objc2-core-audio-types", "AUComponent", "AudioComponent", "AudioOutputUnit", "AudioUnitProperties",

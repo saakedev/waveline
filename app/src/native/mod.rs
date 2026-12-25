@@ -36,7 +36,7 @@ pub mod window;
 pub const CAN: crate::app::Can = crate::app::Can {
     starts: cfg!(windows),
     stays: cfg!(windows),
-    backdrop: cfg!(windows),
+    backdrop: cfg!(any(windows, target_os = "macos")),
     away: cfg!(windows),
     small: cfg!(any(windows, target_os = "macos")),
     clip: cfg!(windows),

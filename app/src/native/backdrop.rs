@@ -515,8 +515,12 @@ mod platform {
 #[cfg(all(windows, feature = "rehearsal"))]
 pub use platform::pretend;
 
+#[cfg(target_os = "macos")]
+#[path = "mac/paper.rs"]
+mod platform;
+
 /// Somewhere else there is no such thing yet.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 mod platform {
     use super::Area;
     use glutin::{config::Config, context::PossiblyCurrentContext};
@@ -545,13 +549,6 @@ mod platform {
         false
     }
 
-    /// A Mac knows how much of a screen is free, wallpaper or not.
-    #[cfg(target_os = "macos")]
-    pub fn room(at: [i32; 2]) -> Option<Area> {
-        super::super::mac::window::room(at)
-    }
-
-    #[cfg(not(target_os = "macos"))]
     pub fn room(_: [i32; 2]) -> Option<Area> {
         None
     }

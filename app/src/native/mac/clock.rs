@@ -1,5 +1,6 @@
-//! Waveline at the top of a Mac's screen: the menus every app has there, with the shortcuts people know, and the songs
-//! that are opened with it from the Finder or dropped on its icon in the Dock.
+//! Waveline at the top of a Mac's screen: the menus every app has there, with the shortcuts people know, the songs
+//! that are opened with it from the Finder or dropped on its icon in the Dock, and that icon pressed to get the
+//! window back.
 
 use super::super::clock::{Call, Now};
 use crate::app::{Panel, HUB};
@@ -19,11 +20,15 @@ thread_local! {
     static PICKED: RefCell<VecDeque<Call>> = const { RefCell::new(VecDeque::new()) };
     /// Who the menus tell. A menu does not keep it alive, so it stays for as long as Waveline runs.
     static PICKER: RefCell<Option<Retained<Picker>>> = const { RefCell::new(None) };
+    /// The line for the wallpaper, which has a tick while it is there.
+    static PAPER: RefCell<Option<Retained<NSMenuItem>>> = const { RefCell::new(None) };
 }
 
-/// How the Mac hands over songs, and how it asks whether what it kept of the windows is safe to read.
+/// How the Mac hands over songs, how it asks whether what it kept of the windows is safe to read, and how it says
+/// that the icon in the Dock was pressed while Waveline was running.
 type Opened = unsafe extern "C-unwind" fn(&AnyObject, Sel, &AnyObject, &NSArray<NSURL>);
 type Safe = unsafe extern "C-unwind" fn(&AnyObject, Sel, &AnyObject) -> Bool;
+type Again = unsafe extern "C-unwind" fn(&AnyObject, Sel, &AnyObject, Bool) -> Bool;
 
 /// Songs the Finder or the Dock handed over. They can arrive before there is a window.
 static GIVEN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
@@ -37,6 +42,10 @@ enum Means {
     Play,
     Next,
     Quit,
+    /// The picture behind the icons of the desktop, on or off.
+    Paper,
+    /// The window, wherever it went.
+    Up,
     /// A page of where the code lives, in the browser.
     Page(&'static str),
     /// What every app on a Mac does the same way, by the name the Mac knows it by.
@@ -80,6 +89,8 @@ define_class!(
                 Means::Play => Call::Play,
                 Means::Next => Call::Next,
                 Means::Quit => Call::Quit,
+                Means::Paper => Call::Backdrop,
+                Means::Up => Call::Up,
                 Means::Page(page) => return crate::here::open(&format!("{HUB}{page}")),
                 Means::Usual(_) | Means::App(_) => return,
             };
@@ -135,6 +146,7 @@ fn menus() -> [(&'static str, Vec<Line>); 6] {
                 GAP,
                 ("TV Mode", "", &[], Some(Means::Do(Do::Dark))),
                 ("Small Player", "", &[], Some(Means::Do(Do::Small))),
+                ("Living Wallpaper", "", &[], Some(Means::Paper)),
                 ("Enter Full Screen", "f", &[Held::Command, Held::Control], Some(Means::Usual(sel!(toggleFullScreen:)))),
             ],
         ),
@@ -143,6 +155,8 @@ fn menus() -> [(&'static str, Vec<Line>); 6] {
             vec![
                 ("Minimize", "m", COMMAND, Some(Means::Usual(sel!(performMiniaturize:)))),
                 ("Zoom", "", &[], Some(Means::Usual(sel!(performZoom:)))),
+                GAP,
+                ("Waveline", "0", COMMAND, Some(Means::Up)),
                 GAP,
                 ("Bring All to Front", "", &[], Some(Means::App(sel!(arrangeInFront:)))),
             ],
@@ -214,6 +228,9 @@ impl Clock {
                     }
                 }
                 menu.addItem(&line);
+                if matches!(means, Means::Paper) {
+                    PAPER.set(Some(line));
+                }
             }
             let top = NSMenuItem::new(main);
             top.setSubmenu(Some(&menu));
@@ -229,7 +246,14 @@ impl Clock {
         Some(Self { keys: [false; 2] })
     }
 
-    pub fn tell(&self, _: Now) {}
+    /// The wallpaper has a tick in the menu while it is there.
+    pub fn tell(&self, now: Now) {
+        PAPER.with_borrow(|line| {
+            if let Some(line) = line.as_ref().filter(|line| (line.state() != 0) != now.backdrop) {
+                line.setState(isize::from(now.backdrop));
+            }
+        });
+    }
 
     pub fn say(&self, _: &str) {}
 
@@ -257,24 +281,36 @@ unsafe extern "C-unwind" fn opened(_: &AnyObject, _: Sel, _: &AnyObject, places:
     GIVEN.lock().unwrap_or_else(PoisonError::into_inner).extend(places);
 }
 
+/// The icon in the Dock was pressed while Waveline was running, or it was opened once more: the window comes up,
+/// wherever it went. That is the way back when it was closed and only the wallpaper stayed.
+unsafe extern "C-unwind" fn again(_: &AnyObject, _: Sel, _: &AnyObject, _: Bool) -> Bool {
+    #[cfg(feature = "rehearsal")]
+    println!("asked for again");
+    PICKED.with_borrow_mut(|picked| picked.push_back(Call::Up));
+    // The Mac has nothing left to do about it.
+    Bool::NO
+}
+
 /// Whatever a Mac kept of the windows from last time is safe to read.
 unsafe extern "C-unwind" fn safe(_: &AnyObject, _: Sel, _: &AnyObject) -> Bool {
     Bool::YES
 }
 
-/// Teaches the one the Mac tells about the app to take songs. It is the window library's own, which knows nothing of
-/// files, and has to learn it before the Mac has anything to tell.
+/// Teaches the one the Mac tells about the app to take songs and to bring the window back. It is the window library's
+/// own, which knows nothing of either, and has to learn it before the Mac has anything to tell.
 pub fn listen() {
     let Some(main) = MainThreadMarker::new() else { return };
     let app = NSApplication::sharedApplication(main);
     let Some(told) = app.delegate() else { return };
     let kind = AsRef::<AnyObject>::as_ref(&*told).class();
-    // SAFETY: both do what the Mac expects of these names, and take and give what the letters say: an object and its
-    // name first, then one or two more objects, and nothing or a yes back.
+    // SAFETY: all do what the Mac expects of these names, and take and give what the letters say: an object and its
+    // name first, then one or two more objects or a yes, and nothing or a yes back.
     unsafe {
         let kind = std::ptr::from_ref(kind).cast_mut();
         objc2::ffi::class_addMethod(kind, sel!(application:openURLs:), std::mem::transmute::<Opened, Imp>(opened), c"v@:@@".as_ptr());
         objc2::ffi::class_addMethod(kind, sel!(applicationSupportsSecureRestorableState:), std::mem::transmute::<Safe, Imp>(safe), c"B@:@".as_ptr());
+        let name = sel!(applicationShouldHandleReopen:hasVisibleWindows:);
+        objc2::ffi::class_addMethod(kind, name, std::mem::transmute::<Again, Imp>(again), c"B@:@B".as_ptr());
     }
     // What it can do is looked at when it is named, so it is named again.
     app.setDelegate(None);
