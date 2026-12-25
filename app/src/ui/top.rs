@@ -80,12 +80,16 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect) {
     let left = (screen.left() + edge).max(app.home.lights + 12.0);
     let mark = Rect::from_center_size(pos2(left + 24.0, LINE), Vec2::splat(54.0));
     face.mark.show(app, ui, mark);
-    put(ui, pos2(mark.right() + 10.0, LINE), Align2::LEFT_CENTER, voice(25.0, 640.0, 112.0, -0.02).job("Waveline", WHITE));
+    // A page has no window, and a Mac brings the buttons for one itself.
+    let own = !WEB && !MAC;
+    // Where the buttons of the window stand on the right, the narrowest window has no room for the name beside
+    // Settings. The mark stays.
+    if !own || screen.width() >= 420.0 {
+        put(ui, pos2(mark.right() + 10.0, LINE), Align2::LEFT_CENTER, voice(25.0, 640.0, 112.0, -0.02).job("Waveline", WHITE));
+    }
 
     let mut x = screen.right();
     let buttons = [(Icon::Close, "Close"), (Icon::Maximize, "Maximize or restore"), (Icon::Minimize, "Minimize")];
-    // A page has no window, and a Mac brings the buttons for one itself.
-    let own = !WEB && !MAC;
     if !own {
         x += 36.0 - edge - 22.0;
     }
