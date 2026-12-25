@@ -14,6 +14,7 @@ The app for Windows updates itself. On a Mac a new version is a new download. Th
 
 - Waveline for the Mac. It is for Macs with Apple silicon, an M1 or anything newer, on macOS 14.2 or newer. It hears whatever the Mac plays, or Spotify alone, with nothing else to install, and shows the name and cover of the song. It plays your own songs and puts the planet behind your desktop icons, on every screen. The menu bar, the small player, a second screen and the TV are there too. [How to open it the first time](https://github.com/saakedev/waveline#on-a-mac).
 - Not on a Mac yet: starting with the Mac, updating itself, saving clips, taking the screen when you walk away, and glowing keyboards.
+- It is brand new. It has run on one M1 and on GitHub's Macs, not yet with a real Spotify and not yet with a second screen. [Tell me](https://github.com/saakedev/waveline/issues/new/choose) what breaks.
 
 **Better**
 

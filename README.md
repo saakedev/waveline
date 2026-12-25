@@ -74,7 +74,7 @@ The app is not signed yet, so Windows may say it protected your PC. Press **More
 
 ### On a Mac
 
-Waveline for the Mac is new. It needs a Mac with Apple silicon, which is an M1 or anything newer, and macOS 14.2 or newer.
+Waveline for the Mac is new. It needs a Mac with Apple silicon, which is an M1 or anything newer, and macOS 14.2 or newer. So far it has run on one M1 and on GitHub's Macs, not yet with a real Spotify and not yet with a second screen.
 
 Get `Waveline.dmg` from [the latest release](https://github.com/saakedev/waveline/releases/latest), open it and drag Waveline into Applications.
 
