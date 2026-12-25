@@ -523,6 +523,8 @@ impl Open {
         }
         let app = &self.app;
         wall.glow.run(&wall.window, |ui| {
+            #[cfg(target_os = "macos")]
+            super::mac::letters::first(ui);
             let screen = ui.max_rect();
             crate::ui::title(app, ui, screen, true);
         });
@@ -654,7 +656,11 @@ impl Open {
             self.app.dropped(places);
         }
         let (app, face) = (&mut self.app, &mut self.face);
-        self.glow.run(&self.window, |ui| face.show(app, ui));
+        self.glow.run(&self.window, |ui| {
+            #[cfg(target_os = "macos")]
+            super::mac::letters::first(ui);
+            face.show(app, ui);
+        });
         self.glow.paint(&self.window);
         self.wishes();
         if let Some(grip) = self.grip {
