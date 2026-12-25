@@ -4,5 +4,6 @@
 pub mod allow;
 pub mod clock;
 pub mod film;
+pub mod letters;
 pub mod ring;
 pub mod window;
