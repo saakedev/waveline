@@ -28,6 +28,11 @@ pub fn looks(looks: WindowAttributes) -> WindowAttributes {
     looks.with_decorations(true).with_titlebar_transparent(true).with_title_hidden(true).with_fullsize_content_view(true).with_theme(Some(Theme::Dark))
 }
 
+/// The other window keeps the frame every window of a Mac has, to drag it to a TV by, and it is as dark as the picture.
+pub fn beside(looks: WindowAttributes) -> WindowAttributes {
+    looks.with_theme(Some(Theme::Dark))
+}
+
 /// The window as the Mac knows it.
 fn of(window: &Window) -> Option<Retained<NSWindow>> {
     let Ok(RawWindowHandle::AppKit(handle)) = window.window_handle().map(|handle| handle.as_raw()) else { return None };

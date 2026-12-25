@@ -425,7 +425,12 @@ impl Open {
             .with_inner_size(LogicalSize::new(960.0, 540.0))
             .with_window_icon(Some(icon()?))
             .with_fullscreen(other.map(|monitor| Fullscreen::Borderless(Some(monitor))));
+        #[cfg(target_os = "macos")]
+        let looks = super::mac::window::beside(looks);
         let window = events.create_window(looks)?;
+        // The same colours as in the first window, on a screen that could show stronger ones.
+        #[cfg(target_os = "macos")]
+        super::mac::window::settle(&window);
         let handle = window.window_handle()?.as_raw();
         let size = window.inner_size();
         let display = self.config.display();
