@@ -8,6 +8,7 @@ pub mod ear;
 mod js;
 mod letters;
 mod mirror;
+mod models;
 mod music;
 mod notes;
 pub mod pads;
