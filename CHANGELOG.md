@@ -8,6 +8,13 @@ The numbers say how much is new:
 
 The app updates itself. The page has no number, it is always the newest.
 
+## Next
+
+**Better**
+
+- The Crowd is all new. Dark figures in front of the stage lights, and you stand right among them. They dance to your song: the drum is in their knees, the snare brings their hands together, and on the drop every arm goes up.
+- Nobody in the Crowd turns round and stares at you any more. Feeling spooky? Then a few still do, slowly.
+
 ## 1.3: Plug anything in
 
 **New**

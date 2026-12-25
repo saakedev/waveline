@@ -2,6 +2,8 @@
 
 The app and the page contain the typeface [Mona Sans](app/fonts/LICENSE), under the SIL Open Font License, and these Rust packages. The text of each licence comes with the package.
 
+The people in the Crowd are built from two bodies of the [Human Base Meshes](https://download.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip) bundle of Blender Studio, version 1.4.1, by Dan Ulrich. The bundle is in the public domain (CC0). Their hair and clothes are made by the scripts in `models/`.
+
 | Package | Licence |
 | --- | --- |
 | [accesskit](https://github.com/AccessKit/accesskit) 0.25.2 | MIT OR Apache-2.0 |
