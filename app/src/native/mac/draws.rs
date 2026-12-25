@@ -13,13 +13,17 @@ use glutin::surface::{GlSurface, SwapInterval};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{msg_send, Encoding, RefEncode};
-use objc2_foundation::NSArray;
+use objc2_foundation::{ns_string, NSArray};
 use std::error::Error;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::marker::PhantomData;
 use std::mem::size_of;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
+use std::ptr::NonNull;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use winit::event_loop::ActiveEventLoop;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Window, WindowAttributes};
@@ -171,15 +175,19 @@ unsafe fn library(file: &Path) -> Result<*mut c_void, Box<dyn Error>> {
 /// A function of EGL, as the kind of function it is asked for as. The name goes without its first three letters:
 /// ANGLE has it as `eglName`, as `EGL_Name` or as both.
 unsafe fn find<F: Copy>(library: *mut c_void, name: &str) -> Result<F, Box<dyn Error>> {
-    assert_eq!(size_of::<F>(), size_of::<*mut c_void>());
     for whole in [format!("egl{name}"), format!("EGL_{name}")] {
-        let whole = CString::new(whole)?;
-        let found = dlsym(library, whole.as_ptr());
-        if !found.is_null() {
-            return Ok(std::mem::transmute_copy(&found));
+        if let Some(found) = own(library, &CString::new(whole)?) {
+            return Ok(found);
         }
     }
     Err(format!("ANGLE has no egl{name}").into())
+}
+
+/// A function of a library by its name, as the kind of function it is asked for as, where the library has it.
+unsafe fn own<F: Copy>(library: *mut c_void, name: &CStr) -> Option<F> {
+    assert_eq!(size_of::<F>(), size_of::<*mut c_void>());
+    let found = dlsym(library, name.as_ptr());
+    (!found.is_null()).then(|| std::mem::transmute_copy(&found))
 }
 
 /// Where ANGLE's libraries lie: in the app, beside the program. A test names another place, or says `no` to have the
@@ -241,6 +249,131 @@ unsafe fn named(colours: *const Colours) -> String {
     Retained::from_raw(CGColorSpaceCopyName(colours)).map_or("without a name".into(), |name| name.to_string())
 }
 
+type Told = unsafe extern "C" fn(*mut c_void, *const c_void, *const c_void, u64, *mut u64, *mut c_void) -> i32;
+
+/// What says when a screen begins a picture, and how it is told which screen is meant.
+struct Link {
+    link: *mut c_void,
+    follow: unsafe extern "C" fn(*mut c_void, u32) -> i32,
+}
+
+// SAFETY: the Mac lets a link be told things from any thread, and this one is never let go.
+unsafe impl Send for Link {}
+// SAFETY: as above.
+unsafe impl Sync for Link {}
+
+/// The link, once it was asked for, and nothing inside where the Mac gave none.
+static LINK: OnceLock<Option<Link>> = OnceLock::new();
+/// How many pictures the screen has begun, and a way to wait for the next one.
+static BEAT: (Mutex<u64>, Condvar) = (Mutex::new(0), Condvar::new());
+/// The beat the last picture was shown on.
+static SHOWN: AtomicU64 = AtomicU64::new(0);
+/// Whether the Mac's own OpenGL was last told to wait for the screen. There the waiting belongs to what draws and not
+/// to the place it draws on, so this is one for all of them, and whoever shows a picture says it before.
+static WAITS: AtomicBool = AtomicBool::new(true);
+/// How many times in a row the screen's beat did not come.
+static MISSED: AtomicU32 = AtomicU32::new(0);
+/// How many pictures were held back, and the number of the screen whose beat they were held to.
+static HELD: AtomicU32 = AtomicU32::new(0);
+static FOLLOWED: AtomicU32 = AtomicU32::new(0);
+
+/// The Mac's own OpenGL is asked to hold a picture back until the screen shows the next one. On the one Mac it was
+/// measured on, with Apple's chips and macOS 27, it did not: a hundred pictures a second for a screen that shows sixty,
+/// which only makes the Mac warm. So the Mac is asked to say every time a screen begins a picture, and no picture is
+/// begun before that. Metal needs none of this: the layer it draws on waits by itself. A test can ask for none of it.
+fn beat() {
+    LINK.get_or_init(|| {
+        if cfg!(feature = "rehearsal") && std::env::var_os("WAVELINE_TEST_UNHELD").is_some() {
+            return None;
+        }
+        // SAFETY: every call is made the way the Mac writes it down, and the link is never let go.
+        let link = unsafe { link() };
+        #[cfg(feature = "rehearsal")]
+        println!("the screen says when it begins a picture: {}", link.is_some());
+        link
+    });
+}
+
+/// The calls for it are as old as this OpenGL, and Apple has said that they will go one day. So they are looked for by
+/// name: a Mac that no longer has them holds nothing back, which is how it was before.
+unsafe fn link() -> Option<Link> {
+    let video = dlopen(c"/System/Library/Frameworks/CoreVideo.framework/CoreVideo".as_ptr(), NOW_FOR_ALL);
+    if video.is_null() {
+        return None;
+    }
+    let make: unsafe extern "C" fn(*mut *mut c_void) -> i32 = own(video, c"CVDisplayLinkCreateWithActiveCGDisplays")?;
+    let tell: unsafe extern "C" fn(*mut c_void, Told, *mut c_void) -> i32 = own(video, c"CVDisplayLinkSetOutputCallback")?;
+    let begin: unsafe extern "C" fn(*mut c_void) -> i32 = own(video, c"CVDisplayLinkStart")?;
+    let follow = own(video, c"CVDisplayLinkSetCurrentCGDisplay")?;
+    let mut link = std::ptr::null_mut();
+    let runs = make(&raw mut link) == 0 && !link.is_null() && tell(link, told, std::ptr::null_mut()) == 0 && begin(link) == 0;
+    runs.then_some(Link { link, follow })
+}
+
+/// Called by the Mac, on a thread of its own, as the screen begins a picture.
+unsafe extern "C" fn told(_: *mut c_void, _: *const c_void, _: *const c_void, _: u64, _: *mut u64, _: *mut c_void) -> i32 {
+    if let Ok(mut beats) = BEAT.0.lock() {
+        *beats += 1;
+        BEAT.1.notify_all();
+    }
+    0
+}
+
+impl Link {
+    /// The beat that counts is the one of the screen the window is on: a TV has its own, and so has a faster screen.
+    fn turn(&self, view: NonNull<c_void>) {
+        // SAFETY: the view belongs to a window that is open, and each is asked what every one of its kind can be asked.
+        let screen: Option<u32> = unsafe {
+            let view: &AnyObject = view.cast().as_ref();
+            let window: Option<Retained<AnyObject>> = msg_send![view, window];
+            let screen: Option<Retained<AnyObject>> = window.and_then(|window| msg_send![&*window, screen]);
+            let about: Option<Retained<AnyObject>> = screen.and_then(|screen| msg_send![&*screen, deviceDescription]);
+            let number: Option<Retained<AnyObject>> = about.and_then(|about| msg_send![&*about, objectForKey: ns_string!("NSScreenNumber")]);
+            number.map(|number| msg_send![&*number, unsignedIntValue])
+        };
+        if let Some(screen) = screen.filter(|screen| FOLLOWED.swap(*screen, Ordering::Relaxed) != *screen) {
+            // SAFETY: the link is there, and the number is one the Mac gave a moment ago.
+            unsafe { (self.follow)(self.link, screen) };
+        }
+    }
+}
+
+/// No picture is begun before the screen has begun to show the last one. Where the Mac's OpenGL waits by itself, the
+/// screen has begun its next picture by now and nothing is added.
+fn hold(view: NonNull<c_void>) {
+    let Some(Some(link)) = LINK.get() else { return };
+    if !WAITS.load(Ordering::Relaxed) {
+        return;
+    }
+    // A screen that is off begins no pictures, and neither does a Mac without one. So nothing waits for long, and
+    // after three waits in vain the next hundred pictures wait for nothing before it is tried again.
+    let missed = MISSED.load(Ordering::Relaxed);
+    if missed >= 3 {
+        MISSED.store(if missed >= 102 { 2 } else { missed + 1 }, Ordering::Relaxed);
+        return;
+    }
+    // A window is moved to another screen now and then, so twice a second is often enough to ask.
+    if HELD.fetch_add(1, Ordering::Relaxed).is_multiple_of(32) {
+        link.turn(view);
+    }
+    let Ok(mut beats) = BEAT.0.lock() else { return };
+    let until = Instant::now() + Duration::from_millis(50);
+    let mut came = true;
+    while *beats == SHOWN.load(Ordering::Relaxed) {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            came = false;
+            break;
+        }
+        match BEAT.1.wait_timeout(beats, left) {
+            Ok((again, _)) => beats = again,
+            Err(_) => return,
+        }
+    }
+    SHOWN.store(*beats, Ordering::Relaxed);
+    MISSED.store(if came { 0 } else { missed + 1 }, Ordering::Relaxed);
+}
+
 /// Which way is taken, with what it takes to make more places to draw on.
 pub enum Config {
     Apple(glutin::config::Config),
@@ -289,13 +422,10 @@ pub struct Surface<Kind> {
 }
 
 enum Way {
-    Apple(glutin::surface::Surface<glutin::surface::WindowSurface>),
+    /// The view is kept for the screen it is on, which is the one a picture waits for.
+    Apple { surface: glutin::surface::Surface<glutin::surface::WindowSurface>, view: NonNull<c_void> },
     /// The layer is kept for as long as ANGLE draws into it.
-    Metal {
-        angle: Angle,
-        surface: *mut c_void,
-        _layer: Retained<AnyObject>,
-    },
+    Metal { angle: Angle, surface: *mut c_void, _layer: Retained<AnyObject> },
 }
 
 impl Config {
@@ -316,8 +446,9 @@ impl Display {
         let [width, height] = wish.size;
         let way = match (self, config) {
             (Self::Apple(display), Config::Apple(config)) => {
+                let RawWindowHandle::AppKit(view) = wish.handle else { return Err("no view".into()) };
                 let wish = glutin::surface::SurfaceAttributesBuilder::<glutin::surface::WindowSurface>::new().build(wish.handle, width, height);
-                Way::Apple(display.create_window_surface(config, &wish)?)
+                Way::Apple { surface: display.create_window_surface(config, &wish)?, view: view.ns_view }
             }
             // ANGLE asks the layer how large it is, so nobody has to say.
             (Self::Metal(angle), _) => {
@@ -353,7 +484,7 @@ impl Display {
 impl PossiblyCurrentContext {
     pub fn make_current<Kind>(&self, surface: &Surface<Kind>) -> Result<(), Box<dyn Error>> {
         match (self, &surface.way) {
-            (Self::Apple(context), Way::Apple(surface)) => Ok(context.make_current(surface)?),
+            (Self::Apple(context), Way::Apple { surface, .. }) => Ok(context.make_current(surface)?),
             // SAFETY: both were made by this ANGLE and are still there.
             (Self::Metal(angle), Way::Metal { surface, .. }) => match unsafe { (angle.current)(angle.display, *surface, *surface, angle.context) } {
                 0 => Err(angle.failed("draw there")),
@@ -367,7 +498,7 @@ impl PossiblyCurrentContext {
 impl<Kind> Surface<Kind> {
     /// The Mac's own OpenGL has to be told. ANGLE asks the layer before every picture.
     pub fn resize(&self, context: &PossiblyCurrentContext, width: NonZeroU32, height: NonZeroU32) {
-        if let (Way::Apple(surface), PossiblyCurrentContext::Apple(context)) = (&self.way, context) {
+        if let (Way::Apple { surface, .. }, PossiblyCurrentContext::Apple(context)) = (&self.way, context) {
             surface.resize(context, width, height);
         }
     }
@@ -376,7 +507,10 @@ impl<Kind> Surface<Kind> {
     /// one wherever this is asked.
     pub fn set_swap_interval(&self, context: &PossiblyCurrentContext, interval: SwapInterval) -> Result<(), Box<dyn Error>> {
         match (&self.way, context) {
-            (Way::Apple(surface), PossiblyCurrentContext::Apple(context)) => Ok(surface.set_swap_interval(context, interval)?),
+            (Way::Apple { surface, .. }, PossiblyCurrentContext::Apple(context)) => {
+                WAITS.store(matches!(interval, SwapInterval::Wait(_)), Ordering::Relaxed);
+                Ok(surface.set_swap_interval(context, interval)?)
+            }
             (Way::Metal { angle, .. }, _) => {
                 let wait = i32::from(matches!(interval, SwapInterval::Wait(_)));
                 // SAFETY: a number for the display this place belongs to.
@@ -391,7 +525,11 @@ impl<Kind> Surface<Kind> {
 
     pub fn swap_buffers(&self, context: &PossiblyCurrentContext) -> Result<(), Box<dyn Error>> {
         match (&self.way, context) {
-            (Way::Apple(surface), PossiblyCurrentContext::Apple(context)) => Ok(surface.swap_buffers(context)?),
+            (Way::Apple { surface, view }, PossiblyCurrentContext::Apple(context)) => {
+                surface.swap_buffers(context)?;
+                hold(*view);
+                Ok(())
+            }
             // SAFETY: the place was made by this ANGLE and is still there.
             (Way::Metal { angle, surface, .. }, _) => match unsafe { (angle.swap)(angle.display, *surface) } {
                 0 => Err(angle.failed("show the picture")),
@@ -466,10 +604,11 @@ pub unsafe fn start(
     let Config::Apple(apple) = &config else { return Err("no way to draw".into()) };
     let display = config.display();
     let surface = display.create_window_surface(&config, &wish)?;
-    let Way::Apple(place) = &surface.way else { return Err("no way to draw".into()) };
+    let Way::Apple { surface: place, .. } = &surface.way else { return Err("no way to draw".into()) };
     // A Mac has no OpenGL for phones: its own is the kind for desktops, and 4.1 is the newest it has.
     let asked = ContextAttributesBuilder::new().with_context_api(ContextApi::OpenGl(Some(Version::new(4, 1)))).build(Some(handle));
     let context = PossiblyCurrentContext::Apple(apple.display().create_context(apple, &asked)?.make_current(place)?);
+    beat();
     let names = [display.names(), display.names()];
     said(&names[0]);
     Ok((config, surface, context, names))
