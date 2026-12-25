@@ -74,6 +74,8 @@ jobs:
         run: .github/looks.sh target/rehearsal/Waveline.app seen 2>&1 | tee seen/looks.txt
       - name: Where the Mac's settings say what Waveline may do
         if: ${{ !cancelled() }}
+        # On one Mac this once stood still for more than an hour, and what comes after it was never done.
+        timeout-minutes: 5
         run: |
           for place in Privacy_AudioCapture Privacy_Microphone; do
             open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?$place"
