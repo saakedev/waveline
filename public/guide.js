@@ -37,9 +37,12 @@ document.addEventListener('DOMContentLoaded', function () {
       });
     }
   }
-  // A phone can't run the app, but it can hand this page to the computer that can.
+  // A phone can't run the app, but it can hand this page to the computer that can. Where a page can neither share nor
+  // copy, the link is left to do what it says: it opens a letter to oneself.
   document.querySelectorAll('[data-do=send]').forEach(function (button) {
-    button.addEventListener('click', function () {
+    button.addEventListener('click', function (event) {
+      if (!navigator.share && !navigator.clipboard) return;
+      event.preventDefault();
       var said = button.querySelector('[data-send]') || button;
       var copy = function () {
         var wrote = navigator.clipboard ? navigator.clipboard.writeText(location.href) : Promise.reject();
