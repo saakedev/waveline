@@ -343,6 +343,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn it_takes_a_whole_download_and_refuses_a_broken_one() {
         use std::io::{Read, Write};
         let body = b"a newer one".repeat(20_000);

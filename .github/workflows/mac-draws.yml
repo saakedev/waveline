@@ -1,0 +1,69 @@
+# Everything Waveline can draw, drawn by the OpenGL of GitHub's Macs. Those have no graphics card that knows OpenGL
+# and work every dot out one by one, so this shows that all of it can be drawn on a Mac, and never how fast.
+name: Mac draws
+on:
+  push:
+    branches: [mac]
+    paths: [stage/**, bench/**, .github/draws.sh, .github/workflows/mac-draws.yml]
+permissions:
+  contents: read
+concurrency:
+  group: mac-draws-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  MACOSX_DEPLOYMENT_TARGET: "14.2"
+  SLOW: "1"
+jobs:
+  draws:
+    name: Drawing on ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      # One after the other: GitHub has few of these Macs to lend. The newest first: xcode-27 is what GitHub calls its
+      # Mac with macOS 27. The last one has an Intel chip, and comes when the others are done.
+      max-parallel: 1
+      matrix:
+        mac: [xcode-27, macos-26, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p bench
+      - name: What the graphics card says
+        run: |
+          mkdir -p seen
+          target/release/bench --about 2>&1 | tee seen/card.txt
+      # The same program for a Mac with a real graphics card, where it says how fast the pictures come.
+      - run: tar -czf bench-mac.tar.gz -C target/release bench
+      - uses: actions/upload-artifact@v4
+        if: ${{ matrix.mac == 'macos-26' }}
+        with:
+          name: bench-mac
+          path: bench-mac.tar.gz
+          retention-days: 14
+      - name: Every scene, texture, trail and light once
+        if: ${{ !cancelled() }}
+        # Nobody knows yet how fast a Mac with an Intel chip works the dots out, so it gets longer.
+        timeout-minutes: ${{ contains(matrix.mac, 'intel') && 90 || 50 }}
+        run: .github/draws.sh target/release/bench seen pictures 2>&1 | tee seen/pictures.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: pictures-${{ matrix.mac }}
+          path: seen
+          retention-days: 14
+      # Not on the Mac with an Intel chip: counting takes twice as long as drawing everything once, and three Macs
+      # before it have counted what the same code and the same shaders draw.
+      - name: The flash limiter holds
+        if: ${{ !cancelled() && !contains(matrix.mac, 'intel') }}
+        timeout-minutes: 60
+        run: .github/draws.sh target/release/bench seen flashes 2>&1 | tee seen/flashes.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && !contains(matrix.mac, 'intel') }}
+        with:
+          name: flashes-${{ matrix.mac }}
+          path: seen/flashes.txt
+          retention-days: 14

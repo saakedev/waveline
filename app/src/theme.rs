@@ -113,9 +113,13 @@ pub fn dress(context: &egui::Context, own: impl Iterator<Item = (&'static str, F
         }
     }
     context.set_fonts(fonts);
+    #[cfg(not(target_os = "macos"))]
     context.set_font_providers(vec![Arc::new(elsewhere)]);
+    #[cfg(target_os = "macos")]
+    context.set_font_providers(vec![crate::native::mac::letters::elsewhere()]);
 }
 
+#[cfg(not(target_os = "macos"))]
 fn elsewhere(request: &egui::epaint::text::FallbackRequest<'_>) -> Option<egui::epaint::text::FontInsert> {
     use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
     let letter = u32::from(request.cluster.chars().next()?);

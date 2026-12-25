@@ -6,8 +6,9 @@ use crate::theme::{film, voice, Voice, BODY, INK, LABEL, SOFT, WHITE};
 use egui::epaint::StrokeKind;
 use egui::{pos2, vec2, Align2, Color32, Rect, Sense, Stroke, Ui};
 
-pub fn note(app: &mut App, ui: &Ui, screen: Rect) {
-    let Some(note) = &app.note else { return };
+/// Shows the message there is, and says how far down it reaches.
+pub fn note(app: &mut App, ui: &Ui, screen: Rect) -> Option<f32> {
+    let note = app.note.as_ref()?;
     // Under the top bar, where it covers neither the name of the song nor what is open beside it.
     let open = app.panel != Panel::None && screen.width() >= 760.0;
     let room = if open { super::panel::place(app, screen).left() } else { screen.width() };
@@ -16,6 +17,7 @@ pub fn note(app: &mut App, ui: &Ui, screen: Rect) {
         Some(Offer::Show(_)) => "Show in folder",
         Some(Offer::Renew) => "Restart",
         Some(Offer::News) => "What's new",
+        Some(Offer::Allow(_)) => "Open Settings",
         None => "",
     };
     let button = LABEL.job(name, WHITE);
@@ -39,10 +41,12 @@ pub fn note(app: &mut App, ui: &Ui, screen: Rect) {
                 Offer::Show(file) => crate::here::clip::reveal(&file),
                 Offer::Renew => app.wishes.push(crate::app::Wish::Renew),
                 Offer::News => crate::here::open(&format!("{}/releases/latest", crate::app::HUB)),
+                Offer::Allow(place) => crate::here::open(place),
             };
             app.note = None;
         }
     }
+    Some(area.bottom())
 }
 
 /// While files are held over the window.

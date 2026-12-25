@@ -342,6 +342,7 @@ impl Engine {
     /// `read` fills in what is heard and says whether anything is.
     pub fn new(gl: glow::Context, read: impl FnMut(&mut Frame, f64) -> bool + 'static, mut chance: Chance) -> Self {
         let gl = Gl::new(gl);
+        crate::gl::settle(&gl);
         let pass = |frag| Program::new(&gl, None, frag);
         let mut engine = Self {
             kit: Kit::new(&gl),
@@ -401,6 +402,11 @@ impl Engine {
     /// The picture as the stage made it, before the flash limiter has had its say.
     pub fn drawn(&self) -> Option<&Target> {
         self.rooms.as_ref().filter(|_| self.guarded).map(|rooms| &rooms.shown)
+    }
+
+    /// Whether no scene is on yet, so that nothing is drawn.
+    pub fn bare(&self) -> bool {
+        self.on.is_none()
     }
 
     /// The models a scene was asked for and cannot begin without. Hand each in with `give`.

@@ -31,6 +31,9 @@ pub struct Script {
     last: Instant,
     /// Files are held over the window.
     held: bool,
+    /// Where the script is, in seconds, on a computer that gets stuck for a long while: `WAVELINE_TEST_PATIENT`. Time
+    /// in which no picture came is time in which nobody could have done the next thing either.
+    patient: Option<(f32, Instant)>,
 }
 
 /// How long ago somebody last touched the computer, as far as the test is concerned.
@@ -43,7 +46,8 @@ pub fn idle() -> Option<f64> {
 }
 
 /// What has nothing to do with the window.
-const OUTSIDE: [&str; 10] = ["gone", "second", "lamps", "idle", "busy", "call", "desktop", "tell", "state", "end"];
+const OUTSIDE: [&str; 16] =
+    ["gone", "second", "lamps", "idle", "busy", "call", "desktop", "tell", "state", "end", "screen", "listen", "hears", "beside", "screens", "put"];
 
 impl Script {
     pub fn new() -> Self {
@@ -56,13 +60,19 @@ impl Script {
             })
             .collect();
         let now = Instant::now();
-        Self { lines, began: now, after: vec![], pictures: 0, slowest: 0.0, last: now, held: false }
+        let patient = std::env::var_os("WAVELINE_TEST_PATIENT").map(|_| (0.0, now));
+        Self { lines, began: now, after: vec![], pictures: 0, slowest: 0.0, last: now, held: false, patient }
+    }
+
+    /// How many seconds into the script it is.
+    fn now(&self) -> f32 {
+        self.patient.map_or_else(|| self.began.elapsed().as_secs_f32(), |(at, _)| at)
     }
 
     /// The next line, if it is time for it and it is one of these.
     fn due(&mut self, which: impl Fn(&str) -> bool) -> Option<(String, String)> {
         let (at, what, _) = self.lines.front()?;
-        if *at > self.began.elapsed().as_secs_f32() || !which(what) {
+        if *at > self.now() || !which(what) {
             return None;
         }
         self.lines.pop_front().map(|(_, what, with)| (what, with))
@@ -70,6 +80,10 @@ impl Script {
 
     /// What goes on whether or not there is a window: everything that comes before the next thing somebody does in it.
     pub fn outside(&mut self) -> Vec<(String, String)> {
+        if let Some((at, seen)) = &mut self.patient {
+            *at += seen.elapsed().as_secs_f32().min(0.25);
+            *seen = Instant::now();
+        }
         let mut all = vec![];
         while let Some((what, with)) = self.due(|what| OUTSIDE.contains(&what)) {
             match what.as_str() {
@@ -81,6 +95,15 @@ impl Script {
                     let other = std::process::Command::new(me).args(with.split_whitespace()).env_remove("WAVELINE_TEST_SCRIPT").spawn();
                     std::thread::spawn(move || println!("the second one ended: {:?}", other.and_then(|mut other| other.wait())));
                 }
+                // The whole screen as it is now, with everything else that is on it. One file for each screen.
+                #[cfg(target_os = "macos")]
+                "screen" => {
+                    let taken = std::process::Command::new("screencapture").arg("-x").args(with.split_whitespace()).status();
+                    println!("{with}: {:?}", taken.map(|ended| ended.success()));
+                }
+                // A screen more than there is.
+                #[cfg(target_os = "macos")]
+                "beside" => super::mac::pretend::screen(&with),
                 #[cfg(windows)]
                 "desktop" => super::backdrop::pretend::desktop(),
                 #[cfg(windows)]
@@ -94,7 +117,7 @@ impl Script {
     }
 
     pub fn play(&mut self, input: &mut RawInput) {
-        while self.lines.front().is_some_and(|(at, what, _)| !OUTSIDE.contains(&what.as_str()) && *at <= self.began.elapsed().as_secs_f32()) {
+        while self.lines.front().is_some_and(|(at, what, _)| !OUTSIDE.contains(&what.as_str()) && *at <= self.now()) {
             let Some((_, what, with)) = self.lines.pop_front() else { return };
             let place = || with.split_once(',').and_then(|(x, y)| Some(pos2(x.parse().ok()?, y.parse().ok()?))).unwrap_or_default();
             match what.as_str() {
@@ -226,5 +249,8 @@ fn save(gl: &glow::Context, [width, height]: [u32; 2], path: &str) {
     if let Some(picture) = image::RgbaImage::from_raw(width, height, dots) {
         let picture = image::DynamicImage::ImageRgba8(image::imageops::flip_vertical(&picture)).to_rgb8();
         println!("{path}: {:?}", picture.save(path));
+        // How bright it is on the whole, which tells a picture from a window that stayed black.
+        let light = picture.iter().map(|part| u64::from(*part)).sum::<u64>() as f64 / picture.len().max(1) as f64;
+        println!("{path} is lit {light:.1} of 255");
     }
 }

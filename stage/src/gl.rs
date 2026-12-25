@@ -8,11 +8,32 @@ use std::rc::Rc;
 pub type Gl = Rc<glow::Context>;
 pub type Texture = glow::Texture;
 
-/// The parts that shaders share, put in where a shader names them.
-fn whole(source: &str) -> String {
+/// How every shader begins, and how it begins where OpenGL is the kind for desktops.
+const BEGINS: [&str; 2] = ["#version 300 es\n", "#version 410 core\n"];
+
+/// Whether this is OpenGL the way desktops have it. Everything here is written for the kind phones and browsers have,
+/// which Windows gets too. A Mac only has the other one.
+pub fn desktop(gl: &Gl) -> bool {
+    !gl.version().is_embedded
+}
+
+/// What has to be said once before anything is drawn.
+pub(crate) fn settle(gl: &Gl) {
+    // A desktop only lets a shader choose how large its dots are when it is asked to.
+    if desktop(gl) {
+        unsafe { gl.enable(glow::PROGRAM_POINT_SIZE) }
+    }
+}
+
+/// The parts that shaders share, put in where a shader names them. A desktop reads the same lines, once the first one
+/// names its own language.
+fn whole(source: &str, desktop: bool) -> String {
     let mut text = source.to_string();
     for (name, part) in [("//: screen", shader!("screen.glsl")), ("//: common", shader!("common.glsl")), ("//: walk", shader!("walk.glsl"))] {
         text = text.replace(name, part);
+    }
+    if desktop {
+        text = text.replacen(BEGINS[0], BEGINS[1], 1);
     }
     text
 }
@@ -72,9 +93,10 @@ impl Program {
         // SAFETY: plain OpenGL calls on a context that is current; nothing made here outlives it.
         unsafe {
             let id = gl.create_program().expect("a program");
+            let desktop = desktop(gl);
             let parts = [(glow::VERTEX_SHADER, vert.unwrap_or(WHOLE)), (glow::FRAGMENT_SHADER, frag)].map(|(kind, source)| {
                 let shader = gl.create_shader(kind).expect("a shader");
-                gl.shader_source(shader, &whole(source));
+                gl.shader_source(shader, &whole(source, desktop));
                 gl.compile_shader(shader);
                 gl.attach_shader(id, shader);
                 shader
@@ -439,4 +461,44 @@ pub fn smooth(gl: &Gl, filter: u32) {
 pub fn floats(values: &[f32]) -> &[u8] {
     // SAFETY: any four bytes of an f32 are four bytes, and they live as long as the slice.
     unsafe { std::slice::from_raw_parts(values.as_ptr().cast(), std::mem::size_of_val(values)) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    /// Every shader there is, as the program carries it.
+    fn shaders(folder: &Path, found: &mut Vec<(String, String)>) {
+        for entry in std::fs::read_dir(folder).expect("the shaders") {
+            let path = entry.expect("a shader").path();
+            if path.is_dir() {
+                shaders(&path, found);
+            } else if path.extension().is_some_and(|kind| kind == "vert" || kind == "frag") {
+                found.push((path.display().to_string(), std::fs::read_to_string(&path).expect("its text")));
+            }
+        }
+    }
+
+    #[test]
+    fn every_shader_names_its_language_first_and_once() {
+        let mut found = vec![];
+        shaders(Path::new(concat!(env!("OUT_DIR"), "/shaders")), &mut found);
+        assert!(found.len() > 80, "only {} shaders", found.len());
+        for (name, text) in found {
+            for (desktop, begins) in [(false, BEGINS[0]), (true, BEGINS[1])] {
+                let text = whole(&text, desktop);
+                assert!(text.starts_with(begins), "{name} begins with {:?}", text.lines().next());
+                assert_eq!(text.matches("#version").count(), 1, "{name} names a language more than once");
+            }
+        }
+    }
+
+    #[test]
+    fn a_desktop_reads_the_same_shader() {
+        let text = shader!("planet.vert");
+        let (usual, desktop) = (whole(text, false), whole(text, true));
+        assert_eq!(usual.strip_prefix(BEGINS[0]), desktop.strip_prefix(BEGINS[1]));
+        assert!(usual.len() > text.len(), "the shared part is put in");
+    }
 }

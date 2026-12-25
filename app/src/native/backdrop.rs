@@ -515,8 +515,12 @@ mod platform {
 #[cfg(all(windows, feature = "rehearsal"))]
 pub use platform::pretend;
 
+#[cfg(target_os = "macos")]
+#[path = "mac/paper.rs"]
+mod platform;
+
 /// Somewhere else there is no such thing yet.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 mod platform {
     use super::Area;
     use glutin::{config::Config, context::PossiblyCurrentContext};

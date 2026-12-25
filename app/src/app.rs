@@ -3,12 +3,13 @@
 use crate::here::choose::choose;
 use crate::here::crew::Place;
 use crate::here::desk::Desk;
-use crate::here::ear::{Ear, Players, ASKS};
+use crate::here::ear::{unasked, Ear, Players, ASKS};
 use crate::here::store::Store;
 use crate::here::told::Told;
 use crate::playing::{Cover, Press, Song};
 use crate::songs::Songs;
 use crate::sound::{Device, Player, Source, State, Trouble, RATE};
+use crate::COMPUTER;
 use stage::lights::Stops;
 use stage::skins::Skin;
 use stage::song::Touch;
@@ -22,7 +23,8 @@ use studio::hearing::Hearing;
 use studio::show::Show;
 use web_time::{Duration, Instant};
 
-pub const SPOTIFY: &str = "spotify.exe";
+/// What the computer calls Spotify.
+pub const SPOTIFY: &str = if cfg!(target_os = "macos") { "Spotify" } else { "spotify.exe" };
 /// Where the code lives, and where a star is given.
 pub const HUB: &str = "https://github.com/saakedev/waveline";
 
@@ -77,6 +79,9 @@ pub enum Offer {
     /// Close, and come back as the newer Waveline. A page is always the newest there is.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Renew,
+    /// Open the settings of the computer, at the place where it says what Waveline may do. Only a Mac has that.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Allow(&'static str),
 }
 
 /// A video of the picture that is being made.
@@ -116,6 +121,27 @@ pub enum Wish {
     /// Ends, and lets the newer one take over.
     Renew,
     Close,
+    /// The top of the window was pressed twice, where the system decides what that does.
+    Bar,
+}
+
+/// What Waveline can do beyond its window on the kind of computer it runs on. What it can't do there is not shown at
+/// all, and no key asks for it.
+pub struct Can {
+    /// Open when somebody signs in.
+    pub starts: bool,
+    /// Go on when its window is closed.
+    pub stays: bool,
+    /// Move behind the icons of the desktop.
+    pub backdrop: bool,
+    /// Take the screen when nobody is there.
+    pub away: bool,
+    /// Become a small player that stays on top.
+    pub small: bool,
+    /// Save a video of the picture, and with that the last thirty seconds.
+    pub clip: bool,
+    /// Light up keyboards and mice.
+    pub lamps: bool,
 }
 
 /// What an installed Waveline does beyond its window, as far as the controls show it. The window keeps it up to date.
@@ -135,6 +161,8 @@ pub struct Home {
     pub updates: bool,
     /// The version of a newer Waveline that is ready to move in.
     pub newer: Option<String>,
+    /// How much of the top of the window, from the left, the buttons of the system take up. Only a Mac has those.
+    pub lights: f32,
 }
 
 pub struct App {
@@ -234,7 +262,7 @@ impl App {
         }
         // Somebody who opened it to see the music has already said so once.
         // Where somebody is asked first, that must not happen out of nowhere.
-        if let Some(source) = Source::from_kept(&app.show.settings.hears).filter(|_| !ASKS) {
+        if let Some(source) = Source::from_kept(&app.show.settings.hears).filter(|source| !ASKS && unasked(source)) {
             app.listen(source);
         }
         app
@@ -472,7 +500,7 @@ impl App {
             return Some(On { title: song.title.clone(), detail, cover: song.cover.clone(), song: Some(song) });
         }
         let (title, there) = match source {
-            Source::Everything => ("Listening to this computer".to_string(), "anywhere".to_string()),
+            Source::Everything => (format!("Listening to this {COMPUTER}"), "anywhere".to_string()),
             Source::App(program) => (format!("Listening to {}", self.called(program)), "there".to_string()),
             Source::Tab => ("Listening to a tab".to_string(), "there".to_string()),
             Source::Here => ("Spotify".to_string(), String::new()),
@@ -612,7 +640,8 @@ impl App {
         match self.ear.answer() {
             Some(Ok(source)) => self.turn_to(&source),
             Some(Err((source, why))) => {
-                if why == Trouble::Ended {
+                // Where it began before anybody was asked, it is over as well.
+                if why == Trouble::Ended || !ASKS {
                     self.leave();
                 }
                 self.trouble = Some((source, why));

@@ -14,8 +14,10 @@ pub const ASKS: bool = false;
 pub const USUAL: Source = Source::Everything;
 
 /// What there is besides the apps: where it comes from, what it is called, and what that means.
-pub const REST: &[(Source, &str, &str)] =
-    &[(Source::Everything, "Everything", "All this computer plays"), (Source::Microphone, "Microphone", "The room you are in")];
+pub const REST: &[(Source, &str, &str)] = &[
+    (Source::Everything, "Everything", if cfg!(target_os = "macos") { "All this Mac plays" } else { "All this computer plays" }),
+    (Source::Microphone, "Microphone", "The room you are in"),
+];
 pub fn can(_: &Source) -> bool {
     true
 }
@@ -55,7 +57,7 @@ impl Ear {
 
     /// Samples a second of what is heard.
     pub fn rate(&self) -> f64 {
-        f64::from(RATE)
+        platform::rate()
     }
 
     /// Whether how loud it is can be set here. Every app has its own loudness.
@@ -65,9 +67,9 @@ impl Ear {
 
     pub fn volume(&self, _: f64) {}
 
-    /// What came of asking. Nobody has to be asked.
+    /// What came of asking. Windows asks nobody; a Mac does, and whoever sits at it may have said no.
     pub fn answer(&mut self) -> Option<Result<Source, (Source, Trouble)>> {
-        None
+        platform::answer().map(Err)
     }
 
     pub fn stop(&mut self) {
@@ -102,6 +104,15 @@ impl Ear {
 
 #[cfg(windows)]
 pub use platform::{name, stereo};
+
+/// Whether listening to this can begin without anybody being asked first, as it has to when Waveline opens.
+pub fn unasked(source: &Source) -> bool {
+    platform::unasked(source)
+}
+
+/// What a Mac knows about everything that makes or takes sound, for a test to print.
+#[cfg(all(target_os = "macos", feature = "rehearsal"))]
+pub use platform::tell;
 
 /// What a listening thread is handed.
 struct Hearer {
@@ -191,6 +202,19 @@ mod platform {
     use windows::Win32::System::Diagnostics::ToolHelp::*;
     use windows::Win32::System::Threading::*;
     use windows::Win32::System::Variant::VT_BLOB;
+
+    pub fn rate() -> f64 {
+        f64::from(RATE)
+    }
+
+    /// Windows lets an app listen without asking anybody, so nothing comes of asking.
+    pub fn answer() -> Option<(Source, crate::sound::Trouble)> {
+        None
+    }
+
+    pub fn unasked(_: &Source) -> bool {
+        true
+    }
 
     /// How often new sound is fetched. Short enough that the picture keeps up with the music.
     const BEAT: Duration = Duration::from_millis(5);
@@ -602,10 +626,23 @@ mod platform {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+#[path = "mac/ear.rs"]
+mod platform;
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod platform {
     use super::{Hearer, Player, Source, State};
-    use crate::sound::Device;
+    use crate::sound::{Device, Trouble, RATE};
+    pub fn rate() -> f64 {
+        f64::from(RATE)
+    }
+    pub fn answer() -> Option<(Source, Trouble)> {
+        None
+    }
+    pub fn unasked(_: &Source) -> bool {
+        true
+    }
     pub fn follow(_: &Source, hearer: &Hearer) {
         (hearer.tell)(State::Waiting);
     }

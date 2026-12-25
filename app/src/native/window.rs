@@ -5,17 +5,26 @@ mod around;
 use super::before::Before;
 use super::clip::{self, Clip};
 use super::clock::Clock;
+// A Mac has two ways to draw. They are in a file of their own, under the names that are used here.
+#[cfg(target_os = "macos")]
+use super::mac::draws::{Config, PossiblyCurrentContext, Surface, SurfaceAttributesBuilder, WindowSurface};
 use super::store::Store;
+#[cfg(windows)]
 use super::told::Told;
 use crate::app::{App, Clipping, Wish};
 use crate::ui::Face;
 use around::Around;
 use egui_winit::accesskit_winit as access;
 use glow::HasContext;
+#[cfg(not(target_os = "macos"))]
 use glutin::config::{Config, ConfigTemplateBuilder, GlConfig};
+#[cfg(not(target_os = "macos"))]
 use glutin::context::{ContextApi, ContextAttributesBuilder, NotCurrentGlContext, PossiblyCurrentContext, PossiblyCurrentGlContext, Version};
+#[cfg(not(target_os = "macos"))]
 use glutin::display::{GetGlDisplay, GlDisplay};
-use glutin::surface::{GlSurface, Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface};
+use glutin::surface::SwapInterval;
+#[cfg(not(target_os = "macos"))]
+use glutin::surface::{GlSurface, Surface, SurfaceAttributesBuilder, WindowSurface};
 use stage::gl::{Gl, Kind, Target};
 use stage::Engine;
 use std::error::Error;
@@ -41,7 +50,13 @@ const TALL: [f64; 2] = [1080.0, 1920.0];
 
 /// `quiet` leaves the window closed, next to the clock, until somebody asks for it.
 pub fn run(given: Vec<PathBuf>, quiet: bool) -> Result<(), Box<dyn Error>> {
-    let events = EventLoop::<access::Event>::with_user_event().build()?;
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+    let mut events = EventLoop::<access::Event>::with_user_event();
+    #[cfg(target_os = "macos")]
+    super::mac::window::prepare(&mut events);
+    let events = events.build()?;
+    #[cfg(target_os = "macos")]
+    super::mac::clock::listen();
     events.set_control_flow(ControlFlow::Poll);
     let mut shell = Shell { open: None, failed: None, reader: events.create_proxy(), given, quiet };
     events.run_app(&mut shell)?;
@@ -58,7 +73,10 @@ pub fn excuse(words: &str) {
     unsafe { MessageBoxW(None, &HSTRING::from(words), &HSTRING::from("Waveline"), MB_OK | MB_ICONERROR) };
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub use super::mac::window::excuse;
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn excuse(words: &str) {
     eprintln!("{words}");
 }
@@ -109,6 +127,8 @@ struct Open {
     pointer: PhysicalPosition<f64>,
     grip: Option<ResizeDirection>,
     shown: bool,
+    /// Something lies over all of it. Only a Mac says so.
+    covered: bool,
     closing: bool,
     #[cfg(feature = "rehearsal")]
     script: super::rehearsal::Script,
@@ -166,6 +186,15 @@ impl ApplicationHandler<access::Event> for Shell {
         }
         self.end(events);
     }
+
+    /// A Mac ends an app without asking its window: from the Dock, or when somebody signs out. What it remembers is
+    /// still written down.
+    #[cfg(target_os = "macos")]
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        if let Some(open) = self.open.as_mut().filter(|open| !open.closing) {
+            open.app.close();
+        }
+    }
 }
 
 impl Shell {
@@ -203,11 +232,20 @@ impl Open {
             use winit::platform::windows::WindowAttributesExtWindows;
             looks.with_undecorated_shadow(true).with_drag_and_drop(true)
         };
-        let template = ConfigTemplateBuilder::new().with_alpha_size(0).with_depth_size(0).with_stencil_size(0);
-        let (window, config) = glutin_winit::DisplayBuilder::new()
-            .with_window_attributes(Some(looks))
-            .build(events, template, |all| all.min_by_key(|config| (!config.hardware_accelerated(), config.num_samples())).expect("a picture format"))?;
-        let window = window.ok_or("no window")?;
+        #[cfg(target_os = "macos")]
+        let looks = super::mac::window::looks(looks);
+        #[cfg(not(target_os = "macos"))]
+        let (window, config) = {
+            let template = ConfigTemplateBuilder::new().with_alpha_size(0).with_depth_size(0).with_stencil_size(0);
+            let (window, config) = glutin_winit::DisplayBuilder::new()
+                .with_window_attributes(Some(looks))
+                .build(events, template, |all| all.min_by_key(|config| (!config.hardware_accelerated(), config.num_samples())).expect("a picture format"))?;
+            (window.ok_or("no window")?, config)
+        };
+        #[cfg(target_os = "macos")]
+        let (window, config) = super::mac::draws::window(events, looks)?;
+        #[cfg(target_os = "macos")]
+        super::mac::window::settle(&window);
         let store = Store::new();
         // Where it was last time, as long as that place is still there.
         match store.settings().own.window.filter(|_| asked.is_none()).filter(|[x, y, wide, _]| super::backdrop::room([x + wide / 2, y + 20]).is_some()) {
@@ -217,20 +255,29 @@ impl Open {
             }
             None => middle(&window),
         }
-        let handle = window.window_handle()?.as_raw();
-        let display = config.display();
-        let wish = ContextAttributesBuilder::new().with_context_api(ContextApi::Gles(Some(Version::new(3, 0)))).build(Some(handle));
         let size = window.inner_size();
-        // SAFETY: the window is kept with the context and the surface, and dropped after both.
-        let (surface, context, load) = unsafe {
-            let surface = display
-                .create_window_surface(&config, &SurfaceAttributesBuilder::<WindowSurface>::new().build(handle, whole(size.width), whole(size.height)))?;
-            let context = display.create_context(&config, &wish)?.make_current(&surface)?;
-            let load = || glow::Context::from_loader_function_cstr(|name| display.get_proc_address(name));
-            (surface, context, [load(), load()])
+        #[cfg(not(target_os = "macos"))]
+        let (surface, context, load) = {
+            let handle = window.window_handle()?.as_raw();
+            let display = config.display();
+            let wish = ContextAttributesBuilder::new().with_context_api(kind()).build(Some(handle));
+            // SAFETY: the window is kept with the context and the surface, and dropped after both.
+            unsafe {
+                let surface = display
+                    .create_window_surface(&config, &SurfaceAttributesBuilder::<WindowSurface>::new().build(handle, whole(size.width), whole(size.height)))?;
+                let context = display.create_context(&config, &wish)?.make_current(&surface)?;
+                let load = || glow::Context::from_loader_function_cstr(|name| display.get_proc_address(name));
+                (surface, context, [load(), load()])
+            }
         };
+        // SAFETY: the window is kept with the context and the surface, and dropped after both.
+        #[cfg(target_os = "macos")]
+        let (config, surface, context, load) = unsafe { super::mac::draws::start(events, &window, config)? };
         let _ = surface.set_swap_interval(&context, SwapInterval::Wait(NonZeroU32::MIN));
         let [stage, controls] = load;
+        // What the Finder opened it with comes another way than what is written behind its name.
+        #[cfg(target_os = "macos")]
+        let given: Vec<PathBuf> = given.into_iter().chain(super::mac::clock::given()).collect();
         let mut app = App::new(store, given);
         #[cfg(windows)]
         if let winit::raw_window_handle::RawWindowHandle::Win32(window) = window.window_handle()?.as_raw() {
@@ -285,6 +332,7 @@ impl Open {
             pointer: PhysicalPosition::default(),
             grip: None,
             shown: false,
+            covered: false,
             closing: false,
             #[cfg(feature = "rehearsal")]
             script: super::rehearsal::Script::new(),
@@ -295,6 +343,13 @@ impl Open {
         match &event {
             WindowEvent::RedrawRequested => return self.draw(),
             WindowEvent::CloseRequested => self.close(),
+            WindowEvent::Occluded(covered) => {
+                self.covered = *covered;
+                #[cfg(feature = "rehearsal")]
+                println!("covered: {covered}");
+                #[cfg(all(feature = "rehearsal", target_os = "macos"))]
+                println!("{}", super::mac::window::sight(&self.window));
+            }
             WindowEvent::Moved(_) => self.remember(),
             WindowEvent::Resized(PhysicalSize { width, height }) => {
                 if let (Some(width), Some(height)) = (NonZeroU32::new(*width), NonZeroU32::new(*height)) {
@@ -391,7 +446,12 @@ impl Open {
             .with_inner_size(LogicalSize::new(960.0, 540.0))
             .with_window_icon(Some(icon()?))
             .with_fullscreen(other.map(|monitor| Fullscreen::Borderless(Some(monitor))));
+        #[cfg(target_os = "macos")]
+        let looks = super::mac::window::looks(looks);
         let window = events.create_window(looks)?;
+        // The same colours as in the first window, on a screen that could show stronger ones.
+        #[cfg(target_os = "macos")]
+        super::mac::window::settle(&window);
         let handle = window.window_handle()?.as_raw();
         let size = window.inner_size();
         let display = self.config.display();
@@ -489,6 +549,8 @@ impl Open {
         }
         let app = &self.app;
         wall.glow.run(&wall.window, |ui| {
+            #[cfg(target_os = "macos")]
+            super::mac::letters::first(ui);
             let screen = ui.max_rect();
             crate::ui::title(app, ui, screen, true);
         });
@@ -496,6 +558,9 @@ impl Open {
         #[cfg(feature = "rehearsal")]
         self.script.wall(wall.glow.painter.gl(), size);
         wall.window.set_cursor_visible(wall.window.fullscreen().is_none());
+        // On a Mac the waiting belongs to what draws and not to the window, so it is said again before each of them.
+        #[cfg(target_os = "macos")]
+        let _ = wall.surface.set_swap_interval(&self.context, SwapInterval::Wait(NonZeroU32::MIN));
         let _ = wall.surface.swap_buffers(&self.context);
         let _ = self.context.make_current(&self.surface);
     }
@@ -503,7 +568,7 @@ impl Open {
     /// Which side of the window the pointer has hold of. The system only does this for windows with a frame.
     fn grip(&self) -> Option<ResizeDirection> {
         use ResizeDirection as To;
-        if self.window.is_maximized() || self.window.fullscreen().is_some() {
+        if self.window.is_decorated() || self.window.is_maximized() || self.window.fullscreen().is_some() {
             return None;
         }
         let size = self.window.inner_size();
@@ -554,6 +619,18 @@ impl Open {
             self.fit();
         }
         self.engine.step(at, dt);
+        if self.picture.is_none() && self.engine.bare() {
+            // Before the first scene is ready the stage draws nothing, and the window is black rather than whatever the
+            // graphics card had lying there.
+            let gl = self.engine.gl();
+            // SAFETY: the window's own picture of the context that is current.
+            unsafe {
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+                gl.disable(glow::SCISSOR_TEST);
+                gl.clear_color(0.0, 0.0, 0.0, 1.0);
+                gl.clear(glow::COLOR_BUFFER_BIT);
+            }
+        }
         self.app.update(&mut self.engine);
         let from = match &self.picture {
             Some(picture) => (Some(picture.fbo), [picture.width, picture.height]),
@@ -605,7 +682,11 @@ impl Open {
             self.app.dropped(places);
         }
         let (app, face) = (&mut self.app, &mut self.face);
-        self.glow.run(&self.window, |ui| face.show(app, ui));
+        self.glow.run(&self.window, |ui| {
+            #[cfg(target_os = "macos")]
+            super::mac::letters::first(ui);
+            face.show(app, ui);
+        });
         self.glow.paint(&self.window);
         self.wishes();
         if let Some(grip) = self.grip {
@@ -617,6 +698,10 @@ impl Open {
         {
             let wrong = unsafe { self.glow.painter.gl().get_error() };
             self.closing |= self.script.after(self.glow.painter.gl(), size.into(), wrong);
+        }
+        #[cfg(target_os = "macos")]
+        if self.wall.is_some() {
+            let _ = self.surface.set_swap_interval(&self.context, SwapInterval::DontWait);
         }
         let _ = self.surface.swap_buffers(&self.context);
         if !self.shown {
@@ -660,6 +745,11 @@ impl Open {
                 }
                 Wish::Renew => {
                     self.renew(super::newer::After::Open);
+                    continue;
+                }
+                Wish::Bar => {
+                    #[cfg(target_os = "macos")]
+                    super::mac::window::bar(&self.window);
                     continue;
                 }
             };
@@ -723,6 +813,12 @@ fn whole(value: u32) -> NonZeroU32 {
     NonZeroU32::new(value).unwrap_or(NonZeroU32::MIN)
 }
 
+/// The OpenGL to ask for: the kind for phones, which everything here is written in. A Mac asks in a file of its own.
+#[cfg(not(target_os = "macos"))]
+fn kind() -> ContextApi {
+    ContextApi::Gles(Some(Version::new(3, 0)))
+}
+
 fn icon() -> Result<winit::window::Icon, Box<dyn Error>> {
     let icon = image::load_from_memory(include_bytes!("../../icons/icon.png"))?.to_rgba8();
     let (width, height) = icon.dimensions();
@@ -750,7 +846,10 @@ fn sips() -> bool {
     unsafe { GetSystemPowerStatus(&raw mut now) }.is_ok() && now.ACLineStatus == 0
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+use super::mac::window::{awake, sips};
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn sips() -> bool {
     false
 }
@@ -768,5 +867,5 @@ fn awake(dark: bool) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn awake(_: bool) {}

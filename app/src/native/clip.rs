@@ -704,6 +704,9 @@ pub(super) mod platform {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub(super) use super::mac::film as platform;
+
 /// Where a clip of this song goes, without its ending. Tests keep theirs beside their settings.
 pub fn place(title: &str) -> Option<PathBuf> {
     let test = std::env::var_os("WAVELINE_TEST_PROFILE").filter(|_| cfg!(feature = "rehearsal"));

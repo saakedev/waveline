@@ -9,6 +9,9 @@ mod small;
 mod top;
 mod welcome;
 
+#[cfg(target_os = "macos")]
+pub use top::LINE;
+
 use crate::app::{App, Panel};
 use crate::keys;
 use crate::WEB;
@@ -71,6 +74,8 @@ pub struct Face {
     awake: f32,
     /// The colour of what is heard.
     now: Color32,
+    /// How far down the message reached in the last picture, when there was one.
+    noted: Option<f32>,
 }
 
 impl Face {
@@ -86,12 +91,19 @@ impl Face {
             read: false,
             awake: 1.0,
             now: Color32::WHITE,
+            noted: None,
         }
     }
 
     /// Whether the pointer has nothing to point at.
     pub fn sleeps(&self) -> bool {
         self.awake < 0.02
+    }
+
+    /// How much of the picture belongs to the controls, 0 to 1. The buttons a Mac puts on a window fade with them.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn awake(&self) -> f32 {
+        self.awake
     }
 
     pub fn show(&mut self, app: &mut App, ui: &mut Ui) {
@@ -108,7 +120,7 @@ impl Face {
         // On the web the start is part of the page itself.
         let shown = if WEB { 0.0 } else { ui.ctx().animate_bool_with_time(parts::id("welcome"), rest && !dark, 0.5) };
         if shown > 0.0 {
-            faded(ui, shown, |ui| welcome::show(app, ui, screen, self.now));
+            faded(ui, shown, |ui| welcome::show(app, ui, screen, self.now, self.noted));
         }
         title(app, ui, screen, dark);
 
@@ -143,7 +155,7 @@ impl Face {
                 faded(ui, seen.max(0.002), |ui| top::tv(app, ui, screen, self.now));
             }
         }
-        asks::note(app, ui, screen);
+        self.noted = asks::note(app, ui, screen);
         if self.gate.lets(Dark::Files, app.dropping, when) {
             asks::drop_here(app, ui, screen, self.now);
         }

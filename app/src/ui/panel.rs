@@ -4,12 +4,13 @@ use super::parts::{chip, chips, choice, heading, press_on, put, rainbow, ring, r
 use super::{signed, Face};
 use crate::app::{App, Ask, Panel, Wish, HUB, SPOTIFY};
 use crate::here::ear::{can, ABOUT, REST};
+use crate::here::CAN;
 use crate::icons::Icon;
 use crate::keys::SHORTCUTS;
 use crate::playing::COVER;
 use crate::sound::{Source, Way};
 use crate::theme::{film, voice, Voice, BODY, FAINT, HEAD, LABEL, SMALL, SOFT, WHITE};
-use crate::WEB;
+use crate::{MAC, WEB};
 use egui::epaint::StrokeKind;
 use egui::{pos2, vec2, Align2, Color32, ColorImage, Rect, ScrollArea, Sense, Stroke, TextureHandle, TextureOptions, Ui, UiBuilder};
 use stage::lights::lights;
@@ -265,6 +266,9 @@ fn mix(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
 
 /// A page is always the newest one, so only the app has a number.
 const NAME: &str = if WEB { "Waveline" } else { concat!("Waveline ", env!("CARGO_PKG_VERSION")) };
+/// What listening to one pair of speakers means.
+const ONE: &str = "Only what plays there, also when Windows uses another one for the rest.";
+const ONE_ON_A_MAC: &str = "Only what plays there, also when the Mac uses another one for the rest.";
 
 /// What Waveline does, on the computer it is installed on and on other screens.
 fn settings(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
@@ -303,112 +307,138 @@ fn settings(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     signed::show(ui, pos2(left, end + 14.0))
 }
 
-/// What only an installed Waveline can do.
+/// What only an installed Waveline can do, as far as it can on this kind of computer.
 fn home(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     let left = from.left();
     let own = app.show.settings.own.clone();
     let usual = ["Off", "On"];
+    // Where the one before ended. The first begins at the top, each of the others a little below the one before it.
+    let mut end: Option<f32> = None;
+    let below = |end: Option<f32>, gap: f32| end.map_or(from.top(), |end| end + gap);
 
-    let starts = app.home.starts;
-    let (pressed, end) =
-        switch(ui, from, from.top(), "Start with Windows", "It waits next to the clock and listens to what you listened to last.", usual, starts);
-    if let Some(on) = pressed {
-        app.wishes.push(Wish::Starts(on));
-    }
-
-    let about = if app.home.keys[0] {
-        "Closing the window leaves the music on, next to the clock. Ctrl Alt W opens and hides it from any app."
-    } else {
-        "Closing the window leaves the music on, next to the clock. The icon there opens it again."
-    };
-    let (pressed, end) = switch(ui, from, end + 24.0, "Keep going when closed", about, usual, own.stays);
-    if let Some(on) = pressed {
-        app.show.settings.own.stays = on;
-    }
-
-    let about = "The picture moves behind your desktop icons, on every screen. It rests under windows and games.";
-    let (pressed, end) = switch(ui, from, end + 24.0, "Living wallpaper", about, usual, own.backdrop);
-    if pressed.is_some() {
-        app.toggle_backdrop();
-    }
-
-    let y = text(
-        ui,
-        pos2(left, heading(ui, pos2(left, end + 24.0), "Full screen when you walk away") + 4.0),
-        from.width(),
-        SMALL,
-        SOFT,
-        "After so many minutes without anybody. Move the mouse and everything is as you left it.",
-    ) + 10.0;
-    let names = AWAY.map(|minutes| format!("{minutes} minutes"));
-    let mut all = vec![("Never", own.away.is_none())];
-    all.extend(names.iter().zip(AWAY).map(|(name, minutes)| (name.as_str(), own.away == Some(minutes))));
-    let (pressed, end) = chips(ui, Rect::from_min_max(pos2(left, y), from.max), &all, face.now);
-    if let Some(at) = pressed {
-        app.set_away(at.checked_sub(1).map(|at| AWAY[at]));
-    }
-
-    let small = app.home.small;
-    let about = "Stays on top of everything, wherever you put it. Double-click it to go back.";
-    let (pressed, end) = switch(ui, from, end + 26.0, "Small player", about, ["Off", "Open"], small);
-    if pressed.is_some() {
-        app.wishes.push(Wish::Small);
-    }
-
-    let about = if app.home.keys[1] {
-        "Something looked great? Press B, or Ctrl Alt B in any app, and it is a video."
-    } else {
-        "Something looked great? Press B and it is a video."
-    };
-    let (pressed, mut end) = switch(ui, from, end + 24.0, "Remember the last 30 seconds", about, usual, own.before);
-    if let Some(on) = pressed {
-        app.show.settings.own.before = on;
-    }
-    if app.home.kept.is_some_and(|kept| kept > 1.0) {
-        let (pressed, below) = signs(ui, Rect::from_min_max(pos2(left, end + 10.0), from.max), &[(Some(Icon::Clip), "Save them now", false)], face.now);
-        if pressed.is_some() {
-            app.wishes.push(Wish::Before);
+    if CAN.starts {
+        let starts = app.home.starts;
+        let about = "It waits next to the clock and listens to what you listened to last.";
+        let (pressed, to) = switch(ui, from, below(end, 24.0), "Start with Windows", about, usual, starts);
+        if let Some(on) = pressed {
+            app.wishes.push(Wish::Starts(on));
         }
-        end = below;
+        end = Some(to);
     }
 
-    let (pressed, end) = switch(ui, from, end + 24.0, "Shape of videos", "Tall is what Reels, Shorts and TikTok want.", ["Wide", "Tall"], own.tall);
-    if let Some(on) = pressed.filter(|_| app.clip.is_none()) {
-        app.show.settings.own.tall = on;
+    if CAN.stays {
+        let about = if app.home.keys[0] {
+            "Closing the window leaves the music on, next to the clock. Ctrl Alt W opens and hides it from any app."
+        } else {
+            "Closing the window leaves the music on, next to the clock. The icon there opens it again."
+        };
+        let (pressed, to) = switch(ui, from, below(end, 24.0), "Keep going when closed", about, usual, own.stays);
+        if let Some(on) = pressed {
+            app.show.settings.own.stays = on;
+        }
+        end = Some(to);
     }
 
-    let words = if !own.lamps {
-        "They glow in the colours of the scene and move with the music, softly.".to_string()
-    } else if !app.is_on() {
-        "They start with the music.".to_string()
-    } else if app.home.lamps.is_empty() {
-        "No lights found yet. Waveline finds what Windows lists under Dynamic Lighting, and what Razer Synapse or OpenRGB looks after while it is open."
-            .to_string()
-    } else {
-        format!("Glowing now: {}.", app.home.lamps.join(", "))
-    };
-    let (pressed, mut end) = switch(ui, from, end + 24.0, "Keyboard and mouse lights", &words, usual, own.lamps);
-    if let Some(on) = pressed {
-        app.show.settings.own.lamps = on;
+    if CAN.backdrop {
+        let about = "The picture moves behind your desktop icons, on every screen. It rests under windows and games.";
+        let (pressed, to) = switch(ui, from, below(end, 24.0), "Living wallpaper", about, usual, own.backdrop);
+        if pressed.is_some() {
+            app.toggle_backdrop();
+        }
+        end = Some(to);
+    }
+
+    if CAN.away {
+        let y = text(
+            ui,
+            pos2(left, heading(ui, pos2(left, below(end, 24.0)), "Full screen when you walk away") + 4.0),
+            from.width(),
+            SMALL,
+            SOFT,
+            "After so many minutes without anybody. Move the mouse and everything is as you left it.",
+        ) + 10.0;
+        let names = AWAY.map(|minutes| format!("{minutes} minutes"));
+        let mut all = vec![("Never", own.away.is_none())];
+        all.extend(names.iter().zip(AWAY).map(|(name, minutes)| (name.as_str(), own.away == Some(minutes))));
+        let (pressed, to) = chips(ui, Rect::from_min_max(pos2(left, y), from.max), &all, face.now);
+        if let Some(at) = pressed {
+            app.set_away(at.checked_sub(1).map(|at| AWAY[at]));
+        }
+        // What follows a row of choices keeps a little more distance.
+        end = Some(to + 2.0);
+    }
+
+    if CAN.small {
+        let small = app.home.small;
+        let about = "Stays on top of everything, wherever you put it. Double-click it to go back.";
+        let (pressed, to) = switch(ui, from, below(end, 24.0), "Small player", about, ["Off", "Open"], small);
+        if pressed.is_some() {
+            app.wishes.push(Wish::Small);
+        }
+        end = Some(to);
+    }
+
+    if CAN.clip {
+        let about = if app.home.keys[1] {
+            "Something looked great? Press B, or Ctrl Alt B in any app, and it is a video."
+        } else {
+            "Something looked great? Press B and it is a video."
+        };
+        let (pressed, mut to) = switch(ui, from, below(end, 24.0), "Remember the last 30 seconds", about, usual, own.before);
+        if let Some(on) = pressed {
+            app.show.settings.own.before = on;
+        }
+        if app.home.kept.is_some_and(|kept| kept > 1.0) {
+            let (pressed, below) = signs(ui, Rect::from_min_max(pos2(left, to + 10.0), from.max), &[(Some(Icon::Clip), "Save them now", false)], face.now);
+            if pressed.is_some() {
+                app.wishes.push(Wish::Before);
+            }
+            to = below;
+        }
+
+        let (pressed, to) = switch(ui, from, to + 24.0, "Shape of videos", "Tall is what Reels, Shorts and TikTok want.", ["Wide", "Tall"], own.tall);
+        if let Some(on) = pressed.filter(|_| app.clip.is_none()) {
+            app.show.settings.own.tall = on;
+        }
+        end = Some(to);
+    }
+
+    if CAN.lamps {
+        let words = if !own.lamps {
+            "They glow in the colours of the scene and move with the music, softly.".to_string()
+        } else if !app.is_on() {
+            "They start with the music.".to_string()
+        } else if app.home.lamps.is_empty() {
+            "No lights found yet. Waveline finds what Windows lists under Dynamic Lighting, and what Razer Synapse or OpenRGB looks after while it is open."
+                .to_string()
+        } else {
+            format!("Glowing now: {}.", app.home.lamps.join(", "))
+        };
+        let (pressed, to) = switch(ui, from, below(end, 24.0), "Keyboard and mouse lights", &words, usual, own.lamps);
+        if let Some(on) = pressed {
+            app.show.settings.own.lamps = on;
+        }
+        end = Some(to);
     }
 
     if app.home.updates {
         let about = "New versions come from GitHub and move in when you close Waveline, open it, or nobody is there. Never during a song.";
-        let (pressed, below) = switch(ui, from, end + 24.0, "Update by itself", about, usual, own.newer);
+        let (pressed, mut to) = switch(ui, from, below(end, 24.0), "Update by itself", about, usual, own.newer);
         if let Some(on) = pressed {
             app.show.settings.own.newer = on;
         }
-        end = below;
         if let Some(version) = app.home.newer.clone() {
             let name = format!("Restart as Waveline {version}");
-            let (pressed, below) = chips(ui, Rect::from_min_max(pos2(left, end + 10.0), from.max), &[(&name, true)], face.now);
+            let (pressed, below) = chips(ui, Rect::from_min_max(pos2(left, to + 10.0), from.max), &[(&name, true)], face.now);
             if pressed.is_some() {
                 app.wishes.push(Wish::Renew);
             }
-            end = below;
+            to = below;
         }
+        end = Some(to);
     }
-    end
+    // With nothing here, what comes after it begins at the top.
+    end.unwrap_or(from.top() - 26.0)
 }
 
 fn hear(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
@@ -465,7 +495,7 @@ fn hear(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     let parts = [
         ("Plugged in", "A mixer, a turntable, a guitar: pick what it comes in on. Its sound goes nowhere but into the picture.", into),
         // With one pair of speakers this says the same as everything.
-        ("One output", "Only what plays there, also when Windows uses another one for the rest.", if out.len() > 1 { out } else { vec![] }),
+        ("One output", if MAC { ONE_ON_A_MAC } else { ONE }, if out.len() > 1 { out } else { vec![] }),
     ];
     for (title, about, devices) in parts {
         if devices.is_empty() {

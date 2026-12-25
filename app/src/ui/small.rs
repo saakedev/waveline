@@ -6,6 +6,7 @@ use crate::app::{App, Wish};
 use crate::icons::Icon;
 use crate::playing::Press;
 use crate::theme::{voice, SOFT, WHITE};
+use crate::MAC;
 use egui::{pos2, vec2, Align2, Color32, Rect, Sense, Ui, ViewportCommand};
 
 pub fn show(app: &mut App, ui: &mut Ui, screen: Rect, awake: f32, now: Color32) {
@@ -30,7 +31,10 @@ pub fn show(app: &mut App, ui: &mut Ui, screen: Rect, awake: f32, now: Color32) 
         shade(ui, screen, &[(0.0, 0.5), (0.3, 0.25), (0.55, 0.45), (1.0, 0.9)]);
         let edge = 14.0;
         for (i, (icon, name)) in [(Icon::Close, "Close"), (Icon::Out, "Large window")].into_iter().enumerate() {
-            if round(ui, pos2(screen.right() - 24.0 - i as f32 * 36.0, screen.top() + 24.0), 34.0, icon, name, false).clicked() {
+            // The windows of a Mac are closed at their left.
+            let from = 24.0 + i as f32 * 36.0;
+            let x = if MAC { screen.left() + from } else { screen.right() - from };
+            if round(ui, pos2(x, screen.top() + 24.0), 34.0, icon, name, false).clicked() {
                 app.wishes.push(if i == 0 { Wish::Close } else { Wish::Small });
             }
         }
@@ -53,7 +57,8 @@ pub fn show(app: &mut App, ui: &mut Ui, screen: Rect, awake: f32, now: Color32) 
             }
         }
         if heard && turned != 0.0 || ui.ctx().animate_bool_with_time(super::parts::id("louder"), turned != 0.0, 1.2) > 0.0 {
-            let bar = Rect::from_min_size(pos2(screen.left() + edge, screen.top() + 22.0), vec2(90.0, 4.0));
+            let left = if MAC { screen.right() - edge - 90.0 } else { screen.left() + edge };
+            let bar = Rect::from_min_size(pos2(left, screen.top() + 22.0), vec2(90.0, 4.0));
             ui.painter().rect_filled(bar, 2.0, crate::theme::film(0.25));
             ui.painter().rect_filled(bar.with_max_x(bar.left() + bar.width() * app.show.settings.volume as f32), 2.0, now);
         }

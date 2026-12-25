@@ -10,6 +10,7 @@ use super::super::newer::{self, After, Moment, Newer, Watch};
 use super::Open;
 use crate::app::{Ask, Note, Offer, Panel};
 use crate::keys::Do;
+#[cfg(not(target_os = "macos"))]
 use glutin::context::PossiblyCurrentGlContext;
 use std::time::{Duration, Instant};
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -121,7 +122,12 @@ impl Open {
     /// The window is there to be looked at.
     pub fn in_sight(&self) -> bool {
         let size = self.window.inner_size();
-        !self.around.closed && self.window.is_minimized() != Some(true) && size.width > 0 && size.height > 0
+        // Before it has come up for the first time there is nothing over it yet that would count.
+        let covered = self.shown && self.covered;
+        // What a Mac said when the window was covered may be old by now, so a covered window is asked itself.
+        #[cfg(target_os = "macos")]
+        let covered = covered && !super::super::mac::window::seen(&self.window);
+        !self.around.closed && !covered && self.window.is_minimized() != Some(true) && size.width > 0 && size.height > 0
     }
 
     /// Once a round, before anything is drawn.
@@ -135,6 +141,11 @@ impl Open {
         if self.around.look.now() {
             // The picture over the whole screen is not something else.
             self.around.busy = !self.app.show.dark && busy();
+        }
+        #[cfg(target_os = "macos")]
+        {
+            self.app.home.lights = super::super::mac::window::lights(&self.window, f64::from(crate::ui::LINE), self.face.awake(), self.app.home.small);
+            super::super::mac::allow::explain(&mut self.app);
         }
         self.paper();
         self.empty_room();
@@ -170,6 +181,25 @@ impl Open {
                 ("call", "backdrop") => self.answer(Call::Backdrop),
                 ("call", "play") => self.answer(Call::Play),
                 ("call", "quit") => self.answer(Call::Quit),
+                // Something else to listen to, as it would be written down, or the microphone.
+                ("listen", "microphone") => self.app.listen(crate::sound::Source::Microphone),
+                ("listen", kept) => crate::sound::Source::from_kept(kept).into_iter().for_each(|source| self.app.listen(source)),
+                #[cfg(target_os = "macos")]
+                ("hears", _) => super::super::ear::tell(),
+                // Which screens there are, and the window moved to another one of them.
+                ("screens", _) => {
+                    for screen in self.window.available_monitors() {
+                        println!("a screen at {:?} of {:?}, {} dots for one", screen.position(), screen.size(), screen.scale_factor());
+                    }
+                }
+                ("put", _) => {
+                    let here = self.window.current_monitor();
+                    if let Some(other) = self.window.available_monitors().find(|screen| Some(screen) != here.as_ref()) {
+                        // Counted the way the screen it goes to counts, which may be sharper than the one it is on.
+                        let at = other.position().to_logical::<f64>(other.scale_factor());
+                        self.window.set_outer_position(winit::dpi::LogicalPosition::new(at.x + 80.0, at.y + 80.0));
+                    }
+                }
                 _ => println!(
                     "{with}: seen {}, closed {}, minimized {:?}, full {}, small {}, dark {}, size {:?}, at {:?}, backdrop {}, drawn {}, picture {:?}, on {:?}, asks {:?}",
                     self.window.is_visible().unwrap_or_default(),
@@ -186,6 +216,10 @@ impl Open {
                     self.app.on().map(|on| on.title),
                     self.app.ask,
                 ),
+            }
+            #[cfg(target_os = "macos")]
+            if what == "state" {
+                println!("sight at {with}: covered {}, {}", self.covered, super::super::mac::window::sight(&self.window));
             }
         }
     }
@@ -214,6 +248,13 @@ impl Open {
             Call::Given(places) => {
                 self.come_up();
                 self.app.dropped(places.into_iter().filter(|place| place.exists()).collect());
+            }
+            #[cfg(target_os = "macos")]
+            Call::Do(what) => self.app.run(what),
+            #[cfg(target_os = "macos")]
+            Call::Show(panel) => {
+                self.come_up();
+                self.app.panel = panel;
             }
         }
     }
@@ -486,6 +527,8 @@ impl Open {
         if let Some(was) = self.around.large.take() {
             self.app.home.small = false;
             window.set_window_level(WindowLevel::Normal);
+            #[cfg(target_os = "macos")]
+            super::super::mac::window::floats(window, false);
             window.set_min_inner_size(Some(LEAST));
             let _ = window.request_inner_size(was.size);
             window.set_outer_position(was.at);
@@ -513,6 +556,8 @@ impl Open {
             window.set_outer_position(PhysicalPosition::new(x, y));
         }
         window.set_window_level(WindowLevel::AlwaysOnTop);
+        #[cfg(target_os = "macos")]
+        super::super::mac::window::floats(window, true);
     }
 
     /// Remembers where the window is, for the next time.

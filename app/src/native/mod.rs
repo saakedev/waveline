@@ -4,32 +4,57 @@
 pub mod away;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub mod backdrop;
+#[cfg_attr(not(windows), allow(dead_code, unused_imports))]
 pub mod before;
 pub mod choose;
+#[cfg_attr(not(windows), allow(dead_code))]
 pub mod clip;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub mod clock;
 pub mod crew;
+#[cfg_attr(not(windows), allow(dead_code))]
 pub mod desk;
 pub mod ear;
 #[cfg(windows)]
 pub mod install;
 pub mod lamps;
+#[cfg(target_os = "macos")]
+pub mod mac;
 pub mod newer;
+#[cfg_attr(not(windows), allow(unused_imports))]
 pub mod pads;
 pub mod pictures;
 pub mod player;
 #[cfg(feature = "rehearsal")]
+#[cfg_attr(not(windows), allow(dead_code))]
 mod rehearsal;
 pub mod store;
 pub mod told;
 pub mod window;
+
+/// On a Mac some of it is still to come.
+pub const CAN: crate::app::Can = crate::app::Can {
+    starts: cfg!(windows),
+    stays: cfg!(windows),
+    backdrop: cfg!(any(windows, target_os = "macos")),
+    away: cfg!(windows),
+    small: cfg!(any(windows, target_os = "macos")),
+    clip: cfg!(windows),
+    lamps: cfg!(windows),
+};
 
 /// Opens an address in the browser somebody uses.
 pub fn open(address: &str) {
     if cfg!(feature = "rehearsal") {
         println!("would open {address}");
     } else {
-        let _ = std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" }).arg(address).spawn();
+        let with = if cfg!(windows) {
+            "explorer"
+        } else if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        };
+        let _ = std::process::Command::new(with).arg(address).spawn();
     }
 }

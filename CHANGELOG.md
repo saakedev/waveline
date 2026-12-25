@@ -6,7 +6,20 @@ The numbers say how much is new:
 - **1.3**, the middle number: something new to play with.
 - **2.0**, the first number: a whole new Waveline.
 
-The app updates itself. The page has no number, it is always the newest.
+The app for Windows updates itself. On a Mac a new version is a new download. The page has no number, it is always the newest.
+
+## 1.5: On a Mac
+
+**New**
+
+- Waveline for the Mac. It is for Macs with Apple silicon, an M1 or anything newer, on macOS 14.2 or newer. It hears whatever the Mac plays, or Spotify alone, with nothing else to install, and shows the name and cover of the song. It plays your own songs and puts the planet behind your desktop icons, on every screen. The menu bar, the small player, a second screen and the TV are there too. [How to open it the first time](https://github.com/saakedev/waveline#on-a-mac).
+- Not on a Mac yet: starting with the Mac, updating itself, saving clips, taking the screen when you walk away, and glowing keyboards.
+
+**Better**
+
+- A small window keeps the greeting whole. The headline stays under the name, and in a low window the sentence under it makes way first.
+- A message no longer lies on top of the headline in a narrow window. The words step aside for as long as it stays.
+- In the narrowest window on Windows the name beside the logo makes way, so Settings stands free.
 
 ## 1.4.1: Less blinking
 

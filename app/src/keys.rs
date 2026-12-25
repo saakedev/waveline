@@ -2,9 +2,10 @@
 
 use crate::app::{App, Panel, Wish};
 use crate::here::ear::USUAL;
+use crate::here::CAN;
 use crate::playing::Press;
 use crate::sound::Source;
-use crate::WEB;
+use crate::{MAC, WEB};
 use egui::{Key, Modifiers};
 use stage::scenes::SCENES;
 
@@ -49,6 +50,8 @@ impl Shortcut {
     pub fn label(&self) -> &'static str {
         if WEB && self.what == Do::Computer {
             "Listen to a tab"
+        } else if MAC && self.what == Do::Computer {
+            "Listen to this Mac"
         } else {
             self.label
         }
@@ -56,9 +59,19 @@ impl Shortcut {
 
     /// Whether there is such a thing where Waveline runs now.
     pub fn is_here(&self) -> bool {
-        !WEB || !matches!(self.what, Do::Spotify | Do::Before | Do::Small | Do::Window)
+        match self.what {
+            Do::Spotify => !WEB,
+            Do::Clip => CAN.clip,
+            Do::Before => !WEB && CAN.clip && (CAN.stays || self.group != ANYWHERE),
+            Do::Small => CAN.small,
+            Do::Window => CAN.stays,
+            _ => true,
+        }
     }
 }
+
+/// What is said over the shortcuts that work without the window. They come with the icon it leaves behind when closed.
+const ANYWHERE: &str = "From any app";
 
 const fn key(group: &'static str, label: &'static str, shown: &'static str, keys: &'static [(Key, bool)], what: Do) -> Shortcut {
     Shortcut { group, label, shown, keys, what }
@@ -90,8 +103,8 @@ pub static SHORTCUTS: [Shortcut; 27] = [
     key("Open", "What to listen to", "O", &[(Key::O, false)], Do::Hear),
     key("Open", "Shortcuts", "?", &[(Key::Questionmark, false), (Key::Questionmark, true), (Key::Slash, true)], Do::Keys),
     key("Open", "Close", "Esc", &[(Key::Escape, false)], Do::Close),
-    key("From any app", "Open or hide Waveline", "Ctrl Alt W", &[], Do::Window),
-    key("From any app", "Save the last 30 seconds", "Ctrl Alt B", &[], Do::Before),
+    key(ANYWHERE, "Open or hide Waveline", "Ctrl Alt W", &[], Do::Window),
+    key(ANYWHERE, "Save the last 30 seconds", "Ctrl Alt B", &[], Do::Before),
 ];
 
 const DIGITS: [Key; 9] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];

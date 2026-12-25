@@ -1,6 +1,6 @@
 # How Waveline works
 
-One program in Rust, twice: as an app for Windows, and compiled to WebAssembly as a page.
+One program in Rust, three times: as an app for Windows, as an app for the Mac, and compiled to WebAssembly as a page.
 
 ```
  the computer · one app · whatever is plugged in · a tab · the microphone · a file · a demo
@@ -15,9 +15,10 @@ One program in Rust, twice: as an app for Windows, and compiled to WebAssembly a
 | Folder | |
 | --- | --- |
 | [`studio/`](../studio) | Everything about music that needs no computer to be tested: hearing, beat and tempo, reading a song ahead, the queue, the demos, the director that picks scenes, trips |
-| [`stage/`](../stage) | Draws music as light on any OpenGL ES 3 or WebGL 2 context: scenes, skins, the melt between scenes and the flash limiter. It opens no window and makes no sound |
+| [`stage/`](../stage) | Draws music as light on any OpenGL ES 3 or WebGL 2 context, and on the OpenGL of a Mac: scenes, skins, the melt between scenes and the flash limiter. It opens no window and makes no sound |
 | [`app/src/`](../app/src) | Waveline itself, with its controls. What the app and the page share is directly in here |
 | [`app/src/native/`](../app/src/native), [`app/src/web/`](../app/src/web) | What each of them does its own way: the window, the sound, files, clips |
+| [`app/src/native/mac/`](../app/src/native/mac) | What only a Mac needs, kept apart from the Windows files: [On a Mac](#on-a-mac) |
 | [`web/`](../web) | The page around it: HTML, styles, and `web/build`, which puts it all together |
 | [`bench/`](../bench) | Films scenes, measures them and counts flashes, out of sight |
 
@@ -36,6 +37,21 @@ One program in Rust, twice: as an app for Windows, and compiled to WebAssembly a
 - Heavy scenes draw fewer pixels when a graphics card cannot keep up (`studio/src/pace.rs`).
 - The page opens with a picture of the planet (`web/page/planet-*.webp`) and the stage fades in over it, starting at the moment the picture was taken, so the change is not seen. Until the program is there, `web/page/start.js` says which part of the page is being read, so the picture lies where the planet will. A browser that draws without a graphics card keeps the picture until somebody presses something, because every picture it draws there holds up the whole page (`app/src/web/window.rs`). When the planet changes its look, take the three again with `bench planet --greeting --at 4` at 720x1560, 1706x960 and 2560x1440, and keep the top 1154 rows of the first and the left 1387 and 2080 columns of the others.
 - The controls are drawn with [egui](https://github.com/emilk/egui). On the page they have a canvas of their own and are drawn only as often as there is time for. Every button there has an invisible twin in HTML (`web/mirror.rs`), so that Tab and screen readers find it.
+
+## On a Mac
+
+The same program, built for Apple silicon and for macOS 14.2 or newer.
+
+- **Drawing.** A Mac has no OpenGL ES of its own, and two ways to draw what is written in it (`mac/draws.rs`). One is the Mac’s own OpenGL, the kind for desktops, which stops at 4.1. That has everything the stage uses, so `stage/src/gl.rs` changes one line of every shader as it is compiled: `#version 300 es` becomes `#version 410 core`. A Mac also has to be asked before a shader may choose how large its dots are, and makes its bright textures the older way. The other is Metal, Apple’s own graphics system, by way of ANGLE: two libraries that take OpenGL ES and turn it into Metal, the way a browser on a Mac draws its pages. There no line of a shader changes. Where the two libraries lie in the app, in `Contents/Frameworks`, and start, Metal draws. Anywhere else the Mac’s own OpenGL does. Nothing else differs: the scenes, the skins and the flash limiter are the same files, and `bench` draws the same pictures both ways (`--through`).
+- **Why both.** Apple has called its OpenGL old since 2018 and still ships it. It is what every Mac has without anything being brought along, so it stays as the way that always works. Metal is what Apple looks after, but it means two libraries that have to be built, signed and kept up to date with every release. The stage stays written once, for OpenGL ES 3, whichever way a Mac draws it, and the window is written once too: what is in `mac/draws.rs` carries the names the window library gives these things.
+- **Waiting for the screen.** The layer Metal draws on holds each picture back until the screen shows the next one. The Mac's own OpenGL is asked to do the same and, on a Mac with Apple's chips, does not: a MacBook Air with an M1 drew 103 pictures a second for a screen that shows 60. So `mac/draws.rs` has the Mac say when the screen begins a picture, and no picture is begun before that. A slow scene loses nothing by it, because a picture that took longer than that starts the next one at once. The calls for this are as old as that OpenGL and Apple has said they will go, so they are looked for by name when the app runs, and a Mac that no longer has them draws as before.
+- **Hearing.** `mac/ear.rs` asks the Mac for a tap, which it has had since macOS 14.2: on everything that plays, or on one app alone. No driver is installed, and nobody else hears a difference. The Mac asks whoever sits at it the first time, for the sound only; the older way, ScreenCaptureKit, reaches back to macOS 13 but asks to record the screen as well, and macOS 15 keeps asking that again. The microphone and whatever else is plugged in are asked for only when somebody picks them. After a no, Waveline says so once and shows the way to System Settings (`mac/allow.rs`).
+- **Which song it is** Spotify and Music say themselves, to every app that listens (`mac/desk.rs`), so nothing has to be allowed for it. The cover of a song in Spotify comes from Spotify. Before Waveline first presses play or skip in one of them, the Mac asks.
+- **The window** has the three lights of every Mac window instead of buttons of its own (`mac/window.rs`), and the menus are at the top of the screen with the shortcuts people know (`mac/clock.rs`). Songs opened from the Finder or dropped on the icon in the Dock arrive there too. What Mona Sans cannot write is written with the fonts the Mac itself would pick (`mac/letters.rs`).
+- **The living wallpaper.** Every window of a Mac lies on a level, and the level of the desktop is in front of the wallpaper the Mac draws itself and behind the icons of the Finder. `mac/paper.rs` puts one window without a frame there for each screen, on every desktop; whatever is pressed is meant for the icons in front of it. The Mac says by itself whether anything of it can be seen, and where it can’t, nothing is drawn. Closing the window leaves the picture up; the icon in the Dock brings the window back.
+- **The package** is made by `.github/bundle.sh`: `Waveline.app` in a disk image. Without a certificate from Apple it is signed for nobody in particular, and whoever downloads it has to allow it once in System Settings.
+
+It is checked on GitHub’s Macs (`.github/workflows/mac.yml`, `mac-draws.yml`). `.github/looks.sh` starts the packed app with a script in place of a person and brings back what it showed and said; `.github/draws.sh` draws every scene, texture, trail and light and counts flashes. Those Macs work every dot out without a graphics card, so they show that it draws and hears, and never how fast.
 
 ## Flashing
 

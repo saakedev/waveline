@@ -13,9 +13,7 @@ pub struct Store {
 
 impl Store {
     pub fn new() -> Self {
-        let folder = std::env::var_os("WAVELINE_TEST_PROFILE")
-            .or_else(|| std::env::var_os("APPDATA"))
-            .map(|folder| PathBuf::from(folder).join("saake.dev").join("Waveline"));
+        let folder = std::env::var_os("WAVELINE_TEST_PROFILE").map(PathBuf::from).or_else(shelf).map(|folder| folder.join("saake.dev").join("Waveline"));
         let file = folder.map(|folder| folder.join("settings.json"));
         let text = file.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).unwrap_or_default();
         Self { file, kept: Settings::read(&text), at: Instant::now() }
@@ -39,6 +37,15 @@ impl Store {
     /// A small file beside the settings.
     pub fn paper(&self, name: &str) -> Paper {
         Paper(self.file.as_ref().map(|file| file.with_file_name(name)))
+    }
+}
+
+/// Where a computer keeps what its apps remember.
+fn shelf() -> Option<PathBuf> {
+    if cfg!(target_os = "macos") {
+        std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Library").join("Application Support"))
+    } else {
+        std::env::var_os("APPDATA").map(PathBuf::from)
     }
 }
 

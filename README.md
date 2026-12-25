@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  A music visualizer for Windows with <b>native Spotify support</b>. Press play and watch it turn into light.<br>
+  A music visualizer for Windows and the Mac with <b>native Spotify support</b>. Press play and watch it turn into light.<br>
   YouTube, games, a turntable, everything. Free, no account, and the sound never leaves your computer.<br>
   <b>Two seconds to try:</b> open <a href="https://wavelineapp.com/">wavelineapp.com</a> and touch the planet.
 </p>
@@ -48,10 +48,11 @@ There is a switch for that. The colours drain, things start to follow you, and o
 | | |
 | --- | --- |
 | **Spotify** | Yes. The app hears it by itself, with the name of the song. In the browser, share its tab |
-| **YouTube, SoundCloud, Apple Music, games** | Yes. The app hears whatever your PC plays, or just the one app you pick |
+| **YouTube, SoundCloud, Apple Music, games** | Yes. The app hears whatever your computer plays, or just the one app you pick |
 | **rekordbox** and other DJ software | It should, while it plays through Windows’ own sound. With ASIO, or a controller that keeps the sound to itself, pick what your mixer sends back in. I haven’t tried it on real decks yet: [tell me how it goes](https://github.com/saakedev/waveline/issues/new/choose) |
 | **A turntable, a guitar, a synth** | Yes. Plug it in, press <kbd>O</kbd> and pick it |
-| **A Mac, a phone** | [In the browser](https://wavelineapp.com/), with a song of yours or the microphone. Chrome on a Mac can share a tab too |
+| **A Mac** | Yes, with [the app for the Mac](#on-a-mac). Or [in the browser](https://wavelineapp.com/), where Chrome can share a tab |
+| **A phone** | [In the browser](https://wavelineapp.com/), with a song of yours or the microphone |
 
 ## Get the app
 
@@ -71,6 +72,21 @@ The page is for trying it. The app is the real thing.
 
 The app is not signed yet, so Windows may say it protected your PC. Press **More info**, then **Run anyway**. Everything it does is in this repository, and every release comes with a checksum. It keeps itself up to date from the releases here, never during a song, and you can switch that off. [What changed](CHANGELOG.md) says what every version brought.
 
+### On a Mac
+
+Waveline for the Mac is new. It needs a Mac with Apple silicon, which is an M1 or anything newer, and macOS 14.2 or newer.
+
+Get `Waveline.dmg` from [the latest release](https://github.com/saakedev/waveline/releases/latest), open it and drag Waveline into Applications.
+
+It is not signed with Apple yet, so the Mac refuses to open it the first time. Open **System Settings**, go to **Privacy & Security**, scroll down to **Security** and press **Open Anyway** next to Waveline. Then confirm with your password or Touch ID. That is how Apple describes it; I have not watched it happen on a downloaded copy yet, so [tell me](https://github.com/saakedev/waveline/issues/new/choose) if it goes another way. After that it opens like any other app.
+
+The first time you press **Listen to this Mac**, the Mac asks whether Waveline may record the sound of the computer. That is how it hears Spotify, YouTube and everything else, and nothing of it leaves the Mac. It asks for the microphone only when you pick the microphone.
+
+| | The app for the Mac |
+| --- | --- |
+| **There** | Every scene and skin. Whatever the Mac plays, or Spotify alone, with the name and cover of the song. Your own songs. The living wallpaper behind your icons, on every screen. The small player, a second screen and the TV |
+| **Not there yet** | Starting with the Mac. Updating itself: a new version is a new download. Saving clips and the last 30 seconds. Taking the screen when you walk away. Glowing keyboards. The cover of a song from Apple Music |
+
 ### Get started
 
 - [Use Waveline with Spotify](https://wavelineapp.com/spotify-visualizer.html): pick **Only Spotify** on Windows, or share the Web Player tab.
@@ -89,7 +105,7 @@ Put it on the TV with <kbd>M</kbd> and use the arrow keys as a remote. Or take a
 
 ## Build it yourself
 
-It is all [Rust](https://rustup.rs), the app and the page alike. On Windows you also need the Visual Studio C++ build tools.
+It is all [Rust](https://rustup.rs), the app and the page alike. On Windows you also need the Visual Studio C++ build tools, on a Mac the command line tools of Xcode.
 
 ```sh
 git clone https://github.com/saakedev/waveline.git
@@ -111,7 +127,7 @@ cargo run -p page -- --serve            # the page, at http://localhost:5188
 ## Make it better
 
 - **Make a scene.** The best thing you can bring. [Here is how](docs/SCENES.md).
-- **Bring it to macOS or Linux.** Hearing the whole computer only works on Windows so far. It is one file: [`app/src/native/ear.rs`](app/src/native/ear.rs).
+- **Bring it to Linux.** Hearing the whole computer works on Windows and on a Mac so far. It is one file for each: [`app/src/native/ear.rs`](app/src/native/ear.rs) and [`app/src/native/mac/ear.rs`](app/src/native/mac/ear.rs).
 - **Found something broken?** [Tell me](https://github.com/saakedev/waveline/issues/new/choose).
 
 If you like what Waveline does with your music, use **Star** at the top of this repository to save it for later.

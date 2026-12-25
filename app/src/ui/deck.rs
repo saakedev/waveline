@@ -3,6 +3,7 @@
 use super::parts::{clock, edge, glow, mix, press, press_on, put, ring, round, shade, slider, warmth};
 use super::{edge_of, Face};
 use crate::app::{App, Clipping, On, Panel, Wish};
+use crate::here::CAN;
 use crate::icons::Icon;
 use crate::playing::{Press, Song, COVER};
 use crate::sound::Source;
@@ -317,9 +318,12 @@ fn tools(face: &Face, app: &mut App, ui: &Ui, room: Rect, small: bool) {
     let long: Vec<f32> = tools.iter().map(|(_, name, _)| super::parts::size_of(ui, word(name, SOFT)).x + 7.0).collect();
     let loud = own || app.ear.has_volume();
     let volume = if loud { 144.0 } else { 0.0 };
-    let named = long.iter().skip(usize::from(app.clip.is_none())).sum::<f32>() + 50.0 * tools.len() as f32 + volume < x - room.left();
-    let fits = long[4] + if app.clip.is_some() { long[0] } else { 0.0 } + 50.0 * tools.len() as f32 <= x - room.left();
-    for (i, (icon, name, open)) in tools.into_iter().enumerate() {
+    // Where no clip can be saved there is no button for one.
+    let first = usize::from(!CAN.clip);
+    let buttons = 50.0 * (tools.len() - first) as f32;
+    let named = long.iter().skip(usize::from(app.clip.is_none())).sum::<f32>() + buttons + volume < x - room.left();
+    let fits = long[4] + if app.clip.is_some() { long[0] } else { 0.0 } + buttons <= x - room.left();
+    for (i, (icon, name, open)) in tools.into_iter().enumerate().skip(first) {
         // What is listened to is written out whenever there is room for it.
         // So is how long a clip still takes; what it is called otherwise shows when it is pointed at.
         let written = (named && i > 0) || (i == 4 && fits) || (i == 0 && app.clip.is_some());

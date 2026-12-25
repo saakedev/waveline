@@ -5,13 +5,15 @@ use super::{edge_of, Face};
 use crate::app::{App, Panel, Wish};
 use crate::icons::Icon;
 use crate::theme::{film, mix_light, voice, BODY, LABEL, SOFT, WHITE};
-use crate::WEB;
+use crate::{MAC, WEB};
 use egui::epaint::{ColorMode, PathStroke, StrokeKind};
 use egui::{pos2, vec2, Align2, Color32, Pos2, Rect, Sense, Shape, Ui, Vec2, ViewportCommand};
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
 const STEPS: usize = 96;
+/// How far below the top of the window the name stands, and everything beside it.
+pub const LINE: f32 = 38.0;
 
 /// The planet's edge, lit from behind. It never stands still: at rest it turns slowly, and with music it gives way to the sound.
 pub struct Mark {
@@ -67,19 +69,31 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect) {
             ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
         }
         if hold.double_clicked() {
-            maximize(ui);
+            if MAC {
+                app.wishes.push(Wish::Bar);
+            } else {
+                maximize(ui);
+            }
         }
     }
-    let mark = Rect::from_center_size(pos2(screen.left() + edge + 24.0, 38.0), Vec2::splat(54.0));
+    // The three buttons a Mac puts on a window come first, and the mark keeps clear of them.
+    let left = (screen.left() + edge).max(app.home.lights + 12.0);
+    let mark = Rect::from_center_size(pos2(left + 24.0, LINE), Vec2::splat(54.0));
     face.mark.show(app, ui, mark);
-    put(ui, pos2(mark.right() + 10.0, 38.0), Align2::LEFT_CENTER, voice(25.0, 640.0, 112.0, -0.02).job("Waveline", WHITE));
+    // A page has no window, and a Mac brings the buttons for one itself.
+    let own = !WEB && !MAC;
+    // Where the buttons of the window stand on the right, the narrowest window has no room for the name beside
+    // Settings. The mark stays.
+    if !own || screen.width() >= 420.0 {
+        put(ui, pos2(mark.right() + 10.0, LINE), Align2::LEFT_CENTER, voice(25.0, 640.0, 112.0, -0.02).job("Waveline", WHITE));
+    }
 
     let mut x = screen.right();
     let buttons = [(Icon::Close, "Close"), (Icon::Maximize, "Maximize or restore"), (Icon::Minimize, "Minimize")];
-    if WEB {
+    if !own {
         x += 36.0 - edge - 22.0;
     }
-    for (icon, name) in buttons.into_iter().filter(|_| !WEB) {
+    for (icon, name) in buttons.into_iter().filter(|_| own) {
         let area = Rect::from_min_size(pos2(x - 46.0, screen.top()), vec2(46.0, 38.0));
         let response = super::parts::press(ui, area, name, name);
         let warm = warmth(ui, &response);
@@ -110,7 +124,7 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect) {
         ring(ui, &response, 20.0);
         response.clicked()
     } else {
-        round(ui, pos2(x - 36.0, 38.0), 44.0, Icon::Settings, "Settings", open).clicked()
+        round(ui, pos2(x - 36.0, LINE), 44.0, Icon::Settings, "Settings", open).clicked()
     };
     if pressed {
         app.panel = if open { Panel::None } else { Panel::Settings };

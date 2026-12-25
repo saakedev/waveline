@@ -1,0 +1,122 @@
+# What the Mac version does on a real Mac of GitHub's, which nobody here has: it is built, started with a script in
+# place of a person, and what it showed and said comes back to look at. What it can draw is in mac-draws.yml.
+name: Mac
+on:
+  push:
+    branches: [mac]
+    # The libraries that turn the drawing into Metal are built and tried by a workflow of their own.
+    paths-ignore: [.github/angle.sh, .github/workflows/mac-angle.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  # The oldest Mac it is for: the first that lets one app hear what the others play.
+  MACOSX_DEPLOYMENT_TARGET: "14.2"
+jobs:
+  app:
+    name: The app on ${{ matrix.mac }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The newest first: xcode-27 is what GitHub calls its Mac with macOS 27, which Apple makes for its own chips
+        # only. The last two have an Intel chip. GitHub has few of the older ones to lend, and their turn may never
+        # come.
+        mac: [xcode-27, macos-26, macos-15, macos-26-intel, macos-15-intel]
+    runs-on: ${{ matrix.mac }}
+    # Nobody knows yet how fast a Mac with an Intel chip draws without a graphics card, so it gets longer.
+    timeout-minutes: ${{ contains(matrix.mac, 'intel') && 170 || 130 }}
+    env:
+      # A certificate from Apple, once there is one. Without it the app is signed for nobody in particular, and a Mac
+      # asks whoever downloaded it before it opens.
+      SIGN_AS: ${{ secrets.MAC_SIGN_AS }}
+      CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Which Mac this is
+        run: |
+          mkdir -p seen
+          { sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; system_profiler SPDisplaysDataType SPAudioDataType; csrutil status; ls /Applications; } 2>&1 | tee seen/mac.txt
+          # What may listen and watch on this Mac without anybody being asked.
+          for whose in "$HOME" ""; do
+            sudo sqlite3 "$whose/Library/Application Support/com.apple.TCC/TCC.db" "select service, client, auth_value from access order by service, client" || true
+          done 2>&1 | tee seen/allowed.txt
+      # With the rehearsal feature a script presses the keys, and nothing is played aloud.
+      - run: cargo build --release --locked -p waveline --features rehearsal
+      - run: .github/bundle.sh target/release/waveline target/rehearsal
+      # Made by the script a release makes it with, so that a release has nothing that was not tried here. With a
+      # certificate from Apple, once there is one, it is signed with it and Apple looks at it. It is made before
+      # anything is looked at, so that the other Macs find it when their turn comes to open it.
+      - name: What people download
+        if: ${{ !cancelled() }}
+        env:
+          CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.MAC_APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.MAC_APPLE_PASSWORD }}
+          APPLE_TEAM: ${{ secrets.MAC_APPLE_TEAM }}
+        run: .github/download.sh out 2>&1 | tee seen/bundle.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: Waveline-mac-${{ matrix.mac }}
+          path: out/Waveline-*.dmg
+          retention-days: 14
+      - name: Start it and look
+        if: ${{ !cancelled() }}
+        # What comes after it is still made when this takes too long.
+        timeout-minutes: ${{ contains(matrix.mac, 'intel') && 110 || 70 }}
+        run: .github/looks.sh target/rehearsal/Waveline.app seen 2>&1 | tee seen/looks.txt
+      - name: Where the Mac's settings say what Waveline may do
+        if: ${{ !cancelled() }}
+        # On one Mac this once stood still for more than an hour, and what comes after it was never done.
+        timeout-minutes: 5
+        run: |
+          for place in Privacy_AudioCapture Privacy_Microphone; do
+            open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?$place"
+            sleep 16
+            screencapture -x "seen/settings-$place.png"
+          done
+          osascript -e 'quit app "System Settings"' || true
+      - run: cargo clippy -p waveline -p studio -p stage -p bench --all-targets -- -D warnings
+        if: ${{ !cancelled() }}
+      - run: cargo test -p waveline --features rehearsal
+        if: ${{ !cancelled() }}
+      - run: cargo test -p studio -p stage
+        if: ${{ !cancelled() }}
+      - name: Open it the way a person does
+        if: ${{ !cancelled() }}
+        run: |
+          .github/opens.sh out/Waveline-*.dmg seen/opened.png 2>&1 | tee seen/opened.txt || true
+          # And it is heard: it plays a song aloud while the Waveline with the script listens to this Mac.
+          REAL="$PWD/out/Waveline.app" .github/looks.sh target/rehearsal/Waveline.app seen aloud 2>&1 | tee seen/aloud.txt
+          ! grep -q FAILED seen/opened.txt seen/aloud.txt
+      # A release is made once, on the newest Mac, and people open that one file on all of them. So the older Macs
+      # open the one from the newest too, when it is there by now. Its half for Intel chips is made on a Mac that
+      # cannot start it, and is only ever opened here, on the Macs that have such a chip.
+      - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() && matrix.mac != 'xcode-27' }}
+        continue-on-error: true
+        with:
+          name: Waveline-mac-xcode-27
+          path: newest
+      - name: The download made on the newest Mac opens here too
+        if: ${{ !cancelled() && matrix.mac != 'xcode-27' }}
+        run: |
+          if ! ls newest/Waveline-*.dmg > /dev/null 2>&1; then
+            echo "NOTE: the download made on the newest Mac was not there to open" | tee seen/opened-newest.txt
+            exit 0
+          fi
+          .github/opens.sh newest/Waveline-*.dmg seen/opened-newest.png 2>&1 | tee seen/opened-newest.txt || true
+          ! grep -q FAILED seen/opened-newest.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: seen-app-${{ matrix.mac }}
+          path: seen
+          retention-days: 14
