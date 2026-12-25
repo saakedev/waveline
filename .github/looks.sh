@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Starts Waveline on a Mac with a script in place of a person, without a sound, and keeps what it showed:
+# Starts Waveline on a Mac with a script in place of a person, without a sound of its own, and keeps what it showed:
 #   .github/looks.sh out/Waveline.app seen
-# The app has to be built with the rehearsal feature. More words pick single visits: first, tv, song, given.
+# The app has to be built with the rehearsal feature. More words pick single visits: first, tv, wall, beside, sharp,
+# song, given, hears, allowed.
 set -uo pipefail
 
 app=$(cd "$1" && pwd)
@@ -10,21 +11,26 @@ seen=$(cd "$2" && pwd)
 shift 2
 program="$app/Contents/MacOS/Waveline"
 bad=0
+# How large the window is, and whether it hears a made-up tone in place of the Mac. A visit may say otherwise.
+size=900x620
+tone=yes
 
 # One visit: its name, the seconds it may take, the script, and a song for the Finder to hand over. With a song the
-# app is opened the way the Finder opens it; without one the program itself is started.
+# app is opened the way the Finder opens it, and with - in its place the same without a song; with nothing the program
+# itself is started.
 visit() {
   local name=$1 most=$2 script=$3 song=${4:-}
   local home="$seen/$name"
   mkdir -p "$home"
   echo "== $name"
   # GitHub's Macs draw slowly, and the script waits for them.
-  local with=(WAVELINE_TEST=tone WAVELINE_TEST_CLOCK=1 WAVELINE_TEST_PATIENT=1 WAVELINE_TEST_SIZE=900x620
-    "WAVELINE_TEST_PROFILE=$home/profile" "WAVELINE_TEST_SCRIPT=$script")
+  local with=(WAVELINE_TEST_CLOCK=1 WAVELINE_TEST_PATIENT=1 "WAVELINE_TEST_SIZE=$size" "WAVELINE_TEST_PROFILE=$home/profile" "WAVELINE_TEST_SCRIPT=$script")
+  [ -z "$tone" ] || with+=(WAVELINE_TEST=tone)
   if [ -n "$song" ]; then
     local told=()
     for one in "${with[@]}"; do told+=(--env "$one"); done
-    (cd "$home" && exec open -n -W -a "$app" "${told[@]}" --stdout "$home/out.txt" --stderr "$home/out.txt" "$song") &
+    [ "$song" = - ] || told+=("$song")
+    (cd "$home" && exec open -n -W -a "$app" --stdout "$home/out.txt" --stderr "$home/out.txt" "${told[@]}") &
   else
     (cd "$home" && exec env "${with[@]}" "$program" > out.txt 2>&1) &
   fi
@@ -48,6 +54,7 @@ visit() {
   wait "$it"
   local ended=$?
   cat "$home/out.txt"
+  echo "$name took $waited seconds"
   if [ "$ended" != 0 ]; then
     echo "FAILED: $name ended with $ended"
     bad=$((bad + 1))
@@ -82,7 +89,8 @@ been() {
   echo '{"warned":true}' > "$seen/$1/profile/saake.dev/Waveline/settings.json"
 }
 
-# A song of its own: five seconds of one note, made here.
+# A song of its own: five seconds of one low note that comes and goes, made here. And the same song under names in
+# the writing of other countries, which the Mac's own fonts have to write.
 note() {
   [ -s "$seen/note.wav" ] || python3 - "$seen/note.wav" << 'END'
 import math, struct, sys, wave
@@ -94,36 +102,191 @@ with wave.open(sys.argv[1], "wb") as song:
         value = int(12000 * math.sin(i * 220 * math.tau / 44100) * (0.5 + 0.5 * math.sin(i * 2 * math.tau / 44100)))
         song.writeframes(struct.pack("<hh", value, value))
 END
+  far="$seen/far"
+  mkdir -p "$far"
+  cp "$seen/note.wav" "$far/夜に駆ける 밤편지 你好.wav"
+  cp "$seen/note.wav" "$far/नमस्ते สวัสดี Привет.wav"
+  cp "$seen/note.wav" "$far/مرحبا שלום ← → ♫.wav"
 }
 
-wanted=${*:-first tv song given}
+# Ten minutes of one high, quiet note, for another app to play. Too large to keep.
+high="${TMPDIR:-/tmp}/waveline-high.wav"
+high() {
+  [ -s "$high" ] || python3 - "$high" << 'END'
+import math, struct, sys, wave
+with wave.open(sys.argv[1], "wb") as song:
+    song.setnchannels(1)
+    song.setsampwidth(2)
+    song.setframerate(22050)
+    second = b"".join(struct.pack("<h", int(3277 * math.sin(i * 880 * math.tau / 22050))) for i in range(22050))
+    song.writeframes(second * 600)
+END
+}
+
+# Two things play while Waveline listens: the Mac's own player the low note, over and over, and a browser the high one.
+plays() {
+  (while true; do afplay "$seen/note.wav"; done) &
+  playing=$!
+  open -na "Google Chrome" --args --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required "file://$high" \
+    || echo "There is no Chrome here to play the high note."
+}
+quiet() {
+  kill "$playing" 2> /dev/null
+  pkill -x afplay
+  pkill -x "Google Chrome"
+}
+
+# What the whole screen shows every few seconds, taken from here: an app the Finder opened may not look at the screen.
+watch() {
+  (for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do sleep 12; screencapture -x "$1/screen-$n.png"; done) &
+  watching=$!
+}
+
+# Whatever the Mac asks is answered with yes, if a script may press that. What it found to press is written down.
+answer() {
+  cat > "$seen/yes.applescript" << 'END'
+tell application "System Events"
+  set found to ""
+  repeat with aName in {"UserNotificationCenter", "CoreServicesUIAgent", "SecurityAgent", "Waveline"}
+    set who to contents of aName
+    if exists process who then
+      tell process who
+        repeat with aWindow in windows
+          set found to found & who & " asks with: "
+          repeat with aButton in (buttons of aWindow)
+            try
+              set found to found & (name of aButton as string) & ", "
+            end try
+          end repeat
+          repeat with aLabel in {"Allow", "OK"}
+            set wanted to contents of aLabel
+            if exists button wanted of aWindow then
+              click button wanted of aWindow
+              set found to found & "pressed " & wanted & ". "
+            end if
+          end repeat
+        end repeat
+      end tell
+    end if
+  end repeat
+  return found
+end tell
+END
+  (for _ in $(seq 1 80); do sleep 3; osascript "$seen/yes.applescript" 2>&1; done) > "$1/pressed.txt" &
+  answering=$!
+}
+
+# What the Mac has written down about Waveline's asking.
+written() {
+  for whose in "$HOME" ""; do
+    sudo sqlite3 "$whose/Library/Application Support/com.apple.TCC/TCC.db" \
+      "select service, client, client_type, auth_value, auth_reason, csreq is not null from access where client like '%aveline%'" 2>&1
+  done | tee "$1/written.txt"
+}
+
+wanted=${*:-first tv wall beside sharp song given hears allowed}
 for name in $wanted; do
   home="$seen/$name"
   case $name in
     first)
       visit first 300 "1.5 shot 1-welcome.png;1.7 screen $home/screen-1.png;2 state start;2.2 key T;6 shot 2-planet.png;6.2 screen $home/screen-2.png;\
-6.4 key O;8 shot 3-hear.png;8.2 key L;10 shot 4-look.png;10.2 key Escape;10.6 click 822,38;12 shot 5-settings.png;12.2 key Escape;12.5 key ?;\
-14 shot 6-keys.png;14.2 key Escape;14.5 key V;19 shot 7-next.png;19.2 count first;19.4 state end;19.6 quit"
+6.4 key O;8 shot 3-hear.png;8.2 key L;10 shot 4-look.png;10.2 key Escape;10.4 move 822,38;10.8 click 822,38;12 shot 5-settings.png;12.2 key Escape;\
+12.5 key ?;14 shot 6-keys.png;14.2 key Escape;14.4 count first;14.6 state end;14.8 quit"
       ;;
     tv)
       been tv
-      visit tv 300 "2 key T;5 key M;8 shot 1-tv.png;8.1 wall 1-wall.png;8.3 screen $home/screen-1.png;8.5 state tv;9 key Escape;11 shot 2-back.png;\
+      visit tv 300 "2 key T;5 key M;8 shot 1-tv.png;8.3 screen $home/screen-1.png;8.5 state tv;9 key Escape;11 shot 2-back.png;\
 11.2 state back;11.5 key F;15 shot 3-full.png;15.2 screen $home/screen-3.png;15.4 state full;16 key F;19 shot 4-window.png;19.2 state window;\
 19.4 count tv;19.6 quit"
+      ;;
+    wall)
+      # The picture in a second window, for a TV. With one screen it is a window to drag there.
+      been wall
+      visit wall 400 "2 key T;4 move 803,578;4.5 click 803,578;7 shot 1-main.png;7.2 wall 1-wall.png;7.6 screen $home/screen-1.png;8 state wall;\
+8.5 move 803,578;9 click 803,578;11 shot 2-closed.png;11.2 screen $home/screen-2.png;11.4 state closed;11.6 count wall;11.8 quit"
+      said wall "1-wall.png is lit"
+      ;;
+    beside)
+      # A second screen that is made up: the other window goes there by itself and fills it.
+      been beside
+      visit beside 600 "0.5 beside 1280x720;1.5 screens;2 key T;4 move 803,578;4.5 click 803,578;8 shot 1-main.png;8.2 wall 1-wall.png;\
+8.6 screen $home/screen-1.png $home/screen-2.png;9 state beside;9.4 count beside;9.6 quit"
+      ;;
+    sharp)
+      # A made-up screen as sharp as a MacBook's, and the window moved onto it.
+      been sharp
+      size=640x480
+      visit sharp 600 "0.5 beside 1280x800 sharp;1.5 screens;2 put other;3 state moved;3.5 key T;6 shot 1-sharp.png;\
+6.3 screen $home/screen-1.png $home/screen-2.png;7 move 400,440;8 shot 2-deck.png;8.3 key ?;9.5 shot 3-keys.png;9.8 count sharp;10 quit"
+      size=900x620
       ;;
     song)
       been song
       note
-      visit song 300 "2 drop $seen/note.wav;6 shot 1-song.png;6.2 state song;6.4 move 450,560;7 shot 2-deck.png;7.2 screen $home/screen-2.png;7.4 key Q;\
-9 shot 3-queue.png;9.2 count song;9.4 quit"
+      visit song 300 "2 drop $seen/note.wav;6 shot 1-song.png;6.2 state song;6.4 move 450,560;7 shot 2-deck.png;7.2 screen $home/screen-2.png;\
+7.4 drop $far/夜に駆ける 밤편지 你好.wav;7.6 drop $far/नमस्ते สวัสดี Привет.wav;7.8 drop $far/مرحبا שלום ← → ♫.wav;8.2 key Q;\
+10 shot 3-queue.png;10.2 count song;10.4 quit"
       said song 'on Some("note")'
       ;;
     given)
       been given
       note
-      visit given 300 "5 shot $home/1-given.png;5.2 state given;5.4 screen $home/screen-1.png;6 quit" "$seen/note.wav"
+      visit given 300 "5 shot $home/1-given.png;5.2 state given;6 quit" "$seen/note.wav"
       said given "handed over"
       said given 'on Some("note")'
+      ;;
+    hears)
+      # The real ear, and the Mac asking whether Waveline may listen. Nobody has said yes or no before.
+      been hears
+      note
+      high
+      plays
+      watch "$home"
+      answer "$home"
+      tone=
+      size=480x480
+      visit hears 600 "1 hears;2 listen everything;7 state asked;8 hears;9 listen microphone;14 state microphone;15 hears;16 quit" -
+      tone=yes
+      size=900x620
+      kill "$watching" "$answering" 2> /dev/null
+      quiet
+      written "$home"
+      said hears "may hear"
+      ;;
+    allowed)
+      # The same with the answer already yes, the only way to it on a Mac where nobody can press a button.
+      been allowed
+      note
+      high
+      if [ -n "${CI:-}" ]; then
+        for whose in "$HOME" ""; do
+          for what in kTCCServiceAudioCapture kTCCServiceMicrophone; do
+            sudo sqlite3 "$whose/Library/Application Support/com.apple.TCC/TCC.db" "insert or ignore into access \
+(service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags) \
+values ('$what', 'dev.saake.Waveline', 0, 2, 4, 1, 0, 'UNUSED', 0); \
+update access set auth_value = 2 where client = 'dev.saake.Waveline' and service = '$what'" 2>&1
+          done
+        done
+      fi
+      written "$home"
+      plays
+      watch "$home"
+      tone=
+      size=480x480
+      visit allowed 900 "1 hears;2 listen everything;8 state everything;9 listen Google Chrome;15 state chrome;16 listen microphone;\
+21 state microphone;22 hears;23 quit" -
+      tone=yes
+      size=900x620
+      kill "$watching" 2> /dev/null
+      quiet
+      said allowed "hears Everything at"
+      said allowed 'hears App("Google Chrome") at'
+      said allowed "hears Microphone at"
+      # Something has to have come through, and not only silence.
+      if ! awk '/the loudest/ { if ($6 + 0 > 0.01) heard = 1 } END { exit !heard }' "$home/out.txt"; then
+        echo "FAILED: allowed heard nothing but silence"
+        bad=$((bad + 1))
+      fi
       ;;
     *)
       echo "There is no visit called $name."

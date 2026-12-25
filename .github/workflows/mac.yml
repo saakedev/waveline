@@ -36,7 +36,7 @@ jobs:
       - name: Which Mac this is
         run: |
           mkdir -p seen
-          { sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; system_profiler SPDisplaysDataType SPAudioDataType; } 2>&1 | tee seen/mac.txt
+          { sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; system_profiler SPDisplaysDataType SPAudioDataType; csrutil status; ls /Applications; } 2>&1 | tee seen/mac.txt
           # What may listen and watch on this Mac without anybody being asked.
           for whose in "$HOME" ""; do
             sudo sqlite3 "$whose/Library/Application Support/com.apple.TCC/TCC.db" "select service, client, auth_value from access order by service, client" || true
@@ -46,6 +46,15 @@ jobs:
       - run: .github/bundle.sh target/release/waveline target/rehearsal
       - name: Start it and look
         run: .github/looks.sh target/rehearsal/Waveline.app seen 2>&1 | tee seen/looks.txt
+      - name: Where the Mac's settings say what Waveline may do
+        if: ${{ !cancelled() }}
+        run: |
+          for place in Privacy_AudioCapture Privacy_Microphone; do
+            open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?$place"
+            sleep 8
+            screencapture -x "seen/settings-$place.png"
+          done
+          osascript -e 'quit app "System Settings"' || true
       - run: cargo clippy -p waveline -p studio -p stage -p bench --all-targets -- -D warnings
         if: ${{ !cancelled() }}
       - run: cargo test -p waveline --features rehearsal
