@@ -4,6 +4,8 @@ name: Mac
 on:
   push:
     branches: [mac]
+    # The libraries that turn the drawing into Metal are built and tried by a workflow of their own.
+    paths-ignore: [.github/angle.sh, .github/workflows/mac-angle.yml]
   workflow_dispatch:
 permissions:
   contents: read
