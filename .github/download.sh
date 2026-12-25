@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Makes what people download for a Mac: Waveline is built and packed by bundle.sh as the picture of a disk:
+# Makes what people download for a Mac: Waveline is built once for Macs with Apple silicon and once for Macs with an
+# Intel chip, the two are joined into one program, and bundle.sh packs that as the picture of a disk:
 #   .github/download.sh out
 # The test on GitHub's Macs and a release make it with this one script, so a release is made the way that was tried.
-# Only a Mac can do this.
+# Only a Mac can do this, and either kind of Mac can.
 #
 # With a certificate from Apple it is signed as the one Apple knows, and Apple looks at it. CERTIFICATE is the
 # certificate with its key, a .p12 file written as base64, CERTIFICATE_PASSWORD opens it, and SIGN_AS is the name it
@@ -24,8 +25,15 @@ if [ -n "${CERTIFICATE:-}" ]; then
   rm "$RUNNER_TEMP/certificate.p12"
 fi
 
-cargo build --release --locked -p waveline
-.github/bundle.sh target/release/waveline "$out" disk
+# Each half is built by the name of its chip, so it comes out the same whichever Mac makes it. A Mac starts the half
+# that is for its own chip.
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+for chip in aarch64 x86_64; do
+  cargo build --release --locked -p waveline --target "$chip-apple-darwin"
+done
+mkdir -p target/both
+lipo -create -output target/both/waveline target/{aarch64,x86_64}-apple-darwin/release/waveline
+.github/bundle.sh target/both/waveline "$out" disk
 
 if [ -n "${CERTIFICATE:-}" ]; then
   xcrun notarytool submit "$out"/Waveline-*.dmg --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM" --wait
