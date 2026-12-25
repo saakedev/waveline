@@ -175,6 +175,7 @@ impl Open {
             match (what.as_str(), with.as_str()) {
                 ("end", _) => self.closing = true,
                 ("call", "window") => self.answer(Call::Window),
+                ("call", "up") => self.answer(Call::Up),
                 ("call", "close") => self.close(),
                 ("lamps", _) => println!("glowing: {:?}", self.app.home.lamps),
                 ("call", "small") => self.answer(Call::Small),

@@ -327,7 +327,9 @@ fn home(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     }
 
     if CAN.stays {
-        let about = if app.home.keys[0] {
+        let about = if MAC {
+            "Closing the window leaves the music on, in the menu bar. The icon there opens it again."
+        } else if app.home.keys[0] {
             "Closing the window leaves the music on, next to the clock. Ctrl Alt W opens and hides it from any app."
         } else {
             "Closing the window leaves the music on, next to the clock. The icon there opens it again."

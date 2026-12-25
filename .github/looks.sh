@@ -262,7 +262,7 @@ answered() {
   done
 }
 
-wanted=${*:-first hears allowed playing small song given tv menus wall next beside paper papers kept refused}
+wanted=${*:-first hears allowed playing small song given tv menus wall next beside icon paper papers kept refused}
 for name in $wanted; do
   home="$seen/$name"
   case $name in
@@ -339,19 +339,63 @@ for name in $wanted; do
       ;;
     wall)
       # The picture in a second window, for a TV: switched on in the settings, and off again. With one screen it is
-      # a window to drag there. It is the third line there, after the wallpaper and the small player.
+      # a window to drag there. It is the fourth line there, after going on when closed, the wallpaper and the small
+      # player, and the window is tall enough to have it in sight.
       been wall
-      visit wall 400 "2 key T;$(stir 4 4.75 822 38)5 click 822,38;6.5 shot 0-settings.png;7 move 830,361;8 click 830,361;11 shot 1-main.png;\
-11.2 wall 1-wall.png;11.6 screen $home/screen-1.png;12 state wall;12.4 move 776,361;13 click 776,361;15 shot 2-closed.png;\
+      size=900x720
+      visit wall 400 "2 key T;$(stir 4 4.75 822 38)5 click 822,38;6.5 shot 0-settings.png;7 move 830,455;8 click 830,455;11 shot 1-main.png;\
+11.2 wall 1-wall.png;11.6 screen $home/screen-1.png;12 state wall;12.4 move 776,455;13 click 776,455;15 shot 2-closed.png;\
 15.2 screen $home/screen-2.png;15.4 state closed;15.6 count wall;15.8 quit"
+      size=900x620
       said wall "1-wall.png is lit"
       ;;
     beside)
       # A second screen that is made up: the other window goes there by itself and fills it.
       been beside
-      visit beside 600 "0.5 beside 1280x720;1.5 screens;2 key T;$(stir 4 4.75 822 38)5 click 822,38;7 move 830,361;8 click 830,361;12 shot 1-main.png;\
+      size=900x720
+      visit beside 600 "0.5 beside 1280x720;1.5 screens;2 key T;$(stir 4 4.75 822 38)5 click 822,38;7 move 830,455;8 click 830,455;12 shot 1-main.png;\
 12.2 wall 1-wall.png;12.6 screen $home/screen-1.png $home/screen-2.png;13 state beside;13.4 count beside;13.6 quit"
+      size=900x620
       said beside "1-wall.png is lit"
+      ;;
+    icon)
+      # Going on when the window is closed: switched on in the settings, where it is the first line. An icon comes up
+      # at the top of the screen, on the right. The window is closed and Waveline is still there. Then the icon's menu
+      # is opened and its first line picked, Open Waveline, and the window is back. Nothing is drawn while the window
+      # is closed, so even a slow Mac answers when it is asked to open that menu; the line is picked with the keys.
+      been icon
+      (
+        until grep -q "^closed:" "$home/out.txt" 2> /dev/null; do sleep 1; done
+        sleep 2
+        screencapture -x "$home/screen-2.png"
+        # Whoever asks is not kept waiting until the menu is closed again.
+        osascript -e 'ignoring application responses' \
+          -e 'tell application "System Events" to tell process "Waveline" to click menu bar item 1 of menu bar 2' -e 'end ignoring'
+        echo "asked for the icon's menu: $?"
+        sleep 3
+        screencapture -x "$home/menu-icon.png"
+        osascript -e 'tell application "System Events" to key code 125'
+        sleep 1
+        osascript -e 'tell application "System Events" to key code 36'
+        echo "picked its first line with the keys"
+        sleep 2
+        # A menu that nothing was picked from would stay open for good.
+        grep -q "picked from the icon" "$home/out.txt" || osascript -e 'tell application "System Events" to key code 53'
+      ) > "$home/icon.txt" 2>&1 &
+      pressing=$!
+      visit icon 600 "2 key T;$(stir 4 4.75 822 38)5 click 822,38;6.5 shot $home/1-settings.png;7 move 838,162;8 click 838,162;\
+9.5 shot $home/2-on.png;10 key Escape;11 state on;11.4 screen $home/screen-1.png;12 call close;13 state closed;75 state back;76 call up;77 state end;\
+78 shot $home/3-back.png;78.4 count icon;78.6 quit" -
+      kill "$pressing" 2> /dev/null
+      cat "$home/icon.txt"
+      said icon "the icon at the top of the screen: true"
+      said icon "^closed: seen false, closed true"
+      # Whether a script may press that icon on a Mac of GitHub's has to be seen once before every run is held to it.
+      if grep -q "picked from the icon: Up" "$home/out.txt"; then
+        said icon "^back: seen true, closed false"
+      else
+        echo "NOTE: the icon's menu was not pressed here, so opening the window from it was not seen"
+      fi
       ;;
     song)
       been song

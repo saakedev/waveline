@@ -64,7 +64,8 @@ impl Shortcut {
             Do::Clip => CAN.clip,
             Do::Before => !WEB && CAN.clip && (CAN.stays || self.group != ANYWHERE),
             Do::Small => CAN.small,
-            Do::Window => CAN.stays,
+            // A Mac has the icon, and no shortcut from any app yet.
+            Do::Window => CAN.stays && !MAC,
             _ => true,
         }
     }
@@ -219,5 +220,12 @@ mod tests {
         assert_eq!(meaning(Key::ArrowRight, Modifiers::SHIFT, false), Some(Do::Next));
         assert_eq!(meaning(Key::V, Modifiers::CTRL, false), None);
         assert_eq!(meaning(Key::Num3, Modifiers::NONE, false), Some(Do::Pick(2)));
+    }
+
+    /// A Mac goes on when its window is closed, and has no shortcut from any app to name in the list.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_mac_names_no_shortcut_it_does_not_have() {
+        assert!(SHORTCUTS.iter().filter(|shortcut| shortcut.is_here()).all(|shortcut| shortcut.group != ANYWHERE));
     }
 }
