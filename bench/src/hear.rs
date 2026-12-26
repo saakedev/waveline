@@ -4,10 +4,12 @@
 //! counts what was found, what was missed, what was made up and how late it came. `--keep file.json` writes the numbers
 //! down, `--against file.json` shows them beside older ones. `--songs folder` adds songs nobody wrote the answers down
 //! for, where only the drops can be compared, with those found by reading the whole file. `--quick` stops after the music.
+//! `--dice 120` adds so many pieces on instruments set by dice, for choosing between two ways.
 //! `--held` also plays pieces nobody may tune it on, and shows only the sums: once, when a change is done.
 
 mod held;
 mod sounds;
+pub mod teach;
 
 use sounds::{alone, hertz, music, nothing, piece, tones, Clip, RATE};
 use stage::sense::Sense;
@@ -259,7 +261,15 @@ fn hearing(clips: &[Clip], pictures: f64, heights: &[f64; 5], show: bool) -> (Ve
     for (clip, heard) in clips.iter().zip(&all) {
         if show {
             let shown =
-                heard.kinds.iter().zip(&clip.truth.played).map(|(score, played)| if played.is_empty() { "-".into() } else { format!("{:.0}", score.all()) });
+                heard.kinds.iter().zip(&clip.truth.played).map(
+                    |(score, played)| {
+                        if played.is_empty() && score.wrong == 0 {
+                            "-".into()
+                        } else {
+                            format!("{:.0}", score.all())
+                        }
+                    },
+                );
             let shown: Vec<String> = shown.map(|text: String| format!("{text:>6}")).collect();
             let [tempo, near] = heard.tempo;
             println!("{:20} {} | {:6.0} {tempo:6.0} {near:7.0} {:5.1}s", clip.name, shown.join(" "), heard.beats.all(), heard.found);
@@ -331,6 +341,18 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     note("drops found", landed.drops.right as f64 / last.truth.drops.len() as f64 * 100.0);
     note("drops made up -", all.iter().map(|heard| heard.drops.wrong as f64).sum());
 
+    if let Some(count) = flag("--dice") {
+        // Pieces set by dice, and none that was learnt: for choosing between two ways without looking at what is held back.
+        let numbers: Vec<u64> = (50_000..50_000 + count.parse::<u64>()?).collect();
+        let (kinds, beats, all) = hearing(&each(&numbers, |number| teach::piece(*number, 30.0).0), USUAL, &heights, false);
+        for (kind, score) in KINDS.iter().zip(&kinds) {
+            note(&format!("by dice: found {kind}"), score.all());
+        }
+        note("by dice: found beats", beats.all());
+        for (i, name) in ["tempo right", "tempo right or half or double"].iter().enumerate() {
+            note(&format!("by dice: {name}"), all.iter().map(|heard| heard.tempo[i]).sum::<f64>() / all.len() as f64);
+        }
+    }
     if args.iter().any(|arg| arg == "--held") {
         // Not shown piece by piece, and how large a jump has to be was chosen above, without these.
         let (kinds, beats, all) = hearing(&held::music(), USUAL, &heights, false);
