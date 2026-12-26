@@ -19,7 +19,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 use studio::feel::Feeler as Hearing;
-use studio::hearing::Tail;
+use studio::tail::Tail;
 
 /// Counts what is asked of the computer's memory.
 pub struct Counting;

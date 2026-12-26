@@ -7,7 +7,7 @@ use crate::sound::{Device, Player, Source, State, Trouble, RATE};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
-use studio::hearing::{Tail, LONGEST};
+use studio::tail::{Tail, LONGEST};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 use web_sys::{AnalyserNode, AudioContext, Event, GainNode, MediaDevices, MediaStream, MediaStreamConstraints, MediaStreamTrack};

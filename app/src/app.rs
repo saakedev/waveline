@@ -20,8 +20,8 @@ use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, PoisonError};
 use studio::feel::Feeler;
-use studio::hearing::{Tail, LONGEST};
 use studio::show::Show;
+use studio::tail::{Tail, LONGEST};
 use web_time::{Duration, Instant};
 
 /// What the computer calls Spotify.

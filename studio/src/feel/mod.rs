@@ -10,7 +10,7 @@ mod strikes;
 mod tests;
 
 use crate::beat::Tempo;
-use crate::hearing::Tail;
+use crate::tail::Tail;
 use looks::{Look, Ring, Thin};
 use loud::{Loud, PARTS};
 use pulse::Pulse;

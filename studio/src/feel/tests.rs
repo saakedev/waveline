@@ -1,6 +1,6 @@
 use super::looks::Look;
 use super::Feeler;
-use crate::hearing::Tail;
+use crate::tail::Tail;
 use stage::frame::Hits;
 use stage::Frame;
 use std::f64::consts::TAU;

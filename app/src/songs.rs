@@ -7,9 +7,9 @@ use crate::playing::{Cover, Song};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use studio::demo::{self, DEMOS};
-use studio::hearing::Tail;
 use studio::queue::{Kind, Queue, Repeat, Track};
 use studio::survey::Shape;
+use studio::tail::Tail;
 use web_time::{Duration, Instant};
 
 /// Covers kept at once, and how many files are looked into at a time.
