@@ -2,7 +2,7 @@
 //! flat and nearly still; pictures that follow it alone look asleep. This listens for what rises above the rest of the
 //! sound and above the last second or two.
 
-use crate::frame::{ease, Frame};
+use crate::frame::{ease, Frame, Hits};
 
 const BANDS: usize = 64;
 const NEAR: usize = 6;
@@ -71,9 +71,16 @@ impl Ear {
             part.best = rise.max(part.best * (-dt / 3.5).exp()).max(0.035);
             hits[n] = (rise / part.best).clamp(0.0, 1.0);
         }
-        frame.hits.low = (hits[0] * (frame.level * 2.0).clamp(0.0, 1.0)).max(frame.kick);
-        frame.hits.mid = hits[1];
-        frame.hits.high = hits[2];
+        if !frame.knows_hits {
+            let mean = |from: usize, to: usize| frame.lift[from..to].iter().map(|value| f64::from(*value)).sum::<f64>() / (to - from) as f64;
+            frame.hits = Hits {
+                low: (hits[0] * (frame.level * 2.0).clamp(0.0, 1.0)).max(frame.kick),
+                mid: hits[1],
+                high: hits[2],
+                bass: mean(2, 15),
+                tune: mean(22, 45),
+            };
+        }
         self.awake = true;
         self.slow += (frame.level - self.slow) * ease(dt, if frame.level > self.slow { 0.5 } else { 1.4 });
         frame.calm = (1.0 - self.slow * 1.7).clamp(0.0, 1.0);
