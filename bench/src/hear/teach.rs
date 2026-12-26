@@ -417,6 +417,9 @@ fn count(sure: &[(f64, f32)], least: f32, played: &[f64], alike: &[f64], kind: u
 pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     let number = |name: &str, usual: usize| args.iter().position(|arg| arg == name).and_then(|i| args.get(i + 1)?.parse().ok()).unwrap_or(usual);
     let (pieces, rounds) = (number("--pieces", 1000), number("--rounds", 24));
+    if pieces < 10 || rounds == 0 {
+        return Err("nobody learns anything from that".into());
+    }
     let began = std::time::Instant::now();
     // The last tenth is not learnt, only asked about.
     let asked = pieces / 10;

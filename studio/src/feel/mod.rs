@@ -15,6 +15,7 @@ use looks::{Look, Ring, Thin};
 use loud::{Loud, PARTS};
 use pulse::Pulse;
 use stage::Frame;
+use std::ops::Range;
 use strikes::{Strikes, BASS, HAT, KICK, KINDS, SNARE, TUNE};
 pub use strikes::{FELT, MIDDLE};
 
@@ -63,6 +64,11 @@ pub struct Feeler {
     last_beat: f64,
 }
 
+/// These bins of a look, or as many of them as it has: an old recording may end at four thousand hertz.
+fn within(look: &[f32], bins: Range<usize>) -> &[f32] {
+    &look[bins.start.min(look.len())..bins.end.min(look.len())]
+}
+
 impl Feeler {
     pub fn new(rate: f64) -> Self {
         let more = 1 << (rate / 48_000.0).log2().round().max(0.0) as usize;
@@ -81,7 +87,7 @@ impl Feeler {
             soft: vec![0.0; quick.size() / 2],
             // Ears hear little of the lowest and highest, and most of what a voice says.
             ears: (0..quick.size() / 2).map(|bin| weigh(bin as f64 * each) as f32).collect(),
-            strikes: Strikes::new([each, rate / long.size() as f64, rate / skip as f64 / deep.size() as f64], quick.size() / 2),
+            strikes: Strikes::new([each, rate / snap.size() as f64, rate / long.size() as f64, rate / skip as f64 / deep.size() as f64]),
             loud: Loud::default(),
             pulse: Pulse::default(),
             heard: 0,
@@ -188,7 +194,7 @@ impl Feeler {
         }
         let edges = [40.0, 160.0, 450.0, 1200.0, 3000.0, 7000.0, 15_000.0].map(|hertz: f64| (hertz / each) as usize);
         for (part, pair) in parts.iter_mut().zip(edges.windows(2)) {
-            *part = self.quick.strong[pair[0].max(1)..pair[1]].iter().map(|value| f64::from(value * value)).sum();
+            *part = within(&self.quick.strong, pair[0].max(1)..pair[1]).iter().map(|value| f64::from(value * value)).sum();
         }
         self.loud.push(f64::from(power) / 2.0, parts, self.step);
         let gain = 10f64.powf(self.loud.missing() / 20.0) * if self.loud.is_silent() { 0.0 } else { 0.4 + 0.6 * self.loud.music };
@@ -298,7 +304,7 @@ impl Feeler {
     /// How far single pitches stand out from what is between them. Noise is as strong everywhere.
     fn notes(&self) -> f64 {
         let each = self.rate / self.long.size() as f64;
-        let bins = &self.long.strong[(200.0 / each) as usize..(5000.0 / each) as usize];
+        let bins = within(&self.long.strong, (200.0 / each) as usize..(5000.0 / each) as usize);
         let mean = bins.iter().map(|value| value * value).sum::<f32>() / bins.len() as f32;
         let logs = bins.iter().map(|value| (value * value + 1e-12).ln()).sum::<f32>() / bins.len() as f32;
         let out = 10.0 * f64::from((mean + 1e-12).ln() - logs) / std::f64::consts::LN_10;

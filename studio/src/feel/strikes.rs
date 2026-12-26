@@ -3,6 +3,9 @@
 //! decides alone: a small table of weights sees all of it at once and says what it was. The table is worked out from a
 //! thousand pieces with known answers, made in `bench/src/hear/teach.rs`.
 
+use super::within;
+use std::ops::Range;
+
 /// What can be told apart, lowest first.
 pub const KICK: usize = 0;
 pub const SNARE: usize = 1;
@@ -15,6 +18,8 @@ pub const KINDS: usize = 5;
 const MOST: usize = 28;
 /// Where the pieces of the shortest look end, in bins.
 const SNAPS: [usize; 13] = [1, 2, 3, 5, 7, 10, 14, 19, 26, 35, 47, 63, 86];
+/// How many hertz lay between two bins of the short look and of the shortest when all of this was learnt.
+const LEARNT: [f64; 2] = [46.875, 187.5];
 const SNAP: usize = SNAPS.len() - 1;
 /// How many steps are remembered.
 const PAST: usize = 16;
@@ -57,7 +62,7 @@ impl Notes {
         let mut now = [0.0f32; TONES];
         for (to, pair) in now.iter_mut().zip(self.edges.windows(2)) {
             let (from, until) = (pair[0].floor() as usize, (pair[1].ceil() as usize).max(pair[0].floor() as usize + 1));
-            let most = strong[from..until].iter().copied().fold(0.0f32, f32::max);
+            let most = within(strong, from..until).iter().copied().fold(0.0f32, f32::max);
             *to = (most * gain as f32).ln_1p();
         }
         let then = &self.past[(self.at + 1) % (EARLIER + 1)];
@@ -78,8 +83,9 @@ impl Notes {
 }
 
 pub struct Strikes {
-    /// The bins of the short look where every piece begins.
-    edges: Vec<usize>,
+    /// The bins of every piece of the short look, and of the shortest.
+    quick: Vec<Range<usize>>,
+    snaps: Vec<Range<usize>>,
     hertz: Vec<f64>,
     /// The strongest every piece was lately.
     peaks: [f32; MOST],
@@ -99,22 +105,28 @@ pub struct Strikes {
 }
 
 impl Strikes {
-    /// How many hertz lie between two bins of the short look, the long one and the deep one.
-    pub fn new([each, long, deep]: [f64; 3], bins: usize) -> Self {
+    /// How many hertz lie between two bins of the short look, the shortest, the long one and the deep one.
+    pub fn new([quick, snap, long, deep]: [f64; 4]) -> Self {
         let mut edges: Vec<usize> = vec![];
         for third in 0.. {
             let hertz = 40.0 * (f64::from(third) / 3.0).exp2();
-            let at = (hertz / each).round().max(1.0) as usize;
-            if at >= bins || hertz > 16_500.0 || edges.len() > MOST {
+            let at = (hertz / LEARNT[0]).round().max(1.0) as usize;
+            if hertz > 16_500.0 || edges.len() > MOST {
                 break;
             }
             if edges.last().is_none_or(|last| at > *last) {
                 edges.push(at);
             }
         }
+        // Songs come with all kinds of rates, and a piece has to be the same pitches in every one of them.
+        let same = |edges: &[usize], learnt: f64, each: f64| {
+            let bin = |edge: usize| (edge as f64 * learnt / each).round() as usize;
+            edges.windows(2).map(|pair| bin(pair[0])..bin(pair[1]).max(bin(pair[0]) + 1)).collect()
+        };
         Self {
-            hertz: edges.windows(2).map(|pair| (pair[0] + pair[1]) as f64 / 2.0 * each).collect(),
-            edges,
+            hertz: edges.windows(2).map(|pair| (pair[0] + pair[1]) as f64 / 2.0 * LEARNT[0]).collect(),
+            quick: same(&edges, LEARNT[0], quick),
+            snaps: same(&SNAPS, LEARNT[1], snap),
             peaks: [0.0; MOST],
             past: [([0.0; MOST], [0.0; MOST], [0.0; SNAP]); PAST],
             at: 0,
@@ -142,19 +154,22 @@ impl Strikes {
     /// One step of the short look and the shortest, made as loud as music usually is by `gain`.
     pub fn feel(&mut self, strong: &[f32], snap: &[f32], gain: f64, step: f64) {
         let count = self.hertz.len();
-        let power = |bins: &[f32]| (bins.iter().map(|value| value * value).sum::<f32>() / bins.len() as f32).sqrt() * gain as f32;
+        // What is above the highest pitch a song has room for is silent.
+        let power = |look: &[f32], bins: &Range<usize>| {
+            let sum = within(look, bins.clone()).iter().map(|value| value * value).sum::<f32>();
+            (sum / bins.len() as f32).sqrt() * gain as f32
+        };
         let (mut near, mut plain, mut snaps) = ([0.0f32; MOST], [0.0f32; MOST], [0.0f32; SNAP]);
         let fade = (-step / 8.0).exp() as f32;
         for i in 0..count {
-            let power = power(&strong[self.edges[i]..self.edges[i + 1]]);
+            let power = power(strong, &self.quick[i]);
             self.peaks[i] = power.max(self.peaks[i] * fade);
             // Next to the strongest it was lately, so that a soft hat counts as much as a loud bass.
             near[i] = (power / self.peaks[i].max(0.0006) * 14.0).ln_1p();
             plain[i] = (power * 300.0).ln_1p();
         }
-        let more = snap.len() / 128;
-        for (to, pair) in snaps.iter_mut().zip(SNAPS.windows(2)) {
-            *to = (power(&snap[pair[0] * more..pair[1] * more]) * 300.0).ln_1p();
+        for (to, bins) in snaps.iter_mut().zip(&self.snaps) {
+            *to = (power(snap, bins) * 300.0).ln_1p();
         }
         self.at = (self.at + 1) % PAST;
         self.past[self.at] = (near, plain, snaps);

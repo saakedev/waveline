@@ -11,11 +11,16 @@ const RATE: usize = 48_000;
 struct Song {
     sound: Vec<f64>,
     seed: u64,
+    rate: f64,
 }
 
 impl Song {
     fn new(seconds: f64) -> Self {
-        Self { sound: vec![0.0; (seconds * RATE as f64) as usize], seed: 5 }
+        Self::at(RATE as f64, seconds)
+    }
+
+    fn at(rate: f64, seconds: f64) -> Self {
+        Self { sound: vec![0.0; (seconds * rate) as usize], seed: 5, rate }
     }
 
     fn noise(&mut self) -> f64 {
@@ -24,11 +29,11 @@ impl Song {
     }
 
     fn add(&mut self, at: f64, seconds: f64, make: impl Fn(f64, f64) -> f64) {
-        let from = (at * RATE as f64) as usize;
-        for i in 0..(seconds * RATE as f64) as usize {
+        let from = (at * self.rate) as usize;
+        for i in 0..(seconds * self.rate) as usize {
             let noise = self.noise();
             if let Some(to) = self.sound.get_mut(from + i) {
-                *to += make(i as f64 / RATE as f64, noise);
+                *to += make(i as f64 / self.rate, noise);
             }
         }
     }
@@ -49,13 +54,13 @@ impl Song {
 
     /// What a scene reads of it at so many pictures a second.
     fn seen(&self, pictures: f64, mut look: impl FnMut(f64, &Frame)) {
-        let mut feeler = Feeler::new(RATE as f64);
+        let mut feeler = Feeler::new(self.rate);
         let mut tail = Tail::new(feeler.needs() * 4);
         let mut frame = Frame { dt: 1.0 / pictures, ..Frame::default() };
         let mut fed = 0;
-        for picture in 1..=(self.sound.len() as f64 / RATE as f64 * pictures) as usize {
+        for picture in 1..=(self.sound.len() as f64 / self.rate * pictures) as usize {
             let at = picture as f64 / pictures;
-            let until = ((at * RATE as f64) as usize).min(self.sound.len());
+            let until = ((at * self.rate) as usize).min(self.sound.len());
             self.sound[fed..until].iter().for_each(|value| tail.push(*value as f32, *value as f32));
             fed = until;
             feeler.read(&tail, &mut frame, at * 1000.0);
@@ -87,7 +92,11 @@ impl Song {
 
 /// Eight seconds at 120 beats a minute, kick and snare in turns.
 fn drums() -> Song {
-    let mut song = Song::new(12.0);
+    drums_at(RATE as f64)
+}
+
+fn drums_at(rate: f64) -> Song {
+    let mut song = Song::at(rate, 12.0);
     for beat in 0..24 {
         let at = 0.25 + f64::from(beat) * 0.5;
         if beat % 2 == 0 {
@@ -104,6 +113,20 @@ fn a_kick_is_no_snare_and_a_snare_no_kick() {
     let song = drums();
     assert!((11..=13).contains(&song.struck(60.0, |hits| hits.low)), "{} kicks", song.struck(60.0, |hits| hits.low));
     assert!((11..=13).contains(&song.struck(60.0, |hits| hits.mid)), "{} snares", song.struck(60.0, |hits| hits.mid));
+}
+
+#[test]
+fn every_file_sounds_the_same_however_many_samples_it_has() {
+    for rate in [32_000.0, 44_100.0, 88_200.0, 96_000.0, 192_000.0] {
+        let song = drums_at(rate);
+        for (name, which) in [("kicks", (|hits| hits.low) as fn(&Hits) -> f64), ("snares", |hits| hits.mid)] {
+            assert!((11..=13).contains(&song.struck(60.0, which)), "{} {name} at {rate}", song.struck(60.0, which));
+        }
+    }
+    // An old recording has nothing where hats and snares hiss, but its kicks are there, and nothing breaks.
+    for rate in [8000.0, 11_025.0, 22_050.0] {
+        assert!(drums_at(rate).struck(60.0, |hits| hits.low) >= 11, "{rate}");
+    }
 }
 
 #[test]
