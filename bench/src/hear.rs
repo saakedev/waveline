@@ -9,7 +9,7 @@
 mod held;
 mod sounds;
 
-use sounds::{alone, hertz, music, nothing, tones, Clip, RATE};
+use sounds::{alone, hertz, music, nothing, piece, tones, Clip, RATE};
 use stage::sense::Sense;
 use stage::Frame;
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -465,7 +465,7 @@ fn keep(numbers: &Numbers, file: Option<&String>) -> Result<(), Box<dyn Error>> 
 /// For a scene: plays the piece of music with this name, a demo or a file, through the hearing. The song begins at
 /// `from`, in milliseconds, and begins anew whenever that is moved.
 pub fn play(name: &str, from: Rc<Cell<f64>>) -> Result<impl FnMut(&mut Frame, f64) -> bool, Box<dyn Error>> {
-    let clip = match music().into_iter().find(|clip| clip.name == name) {
+    let clip = match piece(name) {
         Some(clip) => clip,
         None => open(Path::new(name)).map_err(|why| format!("{name} is neither a file nor one of the pieces in hear/sounds.rs: {why}"))?,
     };
