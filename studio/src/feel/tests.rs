@@ -165,6 +165,20 @@ fn the_beat_goes_on_when_the_drums_leave() {
 }
 
 #[test]
+fn a_song_without_drums_still_knocks_on_the_beat() {
+    let mut song = Song::new(14.0);
+    for beat in 0..27 {
+        song.sing(0.25 + f64::from(beat) * 0.5, 0.4, [440.0, 523.0, 659.0, 494.0][beat as usize % 4]);
+    }
+    let (mut knocks, mut last) = (0, 0.0);
+    song.seen(60.0, |at, frame| {
+        knocks += usize::from(at > 8.0 && at < 13.0 && frame.kick > 0.6 && last <= 0.6);
+        last = frame.kick;
+    });
+    assert!((9..=11).contains(&knocks), "{knocks} in ten beats");
+}
+
+#[test]
 fn it_begins_anew_with_another_song() {
     let mut feeler = Feeler::new(RATE as f64);
     let mut tail = Tail::new(feeler.needs() * 4);
