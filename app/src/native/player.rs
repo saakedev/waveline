@@ -597,7 +597,11 @@ mod platform {
 #[path = "mac/speakers.rs"]
 mod platform;
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "linux")]
+#[path = "linux/speakers.rs"]
+mod platform;
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 mod platform {
     use super::{open, play, wanted, Desk, Nothing};
     use std::sync::{Condvar, Mutex};

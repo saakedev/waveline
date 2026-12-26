@@ -147,6 +147,13 @@ impl Open {
             self.app.home.lights = super::super::mac::window::lights(&self.window, f64::from(crate::ui::LINE), self.face.awake(), self.app.home.small);
             super::super::mac::allow::explain(&mut self.app);
         }
+        #[cfg(target_os = "linux")]
+        if let Some((_, why)) = self.app.trouble.take() {
+            self.app.say(match why {
+                crate::sound::Trouble::Missing => "To listen, Waveline needs pactl and parec. Install the package pulseaudio-utils.",
+                _ => "Waveline can’t listen to that right now.",
+            });
+        }
         self.paper();
         self.empty_room();
         self.light_up();
@@ -201,7 +208,7 @@ impl Open {
                     }
                 }
                 _ => println!(
-                    "{with}: seen {}, closed {}, minimized {:?}, full {}, small {}, dark {}, size {:?}, at {:?}, backdrop {}, drawn {}, picture {:?}, on {:?}, asks {:?}",
+                    "{with}: seen {}, closed {}, minimized {:?}, full {}, small {}, dark {}, size {:?}, at {:?}, backdrop {}, drawn {}, picture {:?}, listens {}, loud {:.2}, on {:?}, asks {:?}",
                     self.window.is_visible().unwrap_or_default(),
                     self.around.closed,
                     self.window.is_minimized(),
@@ -213,6 +220,8 @@ impl Open {
                     self.around.backdrop.is_some(),
                     self.around.behind(),
                     self.picture.as_ref().map(|picture| [picture.width, picture.height]),
+                    self.app.is_on(),
+                    self.app.frame.level,
                     self.app.on().map(|on| on.title),
                     self.app.ask,
                 ),

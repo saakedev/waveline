@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Waveline
+GenericName=Music visualizer
+Comment=See the music playing on your computer
+Icon=waveline
+Exec=waveline %F
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+StartupNotify=true
