@@ -1,141 +1,112 @@
-<a href="https://wavelineapp.com/"><img src="docs/images/hero.webp" width="100%" alt="Waveline: see what you’re hearing. A planet of light moves with a song and changes from fire to acid, gold, northern lights, water and ghosts."></a>
-
-<h1 align="center">Waveline</h1>
+<a href="https://wavelineapp.com/">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/images/cover-mobile.jpg">
+    <img src="docs/images/cover.jpg" width="100%" alt="Waveline. See what you’re hearing. Try the music visualizer in your browser.">
+  </picture>
+</a>
+<br>
 
 <p align="center">
-  <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><img src="docs/images/download.png" height="52" alt="Download for Windows"></a>&nbsp;
-  <a href="https://wavelineapp.com/"><img src="docs/images/try.png" height="52" alt="Try it in your browser"></a>
+  <strong>A free music visualizer for Windows, Mac and the web.</strong><br>
+  Play Spotify, share a YouTube tab or open a song. Your audio stays on your device.
 </p>
 
 <p align="center">
-  A music visualizer for Windows and the Mac with <b>native Spotify support</b>. Press play and watch it turn into light.<br>
-  YouTube, games, a turntable, everything. Free, no account, and the sound never leaves your computer.<br>
-  <b>Two seconds to try:</b> open <a href="https://wavelineapp.com/">wavelineapp.com</a> and touch the planet.
+  <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><img src="docs/images/windows.svg" height="44" alt="Download for Windows"></a>
+  <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg"><img src="docs/images/mac.svg" height="44" alt="Download for macOS"></a>
+  <a href="https://wavelineapp.com/"><img src="docs/images/browser.svg" height="44" alt="Try Waveline in your browser"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/saakedev/waveline/stargazers"><img src="https://img.shields.io/github/stars/saakedev/waveline?style=flat&color=fff8ee&labelColor=181615" alt="Stars"></a>
-  <a href="https://github.com/saakedev/waveline/releases/latest"><img src="https://img.shields.io/github/v/release/saakedev/waveline?style=flat&color=fff8ee&labelColor=181615" alt="Latest version"></a>
-  <a href="https://github.com/saakedev/waveline/actions/workflows/ci.yml"><img src="https://github.com/saakedev/waveline/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/saakedev/waveline?style=flat&color=fff8ee&labelColor=181615" alt="MIT licence"></a>
+  <a href="https://github.com/saakedev/waveline/releases/latest">Releases</a> ·
+  <a href="docs/VERIFY.md">Verify files</a> ·
+  <a href="https://wavelineapp.com/guides.html">Guides</a>
 </p>
 
-> [!WARNING]
-> **Waveline moves fast and can flash.** It holds large flashes back in every scene, which lowers the risk for people with photosensitive epilepsy but does not remove it. The strobe is off until you switch it on.
+**v1.5 checks** · Microsoft Defender reported no threats in either download. The Windows app is unsigned and the Mac app isn’t notarized. [Scan details and SHA-256 hashes](docs/VERIFY.md).
 
-## One planet, 31 skins
+> **Flashing visuals** · The strobe is off by default. Other effects can still flash.
 
-It is made of seventy thousand grains, and every ring of it is a pitch. Bass shoves the bottom out, voices ripple through the middle, bright sounds throw sparks off the top. Then you dress it.
+## Try it with a song you know
 
-| ![Bare](docs/images/bare.webp) | ![Temple](docs/images/temple.webp) | ![Northern sky](docs/images/north.webp) |
+- **Spotify or a game** · In the app, pick **Only Spotify** for music or listen to the whole computer for game audio. You can also [share a browser tab with audio](https://wavelineapp.com/spotify-visualizer.html) in Chrome or Edge.
+- **A song on your phone** · Open [wavelineapp.com](https://wavelineapp.com/) and pick a file. No account needed.
+- **A guitar or turntable** · Press <kbd>O</kbd> in the app and select your audio input. [Connect a record player](https://wavelineapp.com/music-visualizer-for-record-player.html).
+
+## Five scenes, 31 skins
+
+In **Planet**, the bass pushes the bottom ring out. Voices move the middle. The highest notes scatter the grains at the top. Switch scenes during the same chorus and watch what changes.
+
+<p align="center">
+  <img src="public/scenes/crowd.webp" width="32%" alt="Crowd, silhouettes reaching into amber spotlights">
+  <img src="public/scenes/strings.webp" width="32%" alt="Strings, faces traced in fine purple threads">
+  <img src="public/scenes/stairs.webp" width="32%" alt="Stairs, a twisting staircase lit in deep red">
+</p>
+
+Try **Crowd** for a live set, **Strings** for a slow vocal or **Stairs** for a steady beat. **Melt** turns a face into ripples of colour.
+
+<details>
+<summary><strong>See six skins on Planet</strong></summary>
+
+| Bare | Northern sky | Temple |
 | :---: | :---: | :---: |
-| Bare | Temple | Northern sky |
-| ![Black pool](docs/images/pool.webp) | ![Wormhole](docs/images/wormhole.webp) | ![Oil slick](docs/images/slick.webp) |
-| Black pool | Wormhole | Oil slick |
+| ![Amber rings on black](docs/images/bare.webp) | ![Waves of turquoise and green](docs/images/north.webp) | ![Gold petals folding into a tunnel](docs/images/temple.webp) |
+| **Black pool** | **Oil slick** | **Wormhole** |
+| ![A sphere of blue water](docs/images/pool.webp) | ![Speckled streaks of violet and green](docs/images/slick.webp) | ![Spirals of pink light](docs/images/wormhole.webp) |
 
-None of them right? Mix your own from 14 lights, 7 trails and 20 textures, or let the cover of the song pick the colours.
+Build your own look with 14 lights, 7 trails and 20 textures. Turn on **Spooky** for the haunted variations.
 
-## Feeling spooky?
+</details>
 
-There is a switch for that. The colours drain, things start to follow you, and once in a while somebody is standing in the picture. Leave it off and nobody comes.
+## Which version should I use?
 
-| ![Haunted](docs/images/haunted.webp) | ![Bloodbath](docs/images/bloodbath.webp) | ![Stairs](docs/images/stairs.webp) |
-| :---: | :---: | :---: |
-| Haunted | Bloodbath | Stairs |
+| | Windows | Mac | Browser |
+| --- | --- | --- | --- |
+| Audio | PC or app | Mac or app | Tab |
+| Spotify | App | App | Web tab |
+| Wallpaper | Yes | Yes | No |
+| Clips | 15 s or 30 s | No | 15 s |
+| RGB | Yes | No | No |
+| Updates | Auto | Manual | Reload |
 
-## Does it work with…
+All three play files and accept a microphone. The desktop apps also include a floating player. Windows can sync supported keyboards and mice to the music.
 
-| | |
-| --- | --- |
-| **Spotify** | Yes. The app hears it by itself, with the name of the song. In the browser, share its tab |
-| **YouTube, SoundCloud, Apple Music, games** | Yes. The app hears whatever your computer plays, or just the one app you pick |
-| **rekordbox** and other DJ software | It should, while it plays through Windows’ own sound. With ASIO, or a controller that keeps the sound to itself, pick what your mixer sends back in. I haven’t tried it on real decks yet: [tell me how it goes](https://github.com/saakedev/waveline/issues/new/choose) |
-| **A turntable, a guitar, a synth** | Yes. Plug it in, press <kbd>O</kbd> and pick it |
-| **A Mac** | Yes, with [the app for the Mac](#on-a-mac). Or [in the browser](https://wavelineapp.com/), where Chrome can share a tab |
-| **A phone** | [In the browser](https://wavelineapp.com/), with a song of yours or the microphone |
+Clips keep audio from song files you open. Clips of another app or tab are silent.
 
-## Get the app
+### On Windows
 
-The page is for trying it. The app is the real thing.
+[Download the installer](https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe) for Windows 11. [Check the file](docs/VERIFY.md#windows) before opening it. You can turn off automatic updates in Settings.
 
-| | In the browser | The app for Windows |
-| --- | --- | --- |
-| **Spotify** | Share its tab, again every time | Native. Press play, and only Spotify gets in, with the name of the song |
-| **Everything else** | Your own songs, a tab or the microphone | Whatever your PC plays, one app alone, or anything you plug in |
-| **Starts** | When you open the page | By itself, with Windows, if you like |
-| **On your desktop** | | A living wallpaper, and a small player that floats on top |
-| **Saves** | The next 15 seconds | Also the 30 seconds that just happened. Press <kbd>B</kbd> once to switch it on, and again whenever something looked great |
-| **When you walk away** | | Your music gets the whole screen |
-| **Keyboard and mouse** | | Glow along, through Windows, Razer Synapse or [OpenRGB](https://openrgb.org) |
-
-[Download it](https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe), open it, play something. That is all.
-
-The app is not signed yet, so Windows may say it protected your PC. Press **More info**, then **Run anyway**. Everything it does is in this repository, and every release comes with a checksum. It keeps itself up to date from the releases here, never during a song, and you can switch that off. [What changed](CHANGELOG.md) says what every version brought.
+Try [music-reactive wallpaper](https://wavelineapp.com/music-wallpaper-windows.html), or press <kbd>B</kbd> once to start keeping the last 30 seconds and again to save a clip.
 
 ### On a Mac
 
-Waveline for the Mac is new. It needs a Mac with Apple silicon, which is an M1 or anything newer, and macOS 14.2 or newer. So far it has run on one M1 and on GitHub's Macs, not yet with a real Spotify and not yet with a second screen.
+[Download the disk image](https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg) for macOS 14.2 or newer. Tested on Apple silicon. [Check the file](docs/VERIFY.md#mac), open it and drag Waveline into Applications. If macOS blocks it, you can [use the browser version](https://wavelineapp.com/) instead.
 
-Get `Waveline.dmg` from [the latest release](https://github.com/saakedev/waveline/releases/latest), open it and drag Waveline into Applications.
+Choose **Listen to this Mac** to let Waveline hear system audio. Microphone access is separate. The Mac app can request cover art from Spotify using the current track ID. [What connects to the internet](SECURITY.md).
 
-It is not signed with Apple yet, so the Mac refuses to open it the first time. Open **System Settings**, go to **Privacy & Security**, scroll down to **Security** and press **Open Anyway** next to Waveline. Then confirm with your password or Touch ID. That is how Apple describes it; I have not watched it happen on a downloaded copy yet, so [tell me](https://github.com/saakedev/waveline/issues/new/choose) if it goes another way. After that it opens like any other app.
+### In a browser
 
-The first time you press **Listen to this Mac**, the Mac asks whether Waveline may record the sound of the computer. That is how it hears Spotify, YouTube and everything else, and nothing of it leaves the Mac. It asks for the microphone only when you pick the microphone.
-
-| | The app for the Mac |
-| --- | --- |
-| **There** | Every scene and skin. Whatever the Mac plays, or Spotify alone, with the name and cover of the song. Your own songs. The living wallpaper behind your icons, on every screen. The small player, a second screen and the TV |
-| **Not there yet** | Starting with the Mac. Updating itself: a new version is a new download. Saving clips and the last 30 seconds. Taking the screen when you walk away. Glowing keyboards. The cover of a song from Apple Music |
-
-### Get started
-
-- [Use Waveline with Spotify](https://wavelineapp.com/spotify-visualizer.html): pick **Only Spotify** on Windows, or share the Web Player tab.
-- [Visualize music in your browser](https://wavelineapp.com/visualize-music-online.html): try a song, a YouTube tab or the microphone.
-- [Set up a music-reactive wallpaper](https://wavelineapp.com/music-wallpaper-windows.html): put the planet behind your Windows desktop icons.
-- [Follow YouTube or YouTube Music](https://wavelineapp.com/youtube-music-visualizer.html): share the tab in Chrome or Edge, or let the app listen to your browser.
-- [Put it on a TV or a projector](https://wavelineapp.com/music-visualizer-for-tv.html): a second window with only the picture, and TV mode.
-- [Let it follow a record player](https://wavelineapp.com/music-visualizer-for-record-player.html): the microphone with no cables, or the turntable plugged into the PC.
-- [All guides](https://wavelineapp.com/guides.html), among them a comparison with other free visualizers and the way back to the old Media Player visualizations.
-
-## It listens to the song
-
-Waveline finds the beat, the tempo, the build-up and the parts of a song, live. It holds its breath before the drop and breaks something open when it lands. Give it your own files and it reads ahead, so it knows the drop is coming before you do.
-
-Put it on the TV with <kbd>M</kbd> and use the arrow keys as a remote. Or take a trip: 15, 30 or 60 minutes that start gently, go a long way out and bring you back.
+[Open the visualizer](https://wavelineapp.com/) and touch the planet to try the demo. For a second display, press <kbd>M</kbd> to open TV mode. [Set up a TV or projector](https://wavelineapp.com/music-visualizer-for-tv.html).
 
 ## Build it yourself
 
-It is all [Rust](https://rustup.rs), the app and the page alike. On Windows you also need the Visual Studio C++ build tools, on a Mac the command line tools of Xcode.
+Install [Rust](https://rustup.rs/). Use the Visual Studio C++ build tools on Windows or Xcode command line tools on Mac.
 
 ```sh
 git clone https://github.com/saakedev/waveline.git
 cd waveline
-cargo run --release -p waveline        # the app
-cargo run -p page -- --serve            # the page, at http://localhost:5188
+cargo run --release -p waveline
 ```
 
-| Folder | |
-| --- | --- |
-| [`studio/`](studio) | The ears: beat, tempo, the parts of a song, and the director that picks what fits |
-| [`stage/`](stage) | The light: scenes, skins and the flash limiter, on OpenGL or WebGL 2 |
-| [`app/`](app) | Waveline itself, and what the app and the page each do their own way |
-| [`web/`](web) | The page, and the tool that puts it together |
-| [`bench/`](bench) | Films scenes, measures them and counts flashes |
+To run the website instead, use `cargo run -p page -- --quick --serve` and open <http://localhost:5188>.
 
-[How it works](docs/HOW-IT-WORKS.md) goes deeper, and [Hosting](docs/HOSTING.md) says what a server has to allow.
+[How it works](docs/HOW-IT-WORKS.md) · [Make a scene](docs/SCENES.md) · [Host the web version](docs/HOSTING.md) · [Contribute](CONTRIBUTING.md)
 
-## Make it better
+## Help keep Waveline going
 
-- **Make a scene.** The best thing you can bring. [Here is how](docs/SCENES.md).
-- **Bring it to Linux.** Hearing the whole computer works on Windows and on a Mac so far. It is one file for each: [`app/src/native/ear.rs`](app/src/native/ear.rs) and [`app/src/native/mac/ear.rs`](app/src/native/mac/ear.rs).
-- **Found something broken?** [Tell me](https://github.com/saakedev/waveline/issues/new/choose).
+**Star the repo** to find it again. If something breaks, [report a problem](https://github.com/saakedev/waveline/issues/new/choose) with your OS, audio source and the scene you were using. [Report security issues privately](SECURITY.md#report-a-security-issue).
 
-If you like what Waveline does with your music, use **Star** at the top of this repository to save it for later.
+[MIT license](LICENSE) · [Third-party credits](THIRD-PARTY.md) · [Made by Saake](https://saake.dev/)
 
-## Small print
-
-Waveline is not affiliated with Spotify, YouTube or anyone else named here. The page also has a Spotify login for a few invited accounts, because Spotify only opens it to everybody after a review. You don’t need it: share the tab or use the app.
-
-[MIT](LICENSE). [What others made](THIRD-PARTY.md) keeps its own licence. The typeface is [Mona Sans](https://github.com/github/mona-sans), under the SIL Open Font License.
-
-<p align="center"><a href="https://saake.dev/"><img src="docs/images/saake.svg" height="40" alt="Made with care by Saake"></a></p>
+Waveline is an independent project. Spotify and YouTube are trademarks of their respective owners.
