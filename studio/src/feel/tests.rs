@@ -1,0 +1,200 @@
+use super::Feeler;
+use crate::hearing::Tail;
+use stage::frame::Hits;
+use stage::Frame;
+use std::f64::consts::TAU;
+
+const RATE: usize = 48_000;
+
+/// Something to hear, a sound at every place it is struck.
+struct Song {
+    sound: Vec<f64>,
+    seed: u64,
+}
+
+impl Song {
+    fn new(seconds: f64) -> Self {
+        Self { sound: vec![0.0; (seconds * RATE as f64) as usize], seed: 5 }
+    }
+
+    fn noise(&mut self) -> f64 {
+        self.seed = self.seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (self.seed >> 33) as f64 / (1u64 << 30) as f64 - 1.0
+    }
+
+    fn add(&mut self, at: f64, seconds: f64, make: impl Fn(f64, f64) -> f64) {
+        let from = (at * RATE as f64) as usize;
+        for i in 0..(seconds * RATE as f64) as usize {
+            let noise = self.noise();
+            if let Some(to) = self.sound.get_mut(from + i) {
+                *to += make(i as f64 / RATE as f64, noise);
+            }
+        }
+    }
+
+    fn kick(&mut self, at: f64) {
+        self.add(at, 0.3, |t, _| ((48.0 * t + 2.2 * (1.0 - (-t / 0.018).exp())) * TAU).sin() * (-t / 0.11).exp() * 0.7);
+    }
+
+    fn snare(&mut self, at: f64) {
+        self.add(at, 0.3, |t, noise| (t * 190.0 * TAU).sin() * (-t / 0.05).exp() * 0.3 + noise * (-t / 0.08).exp() * 0.3);
+    }
+
+    /// A note with overtones.
+    fn sing(&mut self, at: f64, seconds: f64, hertz: f64) {
+        let shape = move |t: f64| (t / 0.02).min(1.0) * ((seconds - t) / 0.05).clamp(0.0, 1.0);
+        self.add(at, seconds, move |t, _| (1..8).map(|n| (t * hertz * f64::from(n) * TAU).sin() / f64::from(n)).sum::<f64>() * shape(t) * 0.15);
+    }
+
+    /// What a scene reads of it at so many pictures a second.
+    fn seen(&self, pictures: f64, mut look: impl FnMut(f64, &Frame)) {
+        let mut feeler = Feeler::new(RATE as f64);
+        let mut tail = Tail::new(feeler.needs() * 4);
+        let mut frame = Frame { dt: 1.0 / pictures, ..Frame::default() };
+        let mut fed = 0;
+        for picture in 1..=(self.sound.len() as f64 / RATE as f64 * pictures) as usize {
+            let at = picture as f64 / pictures;
+            let until = ((at * RATE as f64) as usize).min(self.sound.len());
+            self.sound[fed..until].iter().for_each(|value| tail.push(*value as f32, *value as f32));
+            fed = until;
+            feeler.read(&tail, &mut frame, at * 1000.0);
+            look(at, &frame);
+        }
+    }
+
+    /// How often something was struck.
+    fn struck(&self, pictures: f64, which: fn(&Hits) -> f64) -> usize {
+        let (mut last, mut count) = (0.0, 0);
+        self.seen(pictures, |_, frame| {
+            let now = which(&frame.hits);
+            count += usize::from(now > last + 0.2);
+            last = now;
+        });
+        count
+    }
+
+    fn beats(&self, pictures: f64) -> Vec<f64> {
+        let mut beats = vec![];
+        self.seen(pictures, |at, frame| {
+            if frame.beat {
+                beats.push(at);
+            }
+        });
+        beats
+    }
+}
+
+/// Eight seconds at 120 beats a minute, kick and snare in turns.
+fn drums() -> Song {
+    let mut song = Song::new(12.0);
+    for beat in 0..24 {
+        let at = 0.25 + f64::from(beat) * 0.5;
+        if beat % 2 == 0 {
+            song.kick(at)
+        } else {
+            song.snare(at)
+        }
+    }
+    song
+}
+
+#[test]
+fn a_kick_is_no_snare_and_a_snare_no_kick() {
+    let song = drums();
+    assert!((11..=13).contains(&song.struck(60.0, |hits| hits.low)), "{} kicks", song.struck(60.0, |hits| hits.low));
+    assert!((11..=13).contains(&song.struck(60.0, |hits| hits.mid)), "{} snares", song.struck(60.0, |hits| hits.mid));
+}
+
+#[test]
+fn a_voice_is_no_drum() {
+    let mut song = Song::new(8.0);
+    for (n, hertz) in [440.0, 523.0, 494.0, 392.0, 330.0, 392.0, 440.0, 659.0].into_iter().enumerate() {
+        song.sing(0.3 + n as f64 * 0.9, 0.8, hertz);
+    }
+    assert!(song.struck(60.0, |hits| hits.tune) >= 7);
+    assert!(song.struck(60.0, |hits| hits.mid) <= 1);
+}
+
+#[test]
+fn a_slow_screen_and_a_fast_one_see_the_same_song() {
+    let song = drums();
+    for which in [(|hits| hits.low) as fn(&Hits) -> f64, |hits| hits.mid] {
+        assert_eq!(song.struck(30.0, which), song.struck(180.0, which));
+    }
+    assert!(song.beats(30.0).len().abs_diff(song.beats(180.0).len()) <= 1);
+}
+
+#[test]
+fn a_song_that_is_turned_down_is_the_same_song() {
+    let loud = drums();
+    let mut quiet = drums();
+    quiet.sound.iter_mut().for_each(|value| *value *= 0.01);
+    assert_eq!(loud.struck(60.0, |hits| hits.low), quiet.struck(60.0, |hits| hits.low));
+    let level = |song: &Song| {
+        let mut sum = 0.0;
+        song.seen(60.0, |at, frame| sum += if at > 4.0 { frame.level } else { 0.0 });
+        sum
+    };
+    assert!((level(&quiet) / level(&loud) - 1.0).abs() < 0.1);
+}
+
+#[test]
+fn a_fan_a_hum_and_silence_play_nothing() {
+    let (mut fan, mut hum) = (Song::new(10.0), Song::new(10.0));
+    fan.add(0.0, 10.0, |_, noise| noise * 0.03);
+    hum.add(0.0, 10.0, |t, _| (t * 50.0 * TAU).sin() * 0.02);
+    for song in [fan, hum, Song::new(10.0)] {
+        assert_eq!(song.beats(60.0), Vec::<f64>::new());
+        assert_eq!(song.struck(60.0, |hits| hits.low.max(hits.mid).max(hits.high)), 0);
+    }
+}
+
+#[test]
+fn the_beat_goes_on_when_the_drums_leave() {
+    let mut song = Song::new(14.0);
+    (0..16).for_each(|beat| song.kick(0.25 + f64::from(beat) * 0.5));
+    // Nobody drums any more, and one long note stays.
+    song.sing(8.0, 6.0, 220.0);
+    let beats: Vec<f64> = song.beats(60.0).into_iter().filter(|at| (8.5..11.0).contains(at)).collect();
+    assert!((4..=6).contains(&beats.len()), "{beats:?}");
+    for at in beats {
+        let off = ((at - 0.25) / 0.5 + 0.5).rem_euclid(1.0) - 0.5;
+        assert!(off.abs() < 0.2, "a beat at {at}");
+    }
+}
+
+#[test]
+fn it_begins_anew_with_another_song() {
+    let mut feeler = Feeler::new(RATE as f64);
+    let mut tail = Tail::new(feeler.needs() * 4);
+    let mut frame = Frame { dt: 0.01, ..Frame::default() };
+    let song = drums();
+    for (n, piece) in song.sound.chunks_exact(RATE / 100).enumerate() {
+        piece.iter().for_each(|value| tail.push(*value as f32, *value as f32));
+        feeler.read(&tail, &mut frame, n as f64 * 10.0);
+    }
+    assert!((feeler.tempo().map_or(0.0, |tempo| tempo.bpm) - 120.0).abs() < 4.0);
+    feeler.forget();
+    assert!(feeler.tempo().is_none());
+}
+
+#[test]
+fn it_tells_notes_from_noise_and_knows_where_in_the_beat_it_is() {
+    let (mut voice, mut sea) = (Song::new(4.0), Song::new(4.0));
+    voice.sing(0.0, 4.0, 330.0);
+    sea.add(0.0, 4.0, |t, noise| noise * 0.2 * (1.0 + (t * 6.0).sin()));
+    let tonal = |song: &Song| {
+        let mut last = 0.0;
+        song.seen(60.0, |at, frame| last = if at < 3.5 { frame.tonal } else { last });
+        last
+    };
+    assert!(tonal(&voice) > 0.7, "{}", tonal(&voice));
+    assert!(tonal(&sea) < 0.25, "{}", tonal(&sea));
+    drums().seen(60.0, |at, frame| {
+        if (6.0..11.0).contains(&at) && frame.sure > 0.5 {
+            // The two go round together, and the end of one beat is the beginning of the next.
+            let off = ((at - 0.25) / 0.5 - frame.phase + 0.5).rem_euclid(1.0) - 0.5;
+            assert!(off.abs() < 0.2, "at {at} it says {}", frame.phase);
+        }
+    });
+}

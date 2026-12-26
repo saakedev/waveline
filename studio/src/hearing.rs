@@ -66,8 +66,23 @@ impl Tail {
     fn right(&self, by: usize) -> f64 {
         Self::back(&self.right, self.at, by)
     }
-    fn both(&self, by: usize) -> f64 {
+    pub(crate) fn both(&self, by: usize) -> f64 {
         (self.left(by) + self.right(by)) * 0.5
+    }
+
+    /// How many samples it remembers.
+    pub fn holds(&self) -> usize {
+        self.left.len()
+    }
+
+    /// Fills in the shape of the last `count` samples.
+    pub(crate) fn draw(&self, frame: &mut Frame, count: usize) {
+        let stride = count / frame.wave.len();
+        for i in 0..frame.wave.len() {
+            frame.wave[i] = self.both(count - 1 - i * stride) as f32;
+            frame.left[i] = self.left(frame.left.len() - 1 - i) as f32;
+            frame.right[i] = self.right(frame.right.len() - 1 - i) as f32;
+        }
     }
 }
 

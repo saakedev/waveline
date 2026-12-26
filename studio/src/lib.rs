@@ -5,6 +5,7 @@ pub mod beat;
 pub mod cover;
 pub mod demo;
 pub mod director;
+pub mod feel;
 pub mod foresee;
 pub mod fourier;
 pub mod hearing;
