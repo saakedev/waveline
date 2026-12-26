@@ -392,6 +392,7 @@ dependencies = [
  "glutin",
  "glutin-winit",
  "png",
+ "serde_json",
  "stage",
  "studio",
  "winit",
