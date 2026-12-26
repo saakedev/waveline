@@ -16,6 +16,7 @@ use loud::{Loud, PARTS};
 use pulse::Pulse;
 use stage::Frame;
 use strikes::{Strikes, BASS, HAT, KICK, KINDS, SNARE, TUNE};
+pub use strikes::{FELT, MIDDLE};
 
 const BANDS: usize = 64;
 const LOW: f64 = 40.0;
@@ -80,7 +81,7 @@ impl Feeler {
             soft: vec![0.0; quick.size() / 2],
             // Ears hear little of the lowest and highest, and most of what a voice says.
             ears: (0..quick.size() / 2).map(|bin| weigh(bin as f64 * each) as f32).collect(),
-            strikes: Strikes::new([each, rate / long.size() as f64, rate / skip as f64 / deep.size() as f64, rate / snap.size() as f64], quick.size() / 2),
+            strikes: Strikes::new([each, rate / long.size() as f64, rate / skip as f64 / deep.size() as f64], quick.size() / 2),
             loud: Loud::default(),
             pulse: Pulse::default(),
             heard: 0,
@@ -151,6 +152,17 @@ impl Feeler {
         self.tell(tail, frame);
     }
 
+    /// Everything that is weighed for what was struck, at every step of a sound, with its second. For whoever teaches it.
+    pub fn study(&mut self, sound: impl Iterator<Item = f32>, mut each: impl FnMut(f64, &[f32; FELT])) {
+        for value in sound {
+            let before = self.steps;
+            self.take(value);
+            if self.steps != before {
+                each(self.clock(), &self.strikes.felt);
+            }
+        }
+    }
+
     fn take(&mut self, value: f32) {
         self.ring.push(value);
         if let Some(value) = self.thin.push(value) {
@@ -181,12 +193,13 @@ impl Feeler {
         self.loud.push(f64::from(power) / 2.0, parts, self.step);
         let gain = 10f64.powf(self.loud.missing() / 20.0) * if self.loud.is_silent() { 0.0 } else { 0.4 + 0.6 * self.loud.music };
         let clock = self.clock();
-        let mut struck = self.strikes.push(&self.quick.strong, &self.snap.strong, gain, self.step);
         if self.steps.is_multiple_of(2) {
             self.long.look(self.ring.last());
             self.deep.look(self.low.last());
-            [struck[BASS], struck[TUNE]] = self.strikes.notes(&self.long.strong, &self.deep.strong, gain, 2.0 * self.step);
+            self.strikes.notes(&self.long.strong, &self.deep.strong, gain);
         }
+        self.strikes.feel(&self.quick.strong, &self.snap.strong, gain, self.step);
+        let mut struck = self.strikes.struck(self.step);
         if self.loud.music < 0.15 {
             struck = [None; KINDS];
         }
@@ -200,7 +213,7 @@ impl Feeler {
             self.best = self.novelty.max(self.best * (-2.0 * self.step / 6.0).exp()).max(0.4);
             // What is struck counts for more than what only begins.
             let hit = |kind: usize| if clock - self.struck[kind].0 < 2.0 * self.step { self.struck[kind].1 } else { 0.0 };
-            let act = (0.55 * (self.novelty / self.best).powi(2)).max(0.8 * hit(KICK)).max(0.7 * hit(SNARE));
+            let act = (0.35 * (self.novelty / self.best).powi(2)).max(0.2 * hit(KICK)).max(0.3 * hit(SNARE));
             self.novelty = 0.0;
             if self.pulse.push(act) && self.loud.lately > 0.3 {
                 self.on_beat(clock);
