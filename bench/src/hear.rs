@@ -4,7 +4,9 @@
 //! counts what was found, what was missed, what was made up and how late it came. `--keep file.json` writes the numbers
 //! down, `--against file.json` shows them beside older ones. `--songs folder` adds songs nobody wrote the answers down
 //! for, where only the drops can be compared, with those found by reading the whole file. `--quick` stops after the music.
+//! `--held` also plays pieces nobody may tune it on, and shows only the sums: once, when a change is done.
 
+mod held;
 mod sounds;
 
 use sounds::{alone, hertz, music, nothing, tones, Clip, RATE};
@@ -270,6 +272,21 @@ fn hearing(clips: &[Clip], pictures: f64, heights: &[f64; 5], show: bool) -> (Ve
     (kinds, beats, all)
 }
 
+/// How much moves when one of them plays alone: for each that plays, a share for each that moves.
+fn lonely(clips: &[Clip; 5], heights: &[f64; 5]) -> [[f64; 5]; 5] {
+    std::array::from_fn(|i| {
+        let seen = watch(&clips[i], USUAL);
+        let played = &clips[i].truth.played[i];
+        std::array::from_fn(|kind| 100.0 * Score::of(&jumps(&seen, kind, heights[kind]), played, &[]).right as f64 / played.len() as f64)
+    })
+}
+
+/// How much of that is right, and how much is not.
+fn apart_from(shares: &[[f64; 5]; 5]) -> [f64; 2] {
+    let own = (0..5).map(|i| shares[i][i]).sum::<f64>();
+    [own / 5.0, (shares.iter().flatten().sum::<f64>() - own) / 20.0]
+}
+
 pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     let flag = |name: &str| args.iter().position(|arg| arg == name).and_then(|i| args.get(i + 1));
     let mut numbers = Numbers::new();
@@ -314,6 +331,21 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     note("drops found", landed.drops.right as f64 / last.truth.drops.len() as f64 * 100.0);
     note("drops made up -", all.iter().map(|heard| heard.drops.wrong as f64).sum());
 
+    if args.iter().any(|arg| arg == "--held") {
+        // Not shown piece by piece, and how large a jump has to be was chosen above, without these.
+        let (kinds, beats, all) = hearing(&held::music(), USUAL, &heights, false);
+        for (kind, score) in KINDS.iter().zip(&kinds) {
+            note(&format!("held back: found {kind}"), score.all());
+            note(&format!("held back: delay {kind} ms -"), part(score.late.clone(), 0.5) * 1000.0);
+        }
+        note("held back: found beats", beats.all());
+        for (i, name) in ["tempo right", "tempo right or half or double"].iter().enumerate() {
+            note(&format!("held back: {name}"), all.iter().map(|heard| heard.tempo[i]).sum::<f64>() / all.len() as f64);
+        }
+        let [wood, metal] = held::alone().map(|clips| apart_from(&lonely(&clips, &heights)));
+        note("held back, alone: moves its own %", (wood[0] + metal[0]) / 2.0);
+        note("held back, alone: moves others % -", (wood[1] + metal[1]) / 2.0);
+    }
     if args.iter().any(|arg| arg == "--quick") {
         report(&numbers, flag("--against"))?;
         return keep(&numbers, flag("--keep"));
@@ -361,17 +393,11 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     }
 
     println!("\nWhat moves when one of them plays alone, for every hundred notes:\n{:12} {}", "", KINDS.map(|kind| format!("{kind:>7}")).join(""));
-    let (mut own, mut others) = (0.0, 0.0);
-    for (i, clip) in alone().iter().enumerate() {
-        let seen = watch(clip, USUAL);
-        let share: [f64; 5] = std::array::from_fn(|kind| {
-            let score = Score::of(&jumps(&seen, kind, heights[kind]), &clip.truth.played[i], &[]);
-            100.0 * score.right as f64 / clip.truth.played[i].len() as f64
-        });
+    let shares = lonely(&alone(None), &heights);
+    for (clip, share) in alone(None).iter().zip(&shares) {
         println!("{:12} {}", clip.name, share.map(|share| format!("{share:7.0}")).join(""));
-        own += share[i] / 5.0;
-        others += (share.iter().sum::<f64>() - share[i]) / 20.0;
     }
+    let [own, others] = apart_from(&shares);
     note("alone: moves its own %", own);
     note("alone: moves others % -", others);
 
