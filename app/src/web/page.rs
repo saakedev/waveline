@@ -481,19 +481,19 @@ impl Page {
     fn height(&self, at: Pos2) -> Option<f64> {
         let place = self.stage.get_bounding_client_rect();
         let (wide, high) = (place.width().max(1.0), place.height().max(1.0));
-        // The same steps as in planet.vert, the other way round: halves of the height, up being up.
+        // The same steps as in planet.glsl, the other way round: halves of the height, up being up.
         let mut x = ((f64::from(at.x) - place.left()) / wide * 2.0 - 1.0) * wide / high;
-        let mut y = 1.0 - (f64::from(at.y) - place.top()) / high * 2.0 - 0.07;
+        let mut y = 1.0 - (f64::from(at.y) - place.top()) / high * 2.0 - 0.05;
         if wide < high {
             let small = wide / high * 1.25;
             (x, y) = (x / small, y / small);
         }
-        const ROUND: f64 = 0.56;
-        // Its rings stand out, so a little beside it counts as well.
+        const ROUND: f64 = 0.54;
+        // What sounds stands up out of it, so a little beside it counts as well.
         if x.hypot(y) > ROUND * 1.2 {
             return None;
         }
-        let lean = 0.42f64;
+        let lean = 0.44f64;
         let up = (y * lean.cos() - x * lean.sin()) / ROUND;
         Some((up * 0.5 + 0.5).clamp(0.0, 0.999))
     }
