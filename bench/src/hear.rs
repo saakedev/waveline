@@ -62,7 +62,7 @@ fn mean(values: &[f32]) -> f64 {
 }
 
 fn moves(frame: &Frame) -> [f64; 5] {
-    [frame.kick, frame.hits.mid, frame.hits.high, frame.hits.bass, frame.hits.tune]
+    [frame.hits.low, frame.hits.mid, frame.hits.high, frame.hits.bass, frame.hits.tune]
 }
 
 /// Plays a clip at so many pictures a second and hands over every one.
