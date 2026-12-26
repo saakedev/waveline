@@ -75,6 +75,8 @@ pub struct Ear {
     /// Counts the questions, so that only the last one matters.
     asked: u32,
     sides: [Vec<f32>; 2],
+    /// When it was looked at last, on the clock of the sound.
+    at: f64,
 }
 
 enum Answer {
@@ -96,7 +98,7 @@ pub fn shares_computers() -> bool {
 
 impl Ear {
     pub fn new() -> Self {
-        Self { tail: Arc::new(Mutex::new(Tail::new(LONGEST * 4))), source: None, now: None, answers: Rc::default(), asked: 0, sides: [vec![], vec![]] }
+        Self { tail: Arc::new(Mutex::new(Tail::new(LONGEST * 4))), source: None, now: None, answers: Rc::default(), asked: 0, sides: [vec![], vec![]], at: 0.0 }
     }
 
     /// The sound itself, for whoever looks at it.
@@ -140,7 +142,7 @@ impl Ear {
     pub fn stop(&mut self) {
         self.asked += 1;
         self.hush();
-        (self.source, self.now) = (None, None);
+        (self.source, self.now, self.at) = (None, None, 0.0);
         self.tail.lock().unwrap_or_else(PoisonError::into_inner).forget();
     }
 
@@ -212,7 +214,10 @@ impl Ear {
             side.resize(node.fft_size() as usize, 0.0);
             node.get_float_time_domain_data(side);
         }
-        self.tail.lock().unwrap_or_else(PoisonError::into_inner).show(&self.sides[0], &self.sides[1]);
+        let time = now.context.current_time();
+        let about = ((time - self.at) * f64::from(now.context.sample_rate())).round().max(0.0) as usize;
+        self.at = time;
+        self.tail.lock().unwrap_or_else(PoisonError::into_inner).follow(&self.sides[0], &self.sides[1], about);
     }
 }
 
@@ -301,7 +306,8 @@ fn wire(stream: MediaStream, quiet: bool) -> Result<Heard, JsValue> {
     let more = 1 << (f64::from(context.sample_rate()) / 48_000.0).log2().round().max(0.0) as u32;
     let side = |number: u32| -> Result<AnalyserNode, JsValue> {
         let node = context.create_analyser()?;
-        node.set_fft_size((LONGEST as u32 * more).min(32_768));
+        // Twice what is looked at, so that nothing is missed when a picture takes long.
+        node.set_fft_size((LONGEST as u32 * 2 * more).min(32_768));
         split.connect_with_audio_node_and_output(&node, number)?;
         node.connect_with_audio_node(&nowhere)?;
         Ok(node)

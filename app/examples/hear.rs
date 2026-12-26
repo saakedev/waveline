@@ -30,7 +30,7 @@ fn main() {
         std::thread::sleep(std::time::Duration::from_millis(500));
         let mut frame = stage::Frame { dt: 0.5, ..stage::Frame::default() };
         let tail = ear.share().lock().expect("the sound").clone();
-        studio::hearing::Hearing::new(f64::from(sound::RATE)).read(&tail, &mut frame, 0.0);
+        studio::feel::Feeler::new(f64::from(sound::RATE)).read(&tail, &mut frame, 0.0);
         println!("{:?}, {} samples more, level {:.3}", ear.state(), tail.count - before, frame.level);
         before = tail.count;
     }

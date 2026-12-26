@@ -45,6 +45,7 @@ pub fn greeting() -> impl FnMut(&mut Frame, f64) -> bool {
         (frame.bass, frame.mid, frame.treble) = (mean(0, 12), mean(12, 40), mean(40, 64));
         frame.level = 0.3 * frame.bass + 0.4 * frame.mid + 0.3 * frame.treble + 0.12;
         (frame.kick, frame.bpm) = (heart * 0.16, 60.0 / BEAT);
+        frame.guess((t / BEAT) % 1.0);
         let beat = (t / BEAT).floor();
         frame.beat = beat != last;
         last = beat;
@@ -162,6 +163,7 @@ pub fn song() -> impl FnMut(&mut Frame, f64) -> bool {
         (frame.bass, frame.mid, frame.treble) = (bass, mid, treble);
         frame.level = (0.3 * bass + 0.4 * mid + 0.3 * treble + 0.12).min(1.0);
         (frame.kick, frame.bpm) = (kick, BPM);
+        frame.guess(in_beat);
         frame.beat = beat.floor() != last;
         if frame.beat {
             last = beat.floor();

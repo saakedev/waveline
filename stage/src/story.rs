@@ -9,6 +9,8 @@ pub struct Story {
     quick: [f32; GROUPS + 1],
     slow: [f32; GROUPS + 1],
     low: [f64; 3],
+    /// The most bass there was in the last few seconds.
+    floor: f64,
     high: [f64; 2],
     since_drop: f64,
     since_chapter: f64,
@@ -28,6 +30,7 @@ impl Story {
             quick: [0.0; GROUPS + 1],
             slow: [0.0; GROUPS + 1],
             low: [0.0; 3],
+            floor: 0.0,
             high: [0.0; 2],
             since_drop: 99.0,
             since_chapter: 0.0,
@@ -88,7 +91,10 @@ impl Story {
         self.calmed = (self.calmed * (-dt / 4.0).exp()).max(frame.tension).max(unit((0.28 - low_before) * 3.0) * if self.awake > 4.0 { 1.0 } else { 0.0 });
 
         frame.drop *= (-dt / 2.6).exp();
-        let jump = low - low_before;
+        // A bass that rests between its notes comes back all the time. Something breaks loose when there is more of it than
+        // there was in a while.
+        let jump = low - self.floor;
+        self.floor += (low.max(low_before) - self.floor) * ease(dt, if low > self.floor { 0.5 } else { 3.5 });
         let falls = if due {
             self.since_drop > 5.0
         } else {

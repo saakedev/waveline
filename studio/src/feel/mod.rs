@@ -136,8 +136,8 @@ impl Feeler {
         self.beat = false;
         let fresh = tail.count.wrapping_sub(self.heard);
         if fresh > 0 {
-            // After a pause, or when the sound was begun anew, only what is still there can be heard.
-            let fresh = if fresh > tail.holds() as u64 { self.needs().min(tail.count as usize) } else { fresh as usize };
+            // After a pause only what is still there can be heard.
+            let fresh = fresh.min(tail.holds() as u64) as usize;
             for by in (0..fresh).rev() {
                 self.take(tail.both(by) as f32);
             }
