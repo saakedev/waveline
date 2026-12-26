@@ -50,13 +50,17 @@ pub fn show(app: &mut App, ui: &Ui, screen: Rect, now: Color32, note: Option<f32
         Some(_) => app.open(Panel::Hear),
         None => {}
     }
-    let spotify = Rect::from_min_size(pos2(right - wide, top - 10.0 - 64.0), vec2(wide, 64.0));
-    ui.painter().rect_filled(spotify, 18.0, Color32::from_rgba_unmultiplied(24, 22, 21, 209));
-    ui.painter().rect_stroke(spotify, 18.0, Stroke::new(1.0, film(0.15)), StrokeKind::Inside);
-    if row(ui, spotify, Icon::App, "Only Spotify", "Calls, games and videos stay out of it", false, now).clicked() {
-        app.listen(Source::App(SPOTIFY.into()));
-    }
-    let y = spotify.top() - 4.0;
+    let y = if cfg!(target_os = "linux") {
+        top - 8.0
+    } else {
+        let spotify = Rect::from_min_size(pos2(right - wide, top - 10.0 - 64.0), vec2(wide, 64.0));
+        ui.painter().rect_filled(spotify, 18.0, Color32::from_rgba_unmultiplied(24, 22, 21, 209));
+        ui.painter().rect_stroke(spotify, 18.0, Stroke::new(1.0, film(0.15)), StrokeKind::Inside);
+        if row(ui, spotify, Icon::App, "Only Spotify", "Calls, games and videos stay out of it", false, now).clicked() {
+            app.listen(Source::App(SPOTIFY.into()));
+        }
+        spotify.top() - 4.0
+    };
     let first = Rect::from_min_size(pos2(right - wide, y - 6.0 - 78.0), vec2(wide, 78.0));
     let listen = format!("Listen to this {COMPUTER}");
     let response = press(ui, first, "first", &listen);

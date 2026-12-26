@@ -33,3 +33,23 @@ jobs:
       - run: cargo clippy -p waveline -p studio -p stage -p bench -p page --all-targets -- -D warnings
       # With the rehearsal feature nothing is played aloud.
       - run: cargo test -p waveline --features rehearsal
+  linux:
+    name: The Linux app
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: .github/linux-needs.sh
+      - run: cargo clippy -p waveline --all-targets -- -D warnings
+      - run: cargo test -p waveline --features rehearsal
+      - name: Open it on a screen nobody sees, play it a song and let it hear one
+        run: |
+          cargo build -p waveline --features rehearsal
+          .github/opens-linux.sh target/debug/waveline seen
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: seen-linux
+          path: seen
+          retention-days: 14

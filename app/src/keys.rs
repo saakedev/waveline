@@ -60,7 +60,7 @@ impl Shortcut {
     /// Whether there is such a thing where Waveline runs now.
     pub fn is_here(&self) -> bool {
         match self.what {
-            Do::Spotify => !WEB,
+            Do::Spotify => !WEB && !cfg!(target_os = "linux"),
             Do::Clip => CAN.clip,
             Do::Before => !WEB && CAN.clip && (CAN.stays || self.group != ANYWHERE),
             Do::Small => CAN.small,

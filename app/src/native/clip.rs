@@ -707,6 +707,36 @@ pub(super) mod platform {
 #[cfg(target_os = "macos")]
 pub(super) use super::mac::film as platform;
 
+// File recording is not advertised on these platforms. Do not create a partial clip
+// or open a folder if a stale command still reaches the recorder.
+#[cfg(not(any(windows, target_os = "macos")))]
+mod platform {
+    use std::path::{Path, PathBuf};
+
+    pub enum Film {}
+
+    impl Film {
+        pub fn new(_: Option<&Path>, _: [usize; 2], _: Option<u32>) -> Result<Self, String> {
+            Err("Clip recording is unavailable on this platform.".into())
+        }
+        pub fn picture(&mut self, _: f64, _: &[u8]) -> Result<(), String> {
+            match *self {}
+        }
+        pub fn sound(&mut self, _: &[[f32; 2]], _: usize, _: usize) -> Result<usize, String> {
+            match *self {}
+        }
+        pub fn close(self) -> Result<(), String> {
+            match self {}
+        }
+    }
+
+    pub fn folder() -> Option<PathBuf> {
+        None
+    }
+
+    pub fn reveal(_: &Path) {}
+}
+
 /// Where a clip of this song goes, without its ending. Tests keep theirs beside their settings.
 pub fn place(title: &str) -> Option<PathBuf> {
     let test = std::env::var_os("WAVELINE_TEST_PROFILE").filter(|_| cfg!(feature = "rehearsal"));
@@ -815,6 +845,7 @@ mod tests {
     /// Needs the encoder of Windows, which a computer without a screen may not have.
     /// The picture turns white at every full second, and the sound clicks at the same moment.
     #[test]
+    #[cfg(any(windows, target_os = "macos"))]
     #[ignore = "writes a video"]
     fn a_video_with_its_sound() {
         let size = [640usize, 360];
