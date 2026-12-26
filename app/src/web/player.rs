@@ -6,8 +6,8 @@ use super::js::{self, list};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use studio::hearing::Tail;
 use studio::survey::Shape;
+use studio::tail::Tail;
 use wasm_bindgen::JsValue;
 use web_sys::{AudioBufferSourceNode, AudioContext, AudioContextOptions, AudioContextState, GainNode, MediaStream, MediaStreamAudioDestinationNode};
 

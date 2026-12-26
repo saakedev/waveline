@@ -1,7 +1,6 @@
-//! Finds beats and tempo. Beats come from rises in the low part of the sound, kick and bass. Tempo comes from how well
-//! those rises repeat after a while, leaning gently towards common tempos so that half and double lose to the likely one.
-
-use std::collections::VecDeque;
+//! The tempo of a whole song that can be read to its end, from how well the rises in the low part of the sound repeat
+//! after a while, leaning gently towards common tempos so that half and double lose to the likely one. A song that is
+//! only heard as it plays has `feel/pulse.rs`.
 
 const SLOWEST: f64 = 60.0;
 const FASTEST: f64 = 190.0;
@@ -9,7 +8,6 @@ const FASTEST: f64 = 190.0;
 const SURE: f64 = 0.3;
 /// How strong half the period must be, next to the chosen one, to win.
 const HALF: f64 = 0.8;
-const LOW: f64 = 30.0;
 const HIGH: f64 = 160.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -110,114 +108,6 @@ pub fn of_song(pcm: &[f32], rate: f64) -> Option<Tempo> {
     estimate(&line, rate / hop as f64)
 }
 
-/// How much the low part of the sound rose since the last look.
-#[derive(Default)]
-pub struct Rise(Option<Vec<f64>>);
-
-impl Rise {
-    pub fn look(&mut self, decibels: &[f32], hertz_a_bin: f64) -> f64 {
-        let first = ((LOW / hertz_a_bin).floor() as usize).max(1);
-        let last = ((HIGH / hertz_a_bin).round() as usize).min(decibels.len() - 1).max(first);
-        let now: Vec<f64> =
-            decibels[first..=last].iter().map(|db| if db.is_finite() { (1000.0 * 10f64.powf(f64::from(*db) / 20.0)).ln_1p() } else { 0.0 }).collect();
-        let rise = match &self.0 {
-            Some(before) if before.len() == now.len() => now.iter().zip(before).map(|(now, before)| (now - before).max(0.0)).sum(),
-            _ => 0.0,
-        };
-        self.0 = Some(now);
-        rise
-    }
-
-    pub fn forget(&mut self) {
-        self.0 = None;
-    }
-}
-
-/// Follows a song as it plays: one rise and one time in seconds per picture, and it says when there is a beat.
-pub struct Tracker {
-    line: VecDeque<f64>,
-    recent: VecDeque<f64>,
-    slot: Option<(i64, f64)>,
-    last: f64,
-    last_beat: f64,
-    last_look: f64,
-    looks: VecDeque<Option<Tempo>>,
-    now: Option<Tempo>,
-}
-
-impl Default for Tracker {
-    fn default() -> Self {
-        let never = f64::NEG_INFINITY;
-        Self { line: VecDeque::new(), recent: VecDeque::new(), slot: None, last: never, last_beat: never, last_look: never, looks: VecDeque::new(), now: None }
-    }
-}
-
-impl Tracker {
-    /// Numbers a second, and how many are kept.
-    const RATE: f64 = 50.0;
-    const KEPT: usize = 400;
-    /// Two beats are at least this far apart.
-    const GAP: f64 = 0.25;
-
-    fn keep(&mut self, value: f64) {
-        if self.line.len() == Self::KEPT {
-            self.line.pop_front();
-        }
-        self.line.push_back(value);
-    }
-
-    pub fn push(&mut self, rise: f64, time: f64) -> bool {
-        let value = if rise.is_finite() { rise.max(0.0) } else { 0.0 };
-        // A clock that stood still or a long stall breaks the grid: start over.
-        if time < self.last || time - self.last > 1.0 {
-            *self = Self::default();
-        }
-        self.last = time;
-        let index = (time * Self::RATE).floor() as i64;
-        self.slot = Some(match self.slot {
-            Some((slot, held)) if slot == index => (slot, held.max(value)),
-            Some((slot, held)) => {
-                self.keep(held);
-                (slot + 1..index).for_each(|_| self.keep(0.0));
-                (index, value)
-            }
-            None => (index, value),
-        });
-        self.recent.push_back(value);
-        if self.recent.len() > 90 {
-            self.recent.pop_front();
-        }
-        let middle = mean(self.recent.iter().copied());
-        let spread = mean(self.recent.iter().map(|value| (value - middle).powi(2))).sqrt();
-        let enough = (middle + 2.0 * spread).max(middle * 2.2).max(0.05);
-        let beat = self.recent.len() > 10 && value > enough && time - self.last_beat >= Self::GAP;
-        if beat {
-            self.last_beat = time;
-        }
-        beat
-    }
-
-    /// The tempo, once most of the last looks agree on it.
-    pub fn tempo(&mut self, time: f64) -> Option<Tempo> {
-        if time - self.last_look < 0.5 {
-            return self.now;
-        }
-        self.last_look = time;
-        let look = if self.line.len() as f64 >= Self::RATE * 4.0 { estimate(self.line.make_contiguous(), Self::RATE) } else { None };
-        self.looks.push_back(look);
-        if self.looks.len() > 5 {
-            self.looks.pop_front();
-        }
-        let mut found: Vec<f64> = self.looks.iter().flatten().map(|look| look.bpm).collect();
-        found.sort_by(f64::total_cmp);
-        self.now = found.get(found.len() / 2).filter(|_| found.len() >= 3).and_then(|middle| {
-            let agree = found.iter().filter(|bpm| (*bpm - middle).abs() <= middle * 0.04).count();
-            (agree >= 3).then(|| Tempo { bpm: middle.round(), confidence: look.map_or(0.0, |look| look.confidence) })
-        });
-        self.now
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,22 +138,5 @@ mod tests {
         assert_eq!(of_song(&hum, 11_025.0), None);
         assert_eq!(of_song(&vec![0.0; 220_500], 11_025.0), None);
         assert_eq!(of_song(&[], 11_025.0), None);
-    }
-
-    #[test]
-    fn follows_a_song_as_it_plays() {
-        let mut tracker = Tracker::default();
-        let mut beats = 0;
-        for i in 0..60 * 12 {
-            let t = f64::from(i) / 60.0;
-            let since = t % 0.5;
-            beats += i32::from(tracker.push(if since < 1.0 / 60.0 { 3.0 } else { 0.05 }, t));
-            tracker.tempo(t);
-        }
-        assert!((22..=24).contains(&beats), "{beats} beats");
-        assert_eq!(tracker.tempo(12.6).map(|tempo| tempo.bpm), Some(120.0));
-        // It begins again after a stall.
-        tracker.push(0.0, 20.0);
-        assert_eq!(tracker.tempo(20.0), None);
     }
 }

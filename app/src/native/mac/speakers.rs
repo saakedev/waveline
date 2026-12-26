@@ -16,7 +16,7 @@ use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Instant;
-use studio::hearing::Tail;
+use studio::tail::Tail;
 
 pub fn run(desk: &(Mutex<Desk>, Condvar), tail: &Mutex<Tail>) {
     while let Some(supply) = wanted(desk) {

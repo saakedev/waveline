@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use studio::hearing::Tail;
+use studio::tail::Tail;
 
 /// Runtime soname for PulseAudio's simple playback library (also provided by PipeWire-Pulse).
 const PULSE_SIMPLE_SONAME: &CStr = c"libpulse-simple.so.0";

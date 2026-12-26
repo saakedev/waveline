@@ -5,7 +5,7 @@ One program in Rust, three times: as an app for Windows, as an app for the Mac, 
 ```
  the computer · one app · whatever is plugged in · a tab · the microphone · a file · a demo
                              │
-                      studio/hearing           levels, spectrum, wave, beat
+                      studio/feel              levels, spectrum, wave, hits, beat
                              │
                        stage/frame             what a song is doing right now: hits, tension, drop, chapter
                              │

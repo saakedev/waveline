@@ -8,10 +8,10 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use studio::demo::{self, Making};
-use studio::hearing::Tail;
 use studio::queue::Kind;
 use studio::reel::Reel;
 use studio::survey::{Shape, Survey};
+use studio::tail::Tail;
 
 /// How many seconds of a file are unwound before they are needed.
 const AHEAD: f64 = 4.0;
@@ -501,7 +501,7 @@ mod platform {
     use crate::native::ear::{name, stereo};
     use std::sync::{Condvar, Mutex};
     use std::time::Instant;
-    use studio::hearing::Tail;
+    use studio::tail::Tail;
     use windows::core::{Result, HSTRING};
     use windows::Win32::Media::Audio::*;
     use windows::Win32::System::Com::*;
@@ -606,7 +606,7 @@ mod platform {
     use super::{open, play, wanted, Desk, Nothing};
     use std::sync::{Condvar, Mutex};
     use std::time::Instant;
-    use studio::hearing::Tail;
+    use studio::tail::Tail;
 
     pub fn run(desk: &(Mutex<Desk>, Condvar), tail: &Mutex<Tail>) {
         while let Some(supply) = wanted(desk) {
