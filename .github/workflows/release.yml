@@ -1,79 +1,91 @@
-# A new version in Cargo.toml becomes a release by itself: built, tried on a clean Windows, and put on the releases page
-# with what CHANGELOG.md says about it. The download for a Mac follows it there.
+# Makes a release for Windows, the Mac and Linux at once: tested, built, opened on a clean computer, and laid out as a
+# draft with its notes from CHANGELOG.md. A draft is seen by nobody but us, and the app does not know about it. Somebody
+# publishes it by hand: see RELEASING.md.
+#
+# Started by hand, or by a tag that is a version. Without `draft` everything happens except the draft, to try a branch.
 name: Release
 on:
   push:
-    branches: [main]
-    paths: [Cargo.toml, .github/**]
+    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      draft:
+        description: Lay it out as a draft release
+        type: boolean
+        default: false
 permissions:
-  contents: write
-concurrency: release
+  contents: read
+concurrency: release-${{ github.ref }}
+# What is made here installs itself on people's computers, so every action is named by its exact commit.
+defaults:
+  run:
+    shell: bash
 jobs:
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 60
-    # What the job for the Mac has to know.
+  version:
+    name: Which version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
-      new: ${{ steps.version.outputs.new }}
       name: ${{ steps.version.outputs.name }}
-    defaults:
-      run:
-        shell: bash
+      draft: ${{ steps.version.outputs.draft }}
     env:
       GH_TOKEN: ${{ github.token }}
+      WANTS: ${{ github.event_name == 'push' || inputs.draft }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Is this version out already?
-        id: version
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - id: version
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          name=${version%.0}
+          name=$(.github/version.sh)
           echo "name=$name" >> "$GITHUB_OUTPUT"
-          if gh release view "v$name" > /dev/null 2>&1; then
-            echo "Waveline $name is out."
-            exit
+          echo "draft=$WANTS" >> "$GITHUB_OUTPUT"
+          if [ "$WANTS" = true ]; then
+            [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$name" ] || { echo "The tag is $GITHUB_REF_NAME and Cargo.toml says $name."; exit 1; }
+            # What is out stays as it is: Waveline updates itself, and nobody can take that back.
+            out=$(gh release view "v$name" --json isDraft --jq .isDraft 2> /dev/null || echo none)
+            [ "$out" != false ] || { echo "Waveline $name is out already. Change the version first."; exit 1; }
+            # A tag stays where it was put, and the source on the releases page is what it points to.
+            tag=$(git ls-remote origin "refs/tags/v$name" "refs/tags/v$name^{}" | tail -1 | cut -f1)
+            [ -z "$tag" ] || [ "$tag" = "$GITHUB_SHA" ] || { echo "The tag v$name is on another commit. Take it away first: git push origin :v$name"; exit 1; }
+            .github/version.sh --notes > /dev/null
           fi
-          echo "new=yes" >> "$GITHUB_OUTPUT"
-          # From its heading to the next one.
-          awk -v name="$name" '/^## / { on = ($2 == name ":"); if (on) { sub(/^## [^ ]+ /, ""); print > "title.txt"; next } } on' CHANGELOG.md > notes.txt
-          [ -s title.txt ] && [ -s notes.txt ] || { echo "CHANGELOG.md says nothing about $name."; exit 1; }
-      - uses: Swatinem/rust-cache@v2
-        if: steps.version.outputs.new
+  checks:
+    name: Checks
+    needs: version
+    uses: ./.github/workflows/ci.yml
+  windows:
+    name: Windows
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: release
       - name: Build it
-        if: steps.version.outputs.new
         run: |
           cargo build --release --locked -p waveline
+          mkdir out
           # The same file: under this name it installs itself.
-          cp target/release/waveline.exe Waveline-Setup.exe
-          sha256sum Waveline-Setup.exe > Waveline-Setup.exe.sha256
+          cp target/release/waveline.exe out/Waveline-Setup.exe
+          (cd out && sha256sum Waveline-Setup.exe > Waveline-Setup.exe.sha256)
         env:
           # Nothing else has to be installed for it.
           RUSTFLAGS: -C target-feature=+crt-static
       - name: Install it, update it and take it off again
-        if: steps.version.outputs.new
-        run: .github/installs.sh Waveline-Setup.exe
-      - name: Put it on the releases page
-        if: steps.version.outputs.new
-        run: |
-          cat .github/ABOUT-A-RELEASE.md >> notes.txt
-          name=${{ steps.version.outputs.name }}
-          gh release create "v$name" --target "$GITHUB_SHA" --title "Waveline $name: $(cat title.txt)" --notes-file notes.txt Waveline-Setup.exe Waveline-Setup.exe.sha256
-  # The same for a Mac, once the one for Windows is out: made by the script the test on GitHub's Macs makes it with,
-  # opened once, and added to the same release. It is made on macos-26, the Mac on which the test has made it and
-  # opened it from beginning to end. GitHub has few Macs to lend, and when none is free this job is called off.
-  # "Re-run failed jobs" then runs it alone; running all jobs again would find the release already out and leave the
-  # Mac without one. The release for Windows is there either way.
+        run: .github/installs.sh out/Waveline-Setup.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: download-windows
+          path: out
+  # Made by the script the test on GitHub's Macs makes it with. GitHub has few Macs to lend: when none was free, "Re-run
+  # failed jobs" runs this one alone, and the draft after it.
   mac:
-    needs: windows
-    if: needs.windows.outputs.new
+    name: Mac
+    needs: version
     runs-on: macos-26
     timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
     env:
-      GH_TOKEN: ${{ github.token }}
       # The oldest Mac it is for: the first that lets one app hear what the others play.
       MACOSX_DEPLOYMENT_TARGET: "14.2"
       # A certificate from Apple, once there is one. Without it the app is signed for nobody in particular, and a Mac
@@ -81,8 +93,10 @@ jobs:
       SIGN_AS: ${{ secrets.MAC_SIGN_AS }}
       CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: release
       - name: Build it
         env:
           CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
@@ -90,10 +104,79 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.MAC_APPLE_PASSWORD }}
           APPLE_TEAM: ${{ secrets.MAC_APPLE_TEAM }}
         run: .github/download.sh out
+      # Here and not in a job of its own, which would have to wait for a second Mac.
+      - run: cargo test -p waveline --features rehearsal
       - name: Open it once and ask it to quit
         run: .github/opens.sh out/Waveline-*.dmg
-      - name: Put it on the releases page
+      # Under a name that stays the same from one version to the next, so that one link always finds the newest.
+      - run: mkdir down && mv out/Waveline-*.dmg down/Waveline.dmg
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: download-mac
+          path: down
+  linux:
+    name: Linux
+    needs: version
+    # The oldest Ubuntu GitHub has: what is built here runs on it and on everything newer.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: release
+      - run: .github/linux-needs.sh
+      - name: Build it
+        run: .github/pack-linux.sh out
+      - name: Install it, open it and take it off again
+        run: .github/opens-linux.sh out/Waveline-linux-x86_64.deb seen
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: download-linux
+          path: out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() }}
+        with:
+          name: seen-linux-package
+          path: seen
+          retention-days: 14
+  draft:
+    name: Lay it out
+    needs: [version, checks, windows, mac, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NAME: ${{ needs.version.outputs.name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: download-*
+          path: out
+          merge-multiple: true
+      - name: Everything is there and whole
         run: |
-          # Under a name that stays the same from one version to the next, so that one link always finds the newest.
-          mv out/Waveline-*.dmg out/Waveline.dmg
-          gh release upload "v${{ needs.windows.outputs.name }}" out/Waveline.dmg --clobber
+          cd out
+          ls -l
+          for file in Waveline-Setup.exe Waveline-Setup.exe.sha256 Waveline.dmg Waveline-linux-x86_64.deb Waveline-linux-x86_64.tar.gz; do
+            [ -s "$file" ] || { echo "$file is missing."; exit 1; }
+          done
+          # The app compares its update with this one.
+          sha256sum -c Waveline-Setup.exe.sha256
+          sha256sum Waveline-Setup.exe Waveline.dmg Waveline-linux-x86_64.* | tee SHA256SUMS
+          { echo "## Waveline $NAME"; echo '```'; cat SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Waveline-${{ needs.version.outputs.name }}
+          path: out
+          retention-days: 30
+      - name: A draft for somebody to look at
+        if: needs.version.outputs.draft == 'true'
+        run: |
+          { .github/version.sh --notes; cat .github/ABOUT-A-RELEASE.md; } > notes.txt
+          # An older draft of the same version makes room. One that is out never does.
+          if [ "$(gh release view "v$NAME" --json isDraft --jq .isDraft 2> /dev/null)" = true ]; then gh release delete "v$NAME" --yes; fi
+          gh release create "v$NAME" --draft --target "$GITHUB_SHA" --title "Waveline $NAME: $(.github/version.sh --title)" --notes-file notes.txt out/*
