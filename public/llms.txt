@@ -25,6 +25,7 @@
 - [A visualizer for YouTube and YouTube Music](https://wavelineapp.com/youtube-music-visualizer.html): Share the YouTube tab in Chrome or Edge, or let the Windows app listen to your browser.
 - [A music visualizer in your browser](https://wavelineapp.com/visualize-music-online.html): Four ways to give the browser version music, what works in which browser, and what it can’t do.
 - [Free visualizers for a PC, compared](https://wavelineapp.com/music-visualizer-for-pc.html): Waveline next to projectM, MilkDrop 3, Plane9, Kauna and the old Media Player, by somebody who makes one of them.
+- [Free visualizers for a Mac, compared](https://wavelineapp.com/music-visualizer-for-mac.html): The visualizer already in Apple’s Music app, projectM, Afterglow and Waveline, and how to get one for Spotify on a Mac.
 - [Windows Media Player visualizations on Windows 11](https://wavelineapp.com/windows-media-player-visualizations.html): The steps to bring Alchemy, Bars and Battery back, what the old player can’t hear, and what else there is.
 - [A music wallpaper for Windows](https://wavelineapp.com/music-wallpaper-windows.html): Switch on Living wallpaper, what it does while you work, and how to get your desktop back.
 - [A visualizer for a TV or projector](https://wavelineapp.com/music-visualizer-for-tv.html): Connect the PC, open a second window for the TV or give it the whole screen, and read the warning first.
