@@ -3,7 +3,7 @@
 //! It plays music with known answers into the hearing the app and the page use, takes what a scene would read, and
 //! counts what was found, what was missed, what was made up and how late it came. `--keep file.json` writes the numbers
 //! down, `--against file.json` shows them beside older ones. `--songs folder` adds songs nobody wrote the answers down
-//! for, where only the drops can be compared, with those found by reading the whole file.
+//! for, where only the drops can be compared, with those found by reading the whole file. `--quick` stops after the music.
 
 mod sounds;
 
@@ -18,7 +18,8 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
-use studio::hearing::{Hearing, Tail};
+use studio::feel::Feeler as Hearing;
+use studio::hearing::Tail;
 
 /// Counts what is asked of the computer's memory.
 pub struct Counting;
@@ -61,7 +62,7 @@ fn mean(values: &[f32]) -> f64 {
 }
 
 fn moves(frame: &Frame) -> [f64; 5] {
-    [frame.kick, frame.hits.mid, frame.hits.high, mean(&frame.lift[2..15]), mean(&frame.lift[22..45])]
+    [frame.kick, frame.hits.mid, frame.hits.high, frame.hits.bass, frame.hits.tune]
 }
 
 /// Plays a clip at so many pictures a second and hands over every one.
@@ -125,11 +126,15 @@ struct Score {
 impl Score {
     /// Compares what was found with what was played. What sounds like it too is no mistake, and nothing is gained by it.
     fn of(found: &[f64], played: &[f64], alike: &[f64]) -> Self {
+        Self::within(LATE, found, played, alike)
+    }
+
+    fn within(late: f64, found: &[f64], played: &[f64], alike: &[f64]) -> Self {
         let mut score = Self::default();
         let mut free = vec![true; played.len()];
-        let near = |list: &[f64], at: f64| list.iter().any(|other| (-EARLY..=LATE).contains(&(at - other)));
+        let near = |list: &[f64], at: f64| list.iter().any(|other| (-EARLY..=late).contains(&(at - other)));
         for at in found {
-            let fits = (0..played.len()).filter(|i| free[*i] && (-EARLY..=LATE).contains(&(at - played[*i])));
+            let fits = (0..played.len()).filter(|i| free[*i] && (-EARLY..=late).contains(&(at - played[*i])));
             if let Some(i) = fits.min_by(|a, b| (at - played[*a]).abs().total_cmp(&(at - played[*b]).abs())) {
                 free[i] = false;
                 score.right += 1;
@@ -234,7 +239,8 @@ fn judge(clip: &Clip, seen: &[Seen], heights: &[f64; 5]) -> Heard {
         beats: Score::of(&beats, &truly, &[]),
         tempo: [share(&[1.0]), share(&near)],
         found: found.unwrap_or(clip.seconds()),
-        drops: Score::of(&fell, &clip.truth.drops, &[]),
+        // Everything has to land before it is one, so it may take half a second.
+        drops: Score::within(0.5, &fell, &clip.truth.drops, &[]),
     }
 }
 
@@ -308,6 +314,10 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     note("drops found", landed.drops.right as f64 / last.truth.drops.len() as f64 * 100.0);
     note("drops made up -", all.iter().map(|heard| heard.drops.wrong as f64).sum());
 
+    if args.iter().any(|arg| arg == "--quick") {
+        report(&numbers, flag("--against"))?;
+        return keep(&numbers, flag("--keep"));
+    }
     // The same song on another screen, turned down, and across the room.
     let mut again = |name: &str, clips: &[Clip], pictures: f64| {
         let (kinds, beats, all) = hearing(clips, pictures, &heights, false);
@@ -416,8 +426,12 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
         songs(folder)?;
     }
     report(&numbers, flag("--against"))?;
-    if let Some(file) = flag("--keep") {
-        std::fs::write(file, serde_json::to_string_pretty(&numbers)? + "\n")?;
+    keep(&numbers, flag("--keep"))
+}
+
+fn keep(numbers: &Numbers, file: Option<&String>) -> Result<(), Box<dyn Error>> {
+    if let Some(file) = file {
+        std::fs::write(file, serde_json::to_string_pretty(numbers)? + "\n")?;
     }
     Ok(())
 }
@@ -451,19 +465,20 @@ fn songs(folder: &str) -> Result<(), Box<dyn Error>> {
     let mut files: Vec<_> =
         std::fs::read_dir(folder)?.filter_map(|entry| Some(entry.ok()?.path())).filter(|path| studio::reel::is_song(&path.to_string_lossy())).collect();
     files.sort();
-    println!("\n{:28} {:>22} {:>16}  drops: file | live", "", "tempo: file, live", "beats a minute");
+    println!("\n{:28} {:>22} {:>16}  drops: file | live", "", "tempo: file, live", "that much of it");
     let lines = each(&files, |path| -> Result<String, String> {
         let clip = open(path)?;
         let mut survey = studio::survey::Survey::new(RATE as f64);
         survey.take(clip.sound.iter().copied());
         let shape = survey.finish(|| false);
         let seen = watch(&clip, USUAL);
-        let bpm = part(seen.iter().filter(|seen| seen.at > 6.0).map(|seen| seen.bpm).collect(), 0.5);
+        let bpm = part(seen.iter().filter(|seen| seen.at > 6.0 && seen.bpm > 0.0).map(|seen| seen.bpm).collect(), 0.5);
+        let same = |seen: &&Seen| shape.tempo.is_some_and(|tempo| [0.5, 1.0, 2.0].iter().any(|times| (seen.bpm / tempo.bpm / times - 1.0).abs() < 0.04));
+        let share = 100.0 * seen.iter().filter(same).count() as f64 / seen.len().max(1) as f64;
         let fell: Vec<String> = seen.windows(2).filter(|pair| pair[1].drop > pair[0].drop + 0.3).map(|pair| format!("{:.1}", pair[1].at)).collect();
         let drops: Vec<String> = shape.drops.iter().map(|at| format!("{at:.1}")).collect();
-        let beats = seen.iter().filter(|seen| seen.beat).count() as f64 / clip.seconds() * 60.0;
         let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-        Ok(format!("{name:28} {:>12.1} {bpm:>9.1} {beats:>16.1}  {} | {}", shape.tempo.map_or(0.0, |tempo| tempo.bpm), drops.join(" "), fell.join(" ")))
+        Ok(format!("{name:28} {:>12.1} {bpm:>9.1} {share:>14.0} %  {} | {}", shape.tempo.map_or(0.0, |tempo| tempo.bpm), drops.join(" "), fell.join(" ")))
     });
     for line in lines {
         println!("{}", line?);

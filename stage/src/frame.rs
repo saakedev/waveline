@@ -5,6 +5,9 @@ pub struct Hits {
     pub low: f64,
     pub mid: f64,
     pub high: f64,
+    /// A bass note, and a note of the tune.
+    pub bass: f64,
+    pub tune: f64,
 }
 
 #[derive(Clone)]
@@ -25,6 +28,11 @@ pub struct Frame {
     pub beat: bool,
     pub beats: i64,
     pub bpm: f64,
+    /// Where in the beat it is, 0 to 1 and round again, and how sure that is, 0 to 1. Ahead of a beat it is near 1.
+    pub phase: f64,
+    pub sure: f64,
+    /// 1 when the sound is made of notes, 0 when it is all noise and drums.
+    pub tonal: f64,
     pub spectrum: [f32; 64],
     pub wave: [f32; 1024],
     pub left: [f32; 1024],
@@ -32,6 +40,8 @@ pub struct Frame {
     /// How far each pitch stands out from the rest of the sound and from the last second or two.
     pub lift: [f32; 64],
     pub hits: Hits,
+    /// Whoever hears the music knows the hits too. Otherwise they are guessed from the pitches.
+    pub knows_hits: bool,
     pub calm: f64,
     /// Where the weight of the sound is, 0 low to 1 high, and a cue that glides to the next whole number every bar.
     pub centre: f64,
@@ -68,12 +78,16 @@ impl Default for Frame {
             beat: false,
             beats: 0,
             bpm: 0.0,
+            phase: 0.0,
+            sure: 0.0,
+            tonal: 0.0,
             spectrum: [0.0; 64],
             wave: [0.0; 1024],
             left: [0.0; 1024],
             right: [0.0; 1024],
             lift: [0.0; 64],
             hits: Hits::default(),
+            knows_hits: false,
             calm: 1.0,
             centre: 0.35,
             cue: 0.0,
