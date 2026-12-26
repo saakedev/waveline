@@ -113,14 +113,14 @@ With RGB lights, supported keyboards and mice glow along. Clips keep the sound o
 ## Before you install
 
 <p>
-  <a href="docs/VERIFY.md"><img src="https://img.shields.io/badge/v1.5_SHA--256-published-0369a1?style=for-the-badge&labelColor=000" height="28" alt="v1.5 SHA-256 hashes published"></a>
-  <a href="docs/VERIFY.md#how-the-checks-ran"><img src="https://img.shields.io/badge/v1.5_Defender_scan-no_threats_reported-0369a1?style=for-the-badge&labelColor=000" height="28" alt="v1.5 Microsoft Defender scan, no threats reported"></a>
+  <a href="docs/VERIFY.md"><img src="https://img.shields.io/badge/v1.5.1_SHA--256-published-0369a1?style=for-the-badge&labelColor=000" height="28" alt="v1.5.1 SHA-256 hashes published"></a>
+  <a href="docs/VERIFY.md#how-the-checks-ran"><img src="https://img.shields.io/badge/v1.5.1_Defender_scan-no_threats_reported-0369a1?style=for-the-badge&labelColor=000" height="28" alt="v1.5.1 Microsoft Defender scan, no threats reported"></a>
   <br>
   <a href="docs/VERIFY.md#windows"><img src="https://img.shields.io/badge/Windows-not_signed_yet-b45309?style=for-the-badge&labelColor=000" height="28" alt="Windows app not signed yet"></a>
   <a href="docs/VERIFY.md#mac"><img src="https://img.shields.io/badge/Mac-not_notarized_yet-b45309?style=for-the-badge&labelColor=000" height="28" alt="Mac app not notarized yet"></a>
 </p>
 
-Microsoft Defender reported no threats in either v1.5 download on 25 December 2026 UTC. This was a single-engine scan by the maintainer. The Windows app is unsigned and the Mac app isn’t notarized. [Compare the hash of your file](docs/VERIFY.md) before opening it, or stay in [the browser](https://wavelineapp.com/) and install nothing.
+Microsoft Defender reported no threats in either v1.5.1 download on 26 December 2026 UTC. This was a single-engine scan by the maintainer. The Windows app is unsigned and the Mac app isn’t notarized. [Compare the hash of your file](docs/VERIFY.md) before opening it, or stay in [the browser](https://wavelineapp.com/) and install nothing.
 
 Waveline analyses sound on your device and never uploads it. [Everything that does go online](SECURITY.md#what-connects-to-the-internet) is listed, with the code behind it.
 

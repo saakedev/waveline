@@ -6,7 +6,7 @@
 
 ## Before installing
 
-Get Waveline from [GitHub Releases](https://github.com/saakedev/waveline/releases). The [v1.5 verification notes](docs/VERIFY.md) include file hashes, scan results and signing status for Windows and Mac.
+Get Waveline from [GitHub Releases](https://github.com/saakedev/waveline/releases). The [v1.5.1 verification notes](docs/VERIFY.md) include file hashes, scan results and signing status for Windows and Mac.
 
 ## Audio, files and permissions
 
