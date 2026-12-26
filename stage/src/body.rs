@@ -172,7 +172,8 @@ impl Body {
         }
         if let Some(hard) = tune {
             // Every circle of latitude is a pitch. The note strikes where it lives, on the side that can be seen.
-            let pitch = (22..60).max_by(|a, b| frame.lift[*a].total_cmp(&frame.lift[*b])).unwrap_or(32) as f64 / 63.0;
+            let loudest = || (22..60).max_by(|a, b| frame.lift[*a].total_cmp(&frame.lift[*b])).unwrap_or(32) as f64 / 63.0;
+            let pitch = frame.hits.finger.unwrap_or_else(loudest);
             let up = (pitch * 2.0 - 1.0) * 0.92;
             self.count += 1.0;
             let around = 1.57 + ((self.count * 0.382).fract() - 0.5) * 1.9 + self.angle;
@@ -331,7 +332,8 @@ mod tests {
             let on = t < 12.0;
             let since = |every: f64, from: f64| if on { (-((t - from).rem_euclid(every)) / 0.2).exp() } else { 0.0 };
             let mut frame = Frame { dt: 1.0 / pictures, time: t, signal: on, rest: if on { 0.0 } else { 1.0 }, ..Frame::default() };
-            frame.hits = Hits { low: since(0.5, 0.0), mid: since(1.0, 0.5), high: since(0.25, 0.0), bass: since(0.75, 0.2), tune: since(0.6, 0.1) };
+            frame.hits =
+                Hits { low: since(0.5, 0.0), mid: since(1.0, 0.5), high: since(0.25, 0.0), bass: since(0.75, 0.2), tune: since(0.6, 0.1), finger: None };
             (frame.energy, frame.bpm, frame.level) = (if on { 0.6 } else { 0.1 }, 120.0, 0.5);
             frame.tension = if (5.0..8.0).contains(&t) { (t - 5.0) / 3.0 } else { 0.0 };
             frame.drop = if t >= 8.0 { (-(t - 8.0) / 2.6).exp() } else { 0.0 };
@@ -367,6 +369,28 @@ mod tests {
             let off = slow.iter().zip(&fast).map(|(a, b)| (a[i] - b[i]).abs()).fold(0.0, f64::max);
             assert!(high - low > 0.02, "{i} never moves");
             assert!(off < 0.08 * (high - low), "{i} is off by {off:.4} of {:.4}", high - low);
+        }
+    }
+
+    #[test]
+    fn every_screen_sees_what_fingers_strike_and_where() {
+        for pictures in [30.0, 60.0, 120.0, 180.0, 240.0] {
+            let (mut greets, mut touch, mut body, mut frame) = (crate::song::greeting(), crate::song::Touch::default(), Body::default(), Frame::default());
+            (frame.dt, frame.signal) = (1.0 / pictures, true);
+            let (mut waves, mut taps) = (vec![], [(5.0, 0.03), (5.6, 0.97), (6.2, 0.5)].into_iter().peekable());
+            for picture in 1..=(12.0 * pictures) as usize {
+                let t = picture as f64 / pictures;
+                greets(&mut frame, t * 1000.0);
+                if let Some((_, pitch)) = taps.next_if(|(at, _)| t >= *at) {
+                    touch.strike(pitch);
+                }
+                touch.lay(&mut frame, t * 1000.0);
+                body.read(&frame);
+                waves.extend(body.waves.iter().filter(|wave| wave.ago > 0.0 && wave.ago < 1.5 / pictures).map(|wave| wave.from[1]));
+            }
+            // The start screen strikes at 3.6 and 8.4 s, and in between three taps: one low, one high, one in the middle.
+            assert_eq!(waves.len(), 5, "{waves:?} at {pictures}");
+            assert!(waves[1] < -0.8 && waves[2] > 0.8 && waves[3].abs() < 0.1, "{waves:?} at {pictures}");
         }
     }
 
