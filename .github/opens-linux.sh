@@ -68,11 +68,19 @@ else
   visit opens 240 "2 shot welcome.png;3 drop $seen/kick.wav;9 shot song.png;10 quit"
   lit "$seen/opens/welcome.png" 2
   lit "$seen/opens/song.png" 2
-  # What another program plays is heard.
+  # What another program plays is heard, and when none plays, nothing is. A kick is over in a moment, and between two of
+  # them it is almost quiet: one look says nothing, so it is asked for the loudest of twelve seconds, for the kicks and
+  # for how long it was ever quiet. It looks once a picture, and a busy computer without a graphics card makes one or two
+  # of them a second, so many of the 24 kicks may fall between two pictures.
+  about() { # the visit: whether it listens, the loudest, the kicks, and how long it was quiet
+    sed -nE 's/^song: listens (true|false), loud .* now, ([0-9.]+) at most and ([0-9]+) kicks in [0-9.]+ s, quiet for ([0-9.]+) s$/\1 \2 \3 \4/p' "$seen/$1/out.txt"
+  }
+  listens() { visit "$1" 240 "2 listen everything;5 heard before;17 heard song;18 shot heard.png;19 quit"; }
+  listens silent
+  [[ $(about silent) == "true 0.00 0 "* ]] || failed "it hears something where nothing plays"
   paplay "$seen/kick.wav" & other=$!
-  visit hears 240 "2 listen everything;12 state heard;13 shot heard.png;14 quit"
-  # Between two kicks it is quiet, but never as quiet as silence, which is 0.00.
-  grep -Eq "^heard: .* listens true, loud 0\.(0[1-9]|[1-9])" "$seen/hears/out.txt" || {
+  listens hears
+  about hears | awk '{ heard = $1 == "true" && $2 >= .2 && $3 >= 4 && $4 <= 6 } END { exit !heard }' || {
     failed "it does not hear what another program plays"
     pactl info; for what in sinks sources sink-inputs source-outputs; do echo "-- $what"; pactl -f json list "$what"; echo; done
   }
