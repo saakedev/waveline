@@ -21,17 +21,36 @@ pub struct Truth {
 pub struct Clip {
     pub name: &'static str,
     pub sound: Vec<[f32; 2]>,
+    /// How many samples a second takes.
+    pub rate: f64,
     pub truth: Truth,
 }
 
 impl Clip {
     pub fn seconds(&self) -> f64 {
-        self.sound.len() as f64 / R
+        self.sound.len() as f64 / self.rate
+    }
+
+    /// The same song in a file with other samples a second, each worked out from the thirty-two around it.
+    pub fn at(&self, rate: f64) -> Self {
+        let cut = (rate / self.rate).min(1.0) * 0.96;
+        let sound = (0..(self.seconds() * rate) as usize).map(|i| {
+            let at = i as f64 * self.rate / rate;
+            let mut sum = [0.0f64; 2];
+            for n in at as usize..at as usize + 32 {
+                let (off, Some(from)) = (n as f64 - 15.0 - at, n.checked_sub(15).and_then(|n| self.sound.get(n))) else { continue };
+                let x = off * std::f64::consts::PI * cut;
+                let part = if x.abs() < 1e-9 { cut } else { cut * x.sin() / x } * (off * std::f64::consts::PI / 34.0).cos().powi(2);
+                sum = [sum[0] + f64::from(from[0]) * part, sum[1] + f64::from(from[1]) * part];
+            }
+            sum.map(|value| value as f32)
+        });
+        Self { name: self.name, sound: sound.collect(), rate, truth: self.truth.clone() }
     }
 
     pub fn louder(&self, decibels: f64) -> Self {
         let gain = 10f64.powf(decibels / 20.0) as f32;
-        Self { name: self.name, sound: self.sound.iter().map(|pair| pair.map(|value| value * gain)).collect(), truth: self.truth.clone() }
+        Self { name: self.name, sound: self.sound.iter().map(|pair| pair.map(|value| value * gain)).collect(), rate: self.rate, truth: self.truth.clone() }
     }
 
     /// The same song out of a small speaker, heard by a microphone across the room: no deep bass, echoes, hum and hiss.
@@ -53,7 +72,7 @@ impl Clip {
                 [value, value]
             })
             .collect();
-        Self { name: self.name, sound, truth: self.truth.clone() }
+        Self { name: self.name, sound, rate: self.rate, truth: self.truth.clone() }
     }
 }
 
@@ -263,7 +282,7 @@ impl Band {
         }
         let peak = self.sound.iter().fold(1e-9f64, |peak, value| peak.max(value.abs()));
         let gain = (0.8 / peak).min(1.0);
-        Clip { name, sound: self.sound.iter().map(|value| [(value * gain) as f32; 2]).collect(), truth: self.truth }
+        Clip { name, sound: self.sound.iter().map(|value| [(value * gain) as f32; 2]).collect(), rate: R, truth: self.truth }
     }
 }
 
@@ -567,7 +586,7 @@ fn shown(demo: &Demo) -> Clip {
     let studio::demo::Played { kicks, snares, hats, bass, tune } = demo.played();
     let played = [kicks, snares, hats, bass, tune].map(|list| list.into_iter().filter(|at| *at < seconds).collect());
     let beats = (0..).map(|n| f64::from(n) * demo.beat()).take_while(|at| *at < seconds).collect();
-    Clip { name: demo.title, sound, truth: Truth { played, beats, drops: vec![], tempo: vec![(0.0, 60.0 / demo.beat())] } }
+    Clip { name: demo.title, sound, rate: R, truth: Truth { played, beats, drops: vec![], tempo: vec![(0.0, 60.0 / demo.beat())] } }
 }
 
 /// One instrument at a time, twice a second, in the order of [`Truth::played`].

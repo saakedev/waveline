@@ -71,12 +71,12 @@ fn moves(frame: &Frame) -> [f64; 5] {
 
 /// Plays a clip at so many pictures a second and hands over every one.
 fn listen(clip: &Clip, pictures: f64, mut look: impl FnMut(&Frame, f64)) {
-    let mut hearing = Hearing::new(RATE as f64);
+    let mut hearing = Hearing::new(clip.rate);
     let mut tail = Tail::new(hearing.needs() * 4);
     let (mut sense, mut frame, mut fed) = (Sense::new(), Frame::default(), 0);
     for picture in 1..=(clip.seconds() * pictures) as usize {
         let now = picture as f64 / pictures;
-        let until = ((now * RATE as f64) as usize).min(clip.sound.len());
+        let until = ((now * clip.rate) as usize).min(clip.sound.len());
         clip.sound[fed..until].iter().for_each(|[left, right]| tail.push(*left, *right));
         fed = until;
         (frame.dt, frame.time) = (1.0 / pictures, now);
@@ -390,6 +390,9 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     for down in [-12.0, -24.0, -40.0] {
         again(&format!("few songs {down} dB"), &few.iter().map(|clip| clip.louder(down)).collect::<Vec<_>>(), USUAL);
     }
+    for rate in [22_050.0, 44_100.0, 96_000.0] {
+        again(&format!("few songs in a file of {rate} Hz"), &each(&few, |clip| clip.at(rate)), USUAL);
+    }
     again("few songs across a room", &few.iter().map(Clip::in_a_room).collect::<Vec<_>>(), USUAL);
     let loud = |clips: &[Clip]| {
         let seen = each(clips, |clip| watch(clip, USUAL));
@@ -558,7 +561,7 @@ fn open(path: &Path) -> Result<Clip, String> {
             [0, 1].map(|side| from[low][side] + (next[side] - from[low][side]) * part)
         })
         .collect();
-    Ok(Clip { name: "a song", sound, truth: sounds::Truth::default() })
+    Ok(Clip { name: "a song", sound, rate: RATE as f64, truth: sounds::Truth::default() })
 }
 
 fn report(numbers: &Numbers, against: Option<&String>) -> Result<(), Box<dyn Error>> {
