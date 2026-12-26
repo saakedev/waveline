@@ -47,7 +47,7 @@ pub fn greeting() -> impl FnMut(&mut Frame, f64) -> bool {
         (frame.kick, frame.bpm) = (heart * 0.16, 60.0 / BEAT);
         frame.guess((t / BEAT) % 1.0);
         // Every third heartbeat something falls into its sea.
-        (frame.knows_hits, frame.hits) = (true, Hits { tune: 0.7 * pulse((t + 1.2) % (BEAT * 3.0)), ..Hits::default() });
+        (frame.knows_hits, frame.hits) = (true, Hits { tune: 0.7 * (-((t + 1.2) % (BEAT * 3.0)) * 3.2).exp(), ..Hits::default() });
         let beat = (t / BEAT).floor();
         frame.beat = beat != last;
         last = beat;
@@ -107,7 +107,9 @@ impl Touch {
         }
         for (pitch, ago) in &self.struck {
             most = most.max(rings(*ago));
-            frame.hits.tune = frame.hits.tune.max(rings(*ago));
+            // What the ground does takes a moment. That it was struck is known at once.
+            frame.hits.tune = frame.hits.tune.max((-ago * 2.4).exp());
+            frame.hits.finger = Some(*pitch);
             frame.kick = frame.kick.max(rings(*ago) * (0.5 - pitch).max(0.0) * 0.8);
         }
         frame.level += 0.12 * most;

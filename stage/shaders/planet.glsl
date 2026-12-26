@@ -18,7 +18,9 @@ vec4 dice(int grain, uint more) {
 }
 vec4 seen(vec3 p, out float near) {
   p += hangs.xyz;
-  near = 1. / (2.1 - p.z);
+  near = 1. / max(2.1 - p.z, .2);
+  // A drop throws some of it past whoever looks. What is behind them is not in the picture.
+  if (2.1 - p.z < .2) return vec4(2., 2., 2., 1.);
   vec2 at = p.xy * near * 2.05;
   at.x *= size.y / size.x;
   if (size.x < size.y) at *= size.x / size.y * 1.25;
