@@ -60,7 +60,7 @@ impl Clip {
 pub struct Dice(pub u64);
 
 impl Dice {
-    fn roll(&mut self) -> f64 {
+    pub fn roll(&mut self) -> f64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut mixed = self.0;
         mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -80,8 +80,10 @@ pub fn hertz(note: f64) -> f64 {
 pub struct Band {
     sound: Vec<f64>,
     truth: Truth,
-    dice: Dice,
+    pub dice: Dice,
     voices: Voices,
+    /// How the instruments are set, for those that can be set.
+    pub dials: [f64; 48],
 }
 
 /// What each part is played on.
@@ -112,15 +114,15 @@ impl Band {
     }
 
     pub fn on(seconds: f64, voices: Voices, dice: u64) -> Self {
-        Self { sound: vec![0.0; (seconds * R) as usize], truth: Truth::default(), dice: Dice(dice), voices }
+        Self { sound: vec![0.0; (seconds * R) as usize], truth: Truth::default(), dice: Dice(dice), voices, dials: [0.0; 48] }
     }
 
-    fn kick(&mut self, at: f64, loud: f64) {
+    pub fn kick(&mut self, at: f64, loud: f64) {
         self.truth.played[KICK].push(at);
         (self.voices.kick)(self, at, loud);
     }
 
-    fn snare(&mut self, at: f64, loud: f64) {
+    pub fn snare(&mut self, at: f64, loud: f64) {
         self.truth.played[SNARE].push(at);
         (self.voices.snare)(self, at, loud);
     }
@@ -130,19 +132,26 @@ impl Band {
         (self.voices.clap)(self, at, loud);
     }
 
-    fn hat(&mut self, at: f64, loud: f64, open: bool) {
+    pub fn hat(&mut self, at: f64, loud: f64, open: bool) {
         self.truth.played[HAT].push(at);
         (self.voices.hat)(self, at, loud, open);
     }
 
-    fn bass(&mut self, at: f64, note: f64, seconds: f64, loud: f64) {
+    pub fn bass(&mut self, at: f64, note: f64, seconds: f64, loud: f64) {
         self.truth.played[BASS].push(at);
         (self.voices.bass)(self, at, note, seconds, loud);
     }
 
-    fn sing(&mut self, at: f64, note: f64, seconds: f64, loud: f64) {
+    pub fn sing(&mut self, at: f64, note: f64, seconds: f64, loud: f64) {
         self.truth.played[TUNE].push(at);
         (self.voices.tune)(self, at, note, seconds, loud);
+    }
+
+    /// Writes down that it has one tempo from its first beat to its end.
+    pub fn beat(&mut self, first: f64, bpm: f64) {
+        let end = self.sound.len() as f64 / R;
+        self.truth.beats = (0..).map(|n| first + f64::from(n) * 60.0 / bpm).take_while(|at| *at < end).collect();
+        self.truth.tempo = vec![(0.0, bpm)];
     }
 
     /// Adds a sound, made by what `make` says for every second since it began.
@@ -236,7 +245,7 @@ impl Band {
         });
     }
 
-    fn pad(&mut self, at: f64, notes: &[f64], seconds: f64, loud: f64) {
+    pub fn pad(&mut self, at: f64, notes: &[f64], seconds: f64, loud: f64) {
         for (i, note) in notes.iter().enumerate() {
             let mut low = 0.0;
             self.add(at, seconds, |t, _| {

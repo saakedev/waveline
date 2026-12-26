@@ -38,7 +38,8 @@ cargo test -p studio -p stage -p waveline  # everything that needs no screen
 | What you touched | Run |
 | --- | --- |
 | Anything | `cargo fmt`, `cargo test -p studio -p stage` |
-| Hearing | `cargo run --release -p bench -- hear --against bench/hearing.json` |
+| Hearing | `cargo run --release -p bench -- hear --against bench/hearing.json`. Choose between two ways with `--dice 120`, and look at `--held` once, at the end |
+| What a drum or a note sounds like (`studio/src/feel/strikes.rs`) | `cargo run --release -p bench -- teach` works its table out anew, in about seven minutes |
 | Anything in the picture | `cargo run --release -p bench -- SCENE --flash --skins worn`, and look at `bench -- SCENE --out folder/name` yourself |
 | Speed | `bench -- SCENE --speed --size 2560x1440` |
 | Size | `bench/weigh.sh` |

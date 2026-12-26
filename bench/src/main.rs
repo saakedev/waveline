@@ -15,6 +15,7 @@
 //! With `--through folder` a Mac draws with the OpenGL for phones instead, which the two libraries of ANGLE in that
 //! folder turn into Metal.
 //! `hear` instead of a scene measures how well the music is heard, without drawing anything: see `hear.rs`.
+//! `teach` works out anew how the hearing tells drums and notes apart: see `hear/teach.rs`.
 //! `--plays house` plays real sound through the real hearing instead: a piece of `hear/sounds.rs`, a demo or a file.
 //! `--pace 10` takes ten pictures for a second of the song instead of sixty, where every picture takes long.
 
@@ -358,6 +359,9 @@ static MEMORY: hear::Counting = hear::Counting;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|arg| arg == "teach") {
+        return hear::teach::run(&args[1..]);
+    }
     if args.first().is_some_and(|arg| arg == "hear") {
         return hear::run(&args[1..]);
     }
