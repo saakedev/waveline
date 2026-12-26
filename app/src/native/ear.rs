@@ -84,6 +84,8 @@ impl Ear {
         self.source = None;
         *open(&self.state) = State::Off;
         open(&self.tail).forget();
+        // What went wrong with it is no longer of interest, and must not end whatever is listened to next.
+        platform::answer();
     }
 
     pub fn listen(&mut self, source: Source) {
@@ -91,11 +93,17 @@ impl Ear {
         *open(&self.state) = State::Waiting;
         self.source = Some(source.clone());
         let mine = self.current.load(Ordering::SeqCst);
-        let (current, state, tail) = (self.current.clone(), self.state.clone(), self.tail.clone());
+        let (current, latest, state, tail) = (self.current.clone(), self.current.clone(), self.state.clone(), self.tail.clone());
         let hearer = Hearer {
             wanted: Box::new(move || current.load(Ordering::SeqCst) == mine),
             tell: Box::new(move |now| *open(&state) = now),
-            hear: Box::new(move |piece| open(&tail).extend(piece)),
+            hear: Box::new(move |piece| {
+                // Whoever is stopped forgets the sound while holding on to it, so nothing of the old one gets in after that.
+                let mut tail = open(&tail);
+                if latest.load(Ordering::SeqCst) == mine {
+                    tail.extend(piece);
+                }
+            }),
         };
         let started = std::thread::Builder::new().name("ear".into()).spawn(move || {
             if std::env::var("WAVELINE_TEST").is_ok_and(|kind| kind == "tone") {
