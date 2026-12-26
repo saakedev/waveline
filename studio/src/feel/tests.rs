@@ -1,3 +1,4 @@
+use super::looks::Look;
 use super::Feeler;
 use crate::hearing::Tail;
 use stage::frame::Hits;
@@ -197,4 +198,20 @@ fn it_tells_notes_from_noise_and_knows_where_in_the_beat_it_is() {
             assert!(off.abs() < 0.2, "at {at} it says {}", frame.phase);
         }
     });
+}
+
+#[test]
+fn every_pitch_is_as_strong_as_it_was_played() {
+    for size in [256, 1024, 4096] {
+        let mut look = Look::new(size, 0.0);
+        let (a, b) = (size / 16, size / 5);
+        let wave = |at: usize, pitch: usize| (at as f64 * pitch as f64 / size as f64 * TAU).sin();
+        let sound: Vec<f32> = (0..size).map(|i| (0.8 * wave(i, a) + 0.1 * wave(i, b)) as f32).collect();
+        look.look(&sound);
+        for (pitch, strong) in look.strong.iter().enumerate().skip(1) {
+            // A tone reaches half as strong into the one on either side.
+            let true_one = [(a, 0.8), (b, 0.1)].iter().map(|(at, much)| [1.0, 0.5, 0.0][pitch.abs_diff(*at).min(2)] * much).sum::<f64>();
+            assert!((f64::from(*strong) - true_one).abs() < 0.001, "{size}: {strong} at {pitch}, not {true_one}");
+        }
+    }
 }
