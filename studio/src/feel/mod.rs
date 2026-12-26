@@ -54,6 +54,8 @@ pub struct Feeler {
     came: f64,
     struck: [(f64, f64); KINDS],
     novelty: f64,
+    /// Beats a minute, as last told while something played.
+    tempo: Option<f64>,
     best: f64,
     spectrum: [f64; BANDS],
     levels: [f64; 4],
@@ -95,6 +97,7 @@ impl Feeler {
             came: f64::NEG_INFINITY,
             struck: [(f64::NEG_INFINITY, 0.0); KINDS],
             novelty: 0.0,
+            tempo: None,
             best: 0.0,
             spectrum: [0.0; BANDS],
             levels: [0.0; 4],
@@ -117,9 +120,9 @@ impl Feeler {
         self.long.size()
     }
 
-    /// Beats a minute.
+    /// Beats a minute. Whoever stops the music for a moment still knows how fast it went.
     pub fn tempo(&self) -> Option<f64> {
-        self.pulse.tempo()
+        self.tempo
     }
 
     /// Another song, or another place to listen to.
@@ -130,7 +133,7 @@ impl Feeler {
         self.strikes.forget();
         self.loud.forget();
         self.struck = [(f64::NEG_INFINITY, 0.0); KINDS];
-        (self.novelty, self.best) = (0.0, 0.0);
+        (self.novelty, self.best, self.tempo) = (0.0, 0.0, None);
     }
 
     /// Now, on the clock of the sound.
@@ -223,6 +226,9 @@ impl Feeler {
             self.novelty = 0.0;
             if self.pulse.push(act) && self.loud.lately > 0.3 {
                 self.on_beat(clock);
+            }
+            if !self.loud.is_silent() {
+                self.tempo = self.pulse.tempo();
             }
         }
         // Nobody knows the beat yet: then a kick is one.
