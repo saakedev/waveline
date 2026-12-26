@@ -1,6 +1,7 @@
 //! A forty-second song that was never recorded, for judging scenes: sparse opening, groove at 8 s, the floor drops out
 //! at 20 s while the top climbs, everything lands at 28 s. The same numbers every time, so two runs can be compared.
 
+use crate::frame::Hits;
 use crate::Frame;
 
 const BPM: f64 = 124.0;
@@ -10,8 +11,8 @@ fn noise(n: f64) -> f64 {
     x - x.floor()
 }
 
-/// What a start screen moves to while nobody hears anything: two rings that wander over a round planet, and a soft
-/// heartbeat. Without a sound to go with it, a real song only looks nervous.
+/// What a start screen moves to while nobody hears anything: two swells that wander over a round planet, a wave now and
+/// then, and a soft heartbeat. Without a sound to go with it, a real song only looks nervous.
 pub fn greeting() -> impl FnMut(&mut Frame, f64) -> bool {
     const BEAT: f64 = 1.6;
     let mut last = -1.0;
@@ -21,11 +22,10 @@ pub fn greeting() -> impl FnMut(&mut Frame, f64) -> bool {
         // Up in a fifth of a second and gone in one, so that nothing jumps.
         let pulse = |ago: f64| (ago / 0.2).min(1.0).powi(2) * (-(ago - 0.2).max(0.0) * 3.2).exp();
         let heart = pulse(t % BEAT) * (0.7 + 0.3 * sway(13.0, 0.0));
-        // Rings like Saturn's, wandering up and down a round planet. They stay round its middle: nearer the ends they
-        // would make a hat of it.
+        // They stay low and round its middle: nearer the ends they would make a hat of it, and it has rings of its own.
         let swells = [
-            (32.0 + 9.0 * (2.0 * sway(29.0, 0.0) - 1.0), 2.8, 0.34 + 0.16 * sway(7.3, 1.0)),
-            (32.0 - 10.0 * (2.0 * sway(37.0, 0.9) - 1.0), 2.2, 0.20 + 0.18 * sway(11.0, 0.0)),
+            (32.0 + 9.0 * (2.0 * sway(29.0, 0.0) - 1.0), 6.0, 0.20 + 0.14 * sway(7.3, 1.0)),
+            (32.0 - 10.0 * (2.0 * sway(37.0, 0.9) - 1.0), 5.0, 0.13 + 0.14 * sway(11.0, 0.0)),
             (32.0, 24.0, 0.10 * sway(9.0, 0.0)),
         ];
         for i in 0..64 {
@@ -46,6 +46,8 @@ pub fn greeting() -> impl FnMut(&mut Frame, f64) -> bool {
         frame.level = 0.3 * frame.bass + 0.4 * frame.mid + 0.3 * frame.treble + 0.12;
         (frame.kick, frame.bpm) = (heart * 0.16, 60.0 / BEAT);
         frame.guess((t / BEAT) % 1.0);
+        // Every third heartbeat something falls into its sea.
+        (frame.knows_hits, frame.hits) = (true, Hits { tune: 0.7 * pulse((t + 1.2) % (BEAT * 3.0)), ..Hits::default() });
         let beat = (t / BEAT).floor();
         frame.beat = beat != last;
         last = beat;
@@ -105,6 +107,7 @@ impl Touch {
         }
         for (pitch, ago) in &self.struck {
             most = most.max(rings(*ago));
+            frame.hits.tune = frame.hits.tune.max(rings(*ago));
             frame.kick = frame.kick.max(rings(*ago) * (0.5 - pitch).max(0.0) * 0.8);
         }
         frame.level += 0.12 * most;

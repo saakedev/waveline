@@ -1,23 +1,69 @@
-//! Seventy thousand grains hold the shape of a sphere. Each circle of latitude is a pitch, so the sound pushes the
-//! surface out in rings, and a beat sends a shell of dust off into the dark.
+//! Grains hold the shape of a planet. Each circle of latitude is a pitch, so what sounds stands up out of the ground, and
+//! notes and kicks run round it as waves. It has weight: see [`crate::body`]. Rings of dust go round it, each at the speed
+//! it has to have so far out.
 
-use crate::gl::Program;
+use crate::body::{rings, Body};
+use crate::gl::{Program, Table};
 use crate::{Kit, Scene};
 
-const GRAINS: i32 = 70_000;
+/// For a picture that is 780 high or more. A smaller one has no room for all of them.
+const GROUND: f64 = 100_000.0;
+const RINGS: f64 = 60_000.0;
+const DUST: f64 = 14_000.0;
+/// Places in the table of waves: from where it was struck to the far side, and from then to the end.
+const TABLE: [i32; 2] = [128, 160];
 
 struct Planet {
-    grains: Program,
+    body: Body,
+    rung: Table,
+    ground: Program,
+    rings: Program,
+    dust: Program,
 }
 
 pub fn make(kit: &Kit) -> Box<dyn Scene> {
-    Box::new(Planet { grains: Program::new(&kit.gl, Some(shader!("planet.vert")), shader!("planet.frag")) })
+    let program = |vert| Program::new(&kit.gl, Some(vert), shader!("planet.frag"));
+    let [wide, high] = TABLE;
+    let rung = Table::smooth(&kit.gl, wide, high);
+    rung.fill(&rings(wide as usize, high as usize));
+    Box::new(Planet {
+        body: Body::default(),
+        rung,
+        ground: program(shader!("planet.vert")),
+        rings: program(shader!("planet.rings.vert")),
+        dust: program(shader!("planet.dust.vert")),
+    })
 }
 
 impl Scene for Planet {
     fn draw(&mut self, kit: &Kit) {
-        kit.select(&self.grains);
+        self.body.read(&kit.frame);
+        let body = &self.body;
+        let form = [body.squash.at.clamp(-0.22, 0.34), body.size.at, body.reach.at.clamp(0.7, 1.9), 0.0];
+        let part = (kit.frame.unit * 1.15).clamp(0.45, 1.0);
+        let lay = |program: &Program, grains: f64| {
+            // As many in every cloud.
+            let grains = (grains * part / 10.0).round() * 10.0;
+            kit.select(program)
+                .f("grains", grains)
+                .list3("stand", &body.stands(kit.frame.time))
+                .list3("lies", &body.lies(kit.frame.time))
+                .v4("hangs", body.hangs())
+                .v4("form", form)
+                .list2("shaken", &body.shaken);
+            grains as i32
+        };
         kit.add();
-        kit.points(GRAINS);
+        let grains = lay(&self.ground, GROUND);
+        let waves = body.waves.map(|wave| [wave.from[0], wave.from[1], wave.from[2], wave.ago]);
+        self.ground.list4("waves", &waves).list2("force", &body.waves.map(|wave| [wave.hard, wave.wide])).f("rough", body.rough);
+        self.ground.texture("rung", Some(self.rung.texture), 0);
+        kit.points(grains);
+        let grains = lay(&self.rings, RINGS);
+        self.rings.f("round_", body.round);
+        kit.points(grains);
+        let grains = lay(&self.dust, DUST);
+        self.dust.list3("clouds", &body.clouds.map(|cloud| [cloud.ago, cloud.hard, cloud.seed]));
+        kit.points(grains);
     }
 }

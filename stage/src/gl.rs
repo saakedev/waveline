@@ -29,7 +29,12 @@ pub(crate) fn settle(gl: &Gl) {
 /// names its own language.
 fn whole(source: &str, desktop: bool) -> String {
     let mut text = source.to_string();
-    for (name, part) in [("//: screen", shader!("screen.glsl")), ("//: common", shader!("common.glsl")), ("//: walk", shader!("walk.glsl"))] {
+    for (name, part) in [
+        ("//: screen", shader!("screen.glsl")),
+        ("//: common", shader!("common.glsl")),
+        ("//: walk", shader!("walk.glsl")),
+        ("//: planet", shader!("planet.glsl")),
+    ] {
         text = text.replace(name, part);
     }
     if desktop {
@@ -342,14 +347,23 @@ pub struct Table {
 
 impl Table {
     pub fn new(gl: &Gl, width: i32, height: i32) -> Self {
+        Self::make(gl, width, height, glow::RGBA32F, glow::NEAREST)
+    }
+
+    /// One that says what is between two places as well. It is less exact, because that is all every card can do.
+    pub fn smooth(gl: &Gl, width: i32, height: i32) -> Self {
+        Self::make(gl, width, height, glow::RGBA16F, glow::LINEAR)
+    }
+
+    fn make(gl: &Gl, width: i32, height: i32, inside: u32, between: u32) -> Self {
         let nothing = vec![0.0; (width * height * 4) as usize];
         unsafe {
             let texture = gl.create_texture().expect("a texture");
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, Some(texture));
             let from = glow::PixelUnpackData::Slice(Some(floats(&nothing)));
-            gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA32F as i32, width, height, 0, glow::RGBA, glow::FLOAT, from);
-            smooth(gl, glow::NEAREST);
+            gl.tex_image_2d(glow::TEXTURE_2D, 0, inside as i32, width, height, 0, glow::RGBA, glow::FLOAT, from);
+            smooth(gl, between);
             keep(0, 1, i64::from(width) * i64::from(height) * 16);
             Self { gl: gl.clone(), texture, width, height }
         }
