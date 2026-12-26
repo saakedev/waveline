@@ -6,7 +6,28 @@ The numbers say how much is new:
 - **1.3**, the middle number: something new to play with.
 - **2.0**, the first number: a whole new Waveline.
 
-The app for Windows updates itself. On a Mac a new version is a new download. The page has no number, it is always the newest.
+The app for Windows updates itself. On a Mac and on Linux a new version is a new download. The page has no number, it is always the newest.
+
+## 1.6: The planet has a body
+
+**New**
+
+- The planet has weight. A kick runs over its ground as a wave, a bass note pushes all of it, dust is thrown up and falls back, and a drop knocks it off its path until it finds its way back. It has land and sea now, a day side and a night side, and rings that swing after it.
+- Waveline hears your music in a new way, written from the ground up. It knows a kick from a bass note, a snare from a hi-hat, and a tune from noise, and each of them does something of its own to the planet.
+- It counts along. It knows the beat before it comes, and keeps it when the drums stop for a while.
+- Waveline for Linux, as a package for Ubuntu and Debian and as an archive for the others. It is brand new and was only tried on GitHub’s computers, so [tell me](https://github.com/saakedev/waveline/issues/new/choose) what breaks.
+
+**Better**
+
+- A quiet song fills the picture like a loud one.
+- It moves the same on every screen, whether yours shows 60 pictures a second or 180.
+- The number of beats a minute is right far more often for your own songs, and stays when you pause.
+- The melody arrives sooner in the picture.
+
+**Good to know**
+
+- Songs saved at a very low quality, 22 kHz and less, only move the planet with their kicks and their beat.
+- On a Mac and on Linux a new version is a new download.
 
 ## 1.5.1: Spotify cover privacy on Mac
 
