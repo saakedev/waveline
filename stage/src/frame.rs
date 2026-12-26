@@ -1,5 +1,6 @@
 //! What the music is doing right now, as every scene reads it.
 
+/// How much is left of what was struck last: up at once, and then it only fades.
 #[derive(Clone, Copy, Default)]
 pub struct Hits {
     pub low: f64,
@@ -8,6 +9,8 @@ pub struct Hits {
     /// A bass note, and a note of the tune.
     pub bass: f64,
     pub tune: f64,
+    /// Where the tune was struck, from the lowest pitch at 0 to the highest at 1, if a finger did it.
+    pub finger: Option<f64>,
 }
 
 #[derive(Clone)]

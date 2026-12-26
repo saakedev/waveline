@@ -79,6 +79,7 @@ impl Ear {
                 high: hits[2],
                 bass: mean(2, 15),
                 tune: mean(22, 45),
+                finger: None,
             };
         }
         self.awake = true;
