@@ -86,7 +86,6 @@ The people in the Crowd are built from two bodies of the [Human Base Meshes](htt
 | [quote](https://github.com/dtolnay/quote) 1.0.47 | MIT OR Apache-2.0 |
 | [raw-window-handle](https://github.com/rust-windowing/raw-window-handle) 0.6.2 | MIT OR Apache-2.0 OR Zlib |
 | [read-fonts](https://github.com/googlefonts/fontations) 0.46.0 | MIT OR Apache-2.0 |
-| [realfft](https://github.com/HEnquist/realfft) 3.5.1 | MIT |
 | [regex-lite](https://github.com/rust-lang/regex) 0.1.9 | MIT OR Apache-2.0 |
 | [rfd](https://github.com/PolyMeilex/rfd) 0.18.0 | MIT |
 | [rustfft](https://github.com/ejmahler/RustFFT) 6.4.1 | MIT OR Apache-2.0 |
