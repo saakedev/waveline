@@ -238,7 +238,11 @@ mod art;
 #[cfg(target_os = "macos")]
 pub use platform::{refused, showing};
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "linux")]
+#[path = "linux/desk.rs"]
+mod platform;
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 mod platform {
     use super::next_order;
     use crate::playing::{Press, Song};
