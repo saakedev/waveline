@@ -2,7 +2,7 @@
 //! what is played in them; the rest is made here, one short piece for every way of playing that is hard to hear.
 
 use std::f64::consts::TAU;
-use studio::demo::{Making, DEMOS};
+use studio::demo::{Demo, Making, DEMOS};
 
 pub const RATE: usize = 48_000;
 const R: f64 = RATE as f64;
@@ -468,18 +468,35 @@ pub fn always(_: f64) -> bool {
     true
 }
 
-/// Everything there is to be heard, in a fixed order.
-pub fn music() -> Vec<Clip> {
-    let mut all: Vec<Clip> = STYLES
-        .iter()
-        .map(|style| {
-            let mut band = Band::new(30.0);
-            style.play(&mut band, [0.0, 30.0], always);
-            band.done(style.name)
-        })
-        .collect();
+/// Every piece there is to be heard, in a fixed order.
+pub fn names() -> Vec<&'static str> {
+    STYLES.iter().map(|style| style.name).chain(["piano and voice", "two tempos", "breakdown and drop"]).chain(DEMOS.iter().map(|demo| demo.title)).collect()
+}
 
-    // Piano and a voice, and nobody drums.
+/// All of them.
+pub fn music() -> Vec<Clip> {
+    super::each(&names(), |name| piece(name).expect("a piece with this name"))
+}
+
+pub fn piece(name: &str) -> Option<Clip> {
+    if let Some(style) = STYLES.iter().find(|style| style.name == name) {
+        let mut band = Band::new(30.0);
+        style.play(&mut band, [0.0, 30.0], always);
+        return Some(band.done(style.name));
+    }
+    if let Some(demo) = DEMOS.iter().find(|demo| demo.title == name) {
+        return Some(shown(demo));
+    }
+    Some(match name {
+        "piano and voice" => piano(),
+        "two tempos" => faster(),
+        "breakdown and drop" => landing(),
+        _ => return None,
+    })
+}
+
+/// Piano and a voice, and nobody drums.
+fn piano() -> Clip {
     let mut band = Band::new(30.0);
     let beat = 60.0 / 72.0;
     for n in 0..36 {
@@ -493,15 +510,19 @@ pub fn music() -> Vec<Clip> {
         }
     }
     band.truth.tempo.push((0.0, 72.0));
-    all.push(band.done("piano and voice"));
+    band.done("piano and voice")
+}
 
-    // Faster from the middle on.
+/// Faster from the middle on.
+fn faster() -> Clip {
     let mut band = Band::new(40.0);
     STYLES[2].play(&mut band, [0.0, 20.0], always);
     Style { bpm: 122.0, ..STYLES[0] }.play(&mut band, [20.0, 40.0], always);
-    all.push(band.done("two tempos"));
+    band.done("two tempos")
+}
 
-    // The drums leave for twelve seconds, something climbs, and it all lands again.
+/// The drums leave for twelve seconds, something climbs, and it all lands again.
+fn landing() -> Clip {
     let mut band = Band::new(48.0);
     let bar = 4.0 * 60.0 / 124.0;
     let (gone, back) = (bar * 10.0, bar * 16.0);
@@ -520,24 +541,24 @@ pub fn music() -> Vec<Clip> {
         (noise - low) * (t / climb).powi(2) * 0.3
     });
     band.truth.drops.push(back);
-    all.push(band.done("breakdown and drop"));
+    band.done("breakdown and drop")
+}
 
-    all.extend(DEMOS.iter().map(|demo| {
-        let mut making = Making::new(demo, R);
-        let mut sound = vec![];
-        while !making.done() {
-            let [left, right] = making.step();
-            sound.extend(left.iter().zip(right).map(|(left, right)| [*left, *right]));
-        }
-        // The last bars fade, and are no test of anything.
-        let seconds = (demo.seconds() - 6.0).min(80.0);
-        sound.truncate((seconds * R) as usize);
-        let studio::demo::Played { kicks, snares, hats, bass, tune } = demo.played();
-        let played = [kicks, snares, hats, bass, tune].map(|list| list.into_iter().filter(|at| *at < seconds).collect());
-        let beats = (0..).map(|n| f64::from(n) * demo.beat()).take_while(|at| *at < seconds).collect();
-        Clip { name: demo.title, sound, truth: Truth { played, beats, drops: vec![], tempo: vec![(0.0, 60.0 / demo.beat())] } }
-    }));
-    all
+/// A song that comes with Waveline.
+fn shown(demo: &Demo) -> Clip {
+    let mut making = Making::new(demo, R);
+    let mut sound = vec![];
+    while !making.done() {
+        let [left, right] = making.step();
+        sound.extend(left.iter().zip(right).map(|(left, right)| [*left, *right]));
+    }
+    // The last bars fade, and are no test of anything.
+    let seconds = (demo.seconds() - 6.0).min(80.0);
+    sound.truncate((seconds * R) as usize);
+    let studio::demo::Played { kicks, snares, hats, bass, tune } = demo.played();
+    let played = [kicks, snares, hats, bass, tune].map(|list| list.into_iter().filter(|at| *at < seconds).collect());
+    let beats = (0..).map(|n| f64::from(n) * demo.beat()).take_while(|at| *at < seconds).collect();
+    Clip { name: demo.title, sound, truth: Truth { played, beats, drops: vec![], tempo: vec![(0.0, 60.0 / demo.beat())] } }
 }
 
 /// One instrument at a time, twice a second, in the order of [`Truth::played`].
