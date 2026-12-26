@@ -77,11 +77,28 @@ pub fn hertz(note: f64) -> f64 {
 }
 
 /// Something to play on. Whatever is played is written down as well.
-struct Band {
+pub struct Band {
     sound: Vec<f64>,
     truth: Truth,
     dice: Dice,
+    voices: Voices,
 }
+
+/// What each part is played on.
+#[derive(Clone, Copy)]
+pub struct Voices {
+    /// When, and how loud.
+    pub kick: fn(&mut Band, f64, f64),
+    pub snare: fn(&mut Band, f64, f64),
+    pub clap: fn(&mut Band, f64, f64),
+    /// And whether it is open.
+    pub hat: fn(&mut Band, f64, f64, bool),
+    /// When, which note, for how long and how loud.
+    pub bass: fn(&mut Band, f64, f64, f64, f64),
+    pub tune: fn(&mut Band, f64, f64, f64, f64),
+}
+
+const USUAL: Voices = Voices { kick: Band::thump, snare: Band::rattle, clap: Band::hands, hat: Band::hiss, bass: Band::saw, tune: Band::voice };
 
 const KICK: usize = 0;
 const SNARE: usize = 1;
@@ -91,11 +108,45 @@ const TUNE: usize = 4;
 
 impl Band {
     fn new(seconds: f64) -> Self {
-        Self { sound: vec![0.0; (seconds * R) as usize], truth: Truth::default(), dice: Dice(11) }
+        Self::on(seconds, USUAL, 11)
+    }
+
+    pub fn on(seconds: f64, voices: Voices, dice: u64) -> Self {
+        Self { sound: vec![0.0; (seconds * R) as usize], truth: Truth::default(), dice: Dice(dice), voices }
+    }
+
+    fn kick(&mut self, at: f64, loud: f64) {
+        self.truth.played[KICK].push(at);
+        (self.voices.kick)(self, at, loud);
+    }
+
+    fn snare(&mut self, at: f64, loud: f64) {
+        self.truth.played[SNARE].push(at);
+        (self.voices.snare)(self, at, loud);
+    }
+
+    fn clap(&mut self, at: f64, loud: f64) {
+        self.truth.played[SNARE].push(at);
+        (self.voices.clap)(self, at, loud);
+    }
+
+    fn hat(&mut self, at: f64, loud: f64, open: bool) {
+        self.truth.played[HAT].push(at);
+        (self.voices.hat)(self, at, loud, open);
+    }
+
+    fn bass(&mut self, at: f64, note: f64, seconds: f64, loud: f64) {
+        self.truth.played[BASS].push(at);
+        (self.voices.bass)(self, at, note, seconds, loud);
+    }
+
+    fn sing(&mut self, at: f64, note: f64, seconds: f64, loud: f64) {
+        self.truth.played[TUNE].push(at);
+        (self.voices.tune)(self, at, note, seconds, loud);
     }
 
     /// Adds a sound, made by what `make` says for every second since it began.
-    fn add(&mut self, at: f64, seconds: f64, mut make: impl FnMut(f64, &mut Dice) -> f64) {
+    pub fn add(&mut self, at: f64, seconds: f64, mut make: impl FnMut(f64, &mut Dice) -> f64) {
         let from = (at * R) as usize;
         for i in 0..(seconds * R) as usize {
             let Some(to) = self.sound.get_mut(from + i) else { return };
@@ -103,8 +154,7 @@ impl Band {
         }
     }
 
-    fn kick(&mut self, at: f64, loud: f64) {
-        self.truth.played[KICK].push(at);
+    fn thump(&mut self, at: f64, loud: f64) {
         let mut turns = 0.0;
         self.add(at, 0.32, |t, dice| {
             turns += (48.0 + 120.0 * (-t / 0.018).exp()) / R;
@@ -113,8 +163,7 @@ impl Band {
         });
     }
 
-    fn snare(&mut self, at: f64, loud: f64) {
-        self.truth.played[SNARE].push(at);
+    fn rattle(&mut self, at: f64, loud: f64) {
         let mut low = 0.0;
         self.add(at, 0.3, |t, dice| {
             let noise = dice.noise();
@@ -123,8 +172,7 @@ impl Band {
         });
     }
 
-    fn clap(&mut self, at: f64, loud: f64) {
-        self.truth.played[SNARE].push(at);
+    fn hands(&mut self, at: f64, loud: f64) {
         let (mut low, mut band) = (0.0, 0.0);
         self.add(at, 0.3, |t, dice| {
             // Three hands and then the room.
@@ -136,8 +184,7 @@ impl Band {
         });
     }
 
-    fn hat(&mut self, at: f64, loud: f64, open: bool) {
-        self.truth.played[HAT].push(at);
+    fn hiss(&mut self, at: f64, loud: f64, open: bool) {
         let (mut a, mut b) = (0.0, 0.0);
         self.add(at, if open { 0.4 } else { 0.12 }, |t, dice| {
             let noise = dice.noise();
@@ -148,8 +195,7 @@ impl Band {
     }
 
     /// A saw through a filter that closes, the way most basses sound.
-    fn bass(&mut self, at: f64, note: f64, seconds: f64, loud: f64) {
-        self.truth.played[BASS].push(at);
+    fn saw(&mut self, at: f64, note: f64, seconds: f64, loud: f64) {
         let (mut turns, mut low, mut lower) = (0.0, 0.0, 0.0);
         self.add(at, seconds + 0.03, |t, _| {
             turns += hertz(note) / R;
@@ -161,8 +207,7 @@ impl Band {
     }
 
     /// A singer: a soft beginning, a wavering pitch and a vowel.
-    fn sing(&mut self, at: f64, note: f64, seconds: f64, loud: f64) {
-        self.truth.played[TUNE].push(at);
+    fn voice(&mut self, at: f64, note: f64, seconds: f64, loud: f64) {
         let mut turns = 0.0;
         self.add(at, seconds, |t, _| {
             let waver = 0.35 * (t * 5.4 * TAU).sin() * ((t - 0.15) / 0.2).clamp(0.0, 1.0);
@@ -202,7 +247,7 @@ impl Band {
         }
     }
 
-    fn done(mut self, name: &'static str) -> Clip {
+    pub fn done(mut self, name: &'static str) -> Clip {
         for list in &mut self.truth.played {
             list.sort_by(f64::total_cmp);
             list.dedup_by(|next, before| *next - *before < 0.03);
@@ -214,23 +259,23 @@ impl Band {
 }
 
 /// How a piece is played: one character for every sixteenth, a digit is how hard and anything else a rest.
-struct Style {
-    name: &'static str,
-    bpm: f64,
+pub struct Style {
+    pub name: &'static str,
+    pub bpm: f64,
     /// Sixteenths in a bar.
-    bar: usize,
+    pub bar: usize,
     /// How late every second sixteenth is, in parts of one.
-    swing: f64,
+    pub swing: f64,
     /// How unevenly somebody plays, in seconds.
-    loose: f64,
-    kick: &'static str,
-    snare: &'static str,
-    clap: &'static str,
-    hat: &'static str,
-    open: &'static str,
-    bass: &'static str,
-    sings: bool,
-    pad: f64,
+    pub loose: f64,
+    pub kick: &'static str,
+    pub snare: &'static str,
+    pub clap: &'static str,
+    pub hat: &'static str,
+    pub open: &'static str,
+    pub bass: &'static str,
+    pub sings: bool,
+    pub pad: f64,
 }
 
 const STYLES: [Style; 9] = [
@@ -376,7 +421,7 @@ const TUNES: [f64; 8] = [69.0, 72.0, 71.0, 67.0, 64.0, 67.0, 69.0, 76.0];
 
 impl Style {
     /// Plays from one second to another. `drums` says whether anybody drums at that time.
-    fn play(&self, band: &mut Band, [from, to]: [f64; 2], drums: impl Fn(f64) -> bool) {
+    pub fn play(&self, band: &mut Band, [from, to]: [f64; 2], drums: impl Fn(f64) -> bool) {
         let beat = 60.0 / self.bpm;
         let step = beat / 4.0;
         let marks = |text: &str| text.bytes().map(|mark| f64::from(mark.wrapping_sub(b'0').min(10) % 10) / 9.0).collect::<Vec<_>>();
@@ -419,7 +464,7 @@ impl Style {
     }
 }
 
-fn always(_: f64) -> bool {
+pub fn always(_: f64) -> bool {
     true
 }
 
@@ -496,10 +541,10 @@ pub fn music() -> Vec<Clip> {
 }
 
 /// One instrument at a time, twice a second, in the order of [`Truth::played`].
-pub fn alone() -> [Clip; 5] {
+pub fn alone(voices: Option<Voices>) -> [Clip; 5] {
     let names = ["kick alone", "snare alone", "hat alone", "bass alone", "voice alone"];
     std::array::from_fn(|kind| {
-        let mut band = Band::new(16.0);
+        let mut band = Band::on(16.0, voices.unwrap_or(USUAL), 11);
         for n in 0..28 {
             let at = 1.0 + f64::from(n) * 0.5;
             match kind {
