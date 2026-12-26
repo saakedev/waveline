@@ -38,8 +38,6 @@ pub struct Ear {
     /// Counts up with every start and stop, so that a thread knows when it is no longer the one that is wanted.
     current: Arc<AtomicU64>,
     source: Option<Source>,
-    #[cfg(target_os = "linux")]
-    control: Arc<platform::Control>,
 }
 
 fn open<T>(place: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -48,14 +46,7 @@ fn open<T>(place: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Ear {
     pub fn new() -> Self {
-        Self {
-            tail: Arc::new(Mutex::new(Tail::new(LONGEST * 4))),
-            state: Arc::default(),
-            current: Arc::default(),
-            source: None,
-            #[cfg(target_os = "linux")]
-            control: Arc::default(),
-        }
+        Self { tail: Arc::new(Mutex::new(Tail::new(LONGEST * 4))), state: Arc::default(), current: Arc::default(), source: None }
     }
 
     /// The sound itself, for whoever looks at it. Hold it briefly: new sound waits for it.
@@ -85,20 +76,11 @@ impl Ear {
 
     /// What came of asking. Windows asks nobody; a Mac does, and whoever sits at it may have said no.
     pub fn answer(&mut self) -> Option<Result<Source, (Source, Trouble)>> {
-        #[cfg(target_os = "linux")]
-        {
-            self.control.answer().map(Err)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            platform::answer().map(Err)
-        }
+        platform::answer().map(Err)
     }
 
     pub fn stop(&mut self) {
         self.current.fetch_add(1, Ordering::SeqCst);
-        #[cfg(target_os = "linux")]
-        self.control.stop();
         self.source = None;
         *open(&self.state) = State::Off;
         open(&self.tail).forget();
@@ -109,11 +91,6 @@ impl Ear {
         *open(&self.state) = State::Waiting;
         self.source = Some(source.clone());
         let mine = self.current.load(Ordering::SeqCst);
-        #[cfg(target_os = "linux")]
-        let control = {
-            self.control.arm(mine);
-            self.control.clone()
-        };
         let (current, state, tail) = (self.current.clone(), self.state.clone(), self.tail.clone());
         let hearer = Hearer {
             wanted: Box::new(move || current.load(Ordering::SeqCst) == mine),
@@ -124,21 +101,11 @@ impl Ear {
             if std::env::var("WAVELINE_TEST").is_ok_and(|kind| kind == "tone") {
                 return tone(&hearer);
             }
-            #[cfg(target_os = "linux")]
-            platform::follow(&source, &hearer, &control, mine);
-            #[cfg(not(target_os = "linux"))]
             platform::follow(&source, &hearer);
         });
         if started.is_err() {
             self.stop();
         }
-    }
-}
-
-#[cfg(target_os = "linux")]
-impl Drop for Ear {
-    fn drop(&mut self) {
-        self.control.stop();
     }
 }
 
@@ -156,9 +123,9 @@ pub use platform::tell;
 
 /// What a listening thread is handed.
 struct Hearer {
-    wanted: Box<dyn Fn() -> bool + Send>,
-    tell: Box<dyn Fn(State) + Send>,
-    hear: Box<dyn Fn(&[f32]) + Send>,
+    wanted: Box<dyn Fn() -> bool + Send + Sync>,
+    tell: Box<dyn Fn(State) + Send + Sync>,
+    hear: Box<dyn Fn(&[f32]) + Send + Sync>,
 }
 
 /// Some devices have many lines, a mixer eight or ten. All of them count: the odd ones left, the even ones right.
