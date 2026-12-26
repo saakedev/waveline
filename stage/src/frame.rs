@@ -120,6 +120,14 @@ impl Frame {
         (self.bass, self.mid, self.treble, self.level, self.energy) = (0.16, 0.14, 0.1, 0.16, 0.16);
         (self.kick, self.beat, self.calm) = (0.0, false, 1.0);
         self.hits = Hits::default();
+        self.guess(0.0);
+        self.sure = 0.0;
+    }
+
+    /// Nobody listens, and the music is made up: the hits have to be guessed, only the beat is known.
+    pub fn guess(&mut self, phase: f64) {
+        self.knows_hits = false;
+        (self.phase, self.sure, self.tonal) = (phase, 1.0, 0.5);
     }
 }
 

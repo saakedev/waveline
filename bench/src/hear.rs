@@ -407,14 +407,14 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     let mut hearing = Hearing::new(RATE as f64);
     let mut tail = Tail::new(hearing.needs() * 4);
     let mut frame = Frame { dt: 1.0 / USUAL, ..Frame::default() };
+    let mut mine = Tail::new(hearing.needs() * 4);
     let mut asked = 0;
     for (picture, piece) in clip.sound.chunks_exact(RATE / 60).enumerate() {
         piece.iter().for_each(|[left, right]| tail.push(*left, *right));
         let (from, before) = (Instant::now(), ASKED.load(Ordering::Relaxed));
         // As the app does it: the sound is not held on to while it is looked at.
-        let copy = tail.clone();
-        hearing.read(&copy, &mut frame, picture as f64 * 1000.0 / USUAL);
-        drop(copy);
+        mine.catch_up(&tail);
+        hearing.read(&mine, &mut frame, picture as f64 * 1000.0 / USUAL);
         costs.push(from.elapsed().as_secs_f64() * 1e6);
         asked += ASKED.load(Ordering::Relaxed) - before;
     }
@@ -452,10 +452,16 @@ pub fn play(name: &str, from: Rc<Cell<f64>>) -> Result<impl FnMut(&mut Frame, f6
             (hearing, fed) = (Hearing::new(RATE as f64), 0);
             tail.forget();
         }
-        // It goes round and round.
-        (fed..until).for_each(|i| tail.push(clip.sound[i % clip.sound.len()][0], clip.sound[i % clip.sound.len()][1]));
-        fed = until;
-        hearing.read(&tail, frame, now);
+        // It goes round and round. A picture may stand for longer than a tail is long, so it is heard in pieces.
+        let mut beat = false;
+        while fed < until {
+            let piece = fed..until.min(fed + hearing.needs());
+            fed = piece.end;
+            piece.for_each(|i| tail.push(clip.sound[i % clip.sound.len()][0], clip.sound[i % clip.sound.len()][1]));
+            hearing.read(&tail, frame, now);
+            beat |= frame.beat;
+        }
+        frame.beat = beat;
         true
     })
 }

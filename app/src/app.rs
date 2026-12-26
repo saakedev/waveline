@@ -19,7 +19,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, PoisonError};
-use studio::hearing::Hearing;
+use studio::feel::Feeler;
+use studio::hearing::{Tail, LONGEST};
 use studio::show::Show;
 use web_time::{Duration, Instant};
 
@@ -190,7 +191,7 @@ pub struct App {
     pub ghost: Rc<Cell<bool>>,
     /// Whoever plays the planet by hand meanwhile.
     pub touch: Rc<RefCell<Touch>>,
-    hearing: Rc<RefCell<Hearing>>,
+    hearing: Rc<RefCell<Feeler>>,
     /// The last picture's music and colours, for whatever moves with it.
     pub frame: Frame,
     pub stops: Stops,
@@ -237,7 +238,7 @@ impl App {
             live: Rc::default(),
             ghost: Rc::default(),
             touch: Rc::default(),
-            hearing: Rc::new(RefCell::new(Hearing::new(f64::from(RATE)))),
+            hearing: Rc::new(RefCell::new(Feeler::new(f64::from(RATE)))),
             frame: Frame::default(),
             stops: [[1.0; 3]; 5],
             panel: Panel::None,
@@ -270,11 +271,12 @@ impl App {
 
     /// What the stage asks before every picture: what is heard, and whether anything is.
     pub fn reader(&self) -> impl FnMut(&mut Frame, f64) -> bool + 'static {
-        let (live, hearing, tail, ahead) = (self.live.clone(), self.hearing.clone(), self.ear.share(), self.ahead.clone());
+        let (live, hearing, sound, ahead) = (self.live.clone(), self.hearing.clone(), self.ear.share(), self.ahead.clone());
+        let mut tail = Tail::new(LONGEST * 4);
         let (ghost, touch, mut greeting) = (self.ghost.clone(), self.touch.clone(), stage::song::greeting());
         move |frame, now| {
             if live.get() {
-                let tail = tail.lock().unwrap_or_else(PoisonError::into_inner).clone();
+                tail.catch_up(&sound.lock().unwrap_or_else(PoisonError::into_inner));
                 hearing.borrow_mut().read(&tail, frame, now);
             }
             frame.ahead = ahead.get();
@@ -671,7 +673,7 @@ impl App {
         let rate = self.songs.rate().filter(|_| self.is_own()).unwrap_or_else(|| self.ear.rate());
         if rate != self.rate {
             self.rate = rate;
-            *self.hearing.borrow_mut() = Hearing::new(rate);
+            *self.hearing.borrow_mut() = Feeler::new(rate);
         }
         let playing = self.is_own() && self.songs.playing();
         let shape = self.songs.shape().filter(|_| playing);
