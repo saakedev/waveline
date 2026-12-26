@@ -1,7 +1,6 @@
 //! Everything about Waveline that needs no window and makes no sound, so the app, the page and the tests share it.
 
 pub mod arabic;
-pub mod beat;
 pub mod cover;
 pub mod demo;
 pub mod director;

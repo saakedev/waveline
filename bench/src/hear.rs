@@ -522,7 +522,7 @@ fn songs(folder: &str) -> Result<(), Box<dyn Error>> {
     let mut files: Vec<_> =
         std::fs::read_dir(folder)?.filter_map(|entry| Some(entry.ok()?.path())).filter(|path| studio::reel::is_song(&path.to_string_lossy())).collect();
     files.sort();
-    println!("\n{:28} {:>22} {:>16}  drops: file | live", "", "tempo: file, live", "that much of it");
+    println!("\n{:28} {:>9} {:>16}  drops: file | live", "", "tempo", "that much of it");
     let lines = each(&files, |path| -> Result<String, String> {
         let clip = open(path)?;
         let mut survey = studio::survey::Survey::new(RATE as f64);
@@ -530,12 +530,12 @@ fn songs(folder: &str) -> Result<(), Box<dyn Error>> {
         let shape = survey.finish(|| false);
         let seen = watch(&clip, USUAL);
         let bpm = part(seen.iter().filter(|seen| seen.at > 6.0 && seen.bpm > 0.0).map(|seen| seen.bpm).collect(), 0.5);
-        let same = |seen: &&Seen| shape.tempo.is_some_and(|tempo| [0.5, 1.0, 2.0].iter().any(|times| (seen.bpm / tempo.bpm / times - 1.0).abs() < 0.04));
+        let same = |seen: &&Seen| [0.5, 1.0, 2.0].iter().any(|times| (seen.bpm / bpm / times - 1.0).abs() < 0.04);
         let share = 100.0 * seen.iter().filter(same).count() as f64 / seen.len().max(1) as f64;
         let fell: Vec<String> = seen.windows(2).filter(|pair| pair[1].drop > pair[0].drop + 0.3).map(|pair| format!("{:.1}", pair[1].at)).collect();
         let drops: Vec<String> = shape.drops.iter().map(|at| format!("{at:.1}")).collect();
         let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-        Ok(format!("{name:28} {:>12.1} {bpm:>9.1} {share:>14.0} %  {} | {}", shape.tempo.map_or(0.0, |tempo| tempo.bpm), drops.join(" "), fell.join(" ")))
+        Ok(format!("{name:28} {bpm:>9.1} {share:>14.0} %  {} | {}", drops.join(" "), fell.join(" ")))
     });
     for line in lines {
         println!("{}", line?);
