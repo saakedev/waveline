@@ -1,7 +1,6 @@
-//! Reads a whole song before it is over: how it is shaped, how fast it goes and where it breaks open. Fed with the song
+//! Reads a whole song before it is over: how it is shaped and where it breaks open. How fast it goes the hearing knows. Fed with the song
 //! bit by bit, it keeps only what it needs, so an hour of music takes no more room than a photo.
 
-use crate::beat::{self, Tempo};
 use crate::foresee;
 
 /// Into how many parts a song is cut for the line that shows it.
@@ -31,7 +30,8 @@ pub struct Shape {
     pub bright: Vec<f32>,
     /// When the floor comes back, in seconds.
     pub drops: Vec<f64>,
-    pub tempo: Option<Tempo>,
+    /// Beats a minute, if whoever wrote the song said so.
+    pub tempo: Option<f64>,
     pub seconds: f64,
 }
 
@@ -64,7 +64,7 @@ impl Survey {
     pub fn finish(self, stop: impl Fn() -> bool) -> Shape {
         let slow = self.rate / self.skip as f64;
         let (loud, bright) = self.outline();
-        Shape { loud, bright, drops: foresee::drops(&self.thin, slow, stop), tempo: beat::of_song(&self.thin, slow), seconds: self.frames as f64 / self.rate }
+        Shape { loud, bright, drops: foresee::drops(&self.thin, slow, stop), tempo: None, seconds: self.frames as f64 / self.rate }
     }
 
     fn outline(&self) -> (Vec<f32>, Vec<f32>) {
@@ -129,7 +129,6 @@ mod tests {
         survey.take(song);
         let shape = survey.finish(|| false);
         assert!((shape.seconds - 70.0).abs() < 0.01);
-        assert!((shape.tempo.map_or(0.0, |tempo| tempo.bpm) - 120.0).abs() < 0.3, "{:?}", shape.tempo);
         assert!(shape.drops.len() == 1 && (shape.drops[0] - 40.0).abs() < 0.1, "{:?}", shape.drops);
         assert!((shape.ahead(35.0) - 5.0).abs() < 0.1 && shape.ahead(50.0).is_infinite());
         // 600 parts for 70 seconds: 300 is the quiet stretch, 550 the hats.

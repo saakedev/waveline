@@ -211,7 +211,7 @@ fn it_begins_anew_with_another_song() {
         piece.iter().for_each(|value| tail.push(*value as f32, *value as f32));
         feeler.read(&tail, &mut frame, n as f64 * 10.0);
     }
-    assert!((feeler.tempo().map_or(0.0, |tempo| tempo.bpm) - 120.0).abs() < 4.0);
+    assert!((feeler.tempo().unwrap_or(0.0) - 120.0).abs() < 4.0);
     feeler.forget();
     assert!(feeler.tempo().is_none());
 }
