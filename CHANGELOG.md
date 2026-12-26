@@ -8,6 +8,12 @@ The numbers say how much is new:
 
 The app for Windows updates itself. On a Mac a new version is a new download. The page has no number, it is always the newest.
 
+## 1.5.1: Spotify cover privacy on Mac
+
+- Waveline now asks Spotify for a cover only when the player shows that Spotify track or episode. Playing your own file no longer triggers a cover request for a song playing in the background.
+- Cover images must come from Spotify’s image servers. Waveline follows no redirects and ignores late artwork for a different song.
+- On a Mac, download `Waveline.dmg` again to get the fix. The Windows version keeps its existing cover handling.
+
 ## 1.5: On a Mac
 
 **New**

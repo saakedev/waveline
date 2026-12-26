@@ -64,7 +64,8 @@
       <section>
         <h2>The Mac app</h2>
         <p>There is no counting in the Mac app and no login. It records nothing, and it never looks for a newer Waveline.</p>
-        <p>While Waveline is open and the Spotify app plays a song, Waveline asks Spotify’s public address for the cover. This can happen even while you play your own file. It sends the song or episode ID and loads the picture from the address Spotify gives it. Spotify sees which song and the Mac’s internet address. No cookie or account goes with the request. For Apple Music, Waveline makes no online request.</p>
+        <p>On Mac, Waveline 1.5.1 asks Spotify for cover art only when the player shows a Spotify track or episode. Waveline sends the track or episode ID to Spotify, which also sees the Mac’s internet address. It loads the image only from Spotify’s image servers and follows no redirects. No cookie or account goes with the request. For Apple Music, Waveline makes no online request.</p>
+        <p>In version 1.5, Waveline could ask for covers while Spotify played in the background, even while you played your own file. It used the image address Spotify returned. Download the latest Mac app to get the new behavior.</p>
         <p>The Mac asks before Waveline first listens to the computer’s sound. It asks for the microphone only when you pick it or a plugged-in input. The first time you press play, pause, next, previous or jump to a place in a song, the Mac asks if Waveline can control Spotify or Music.</p>
         <p>It keeps its settings and the list of your songs on the Mac.</p>
       </section>
