@@ -1,97 +1,153 @@
-<a href="https://wavelineapp.com/">
+<p><a href="https://wavelineapp.com/">
   <picture>
-    <source media="(max-width: 600px)" srcset="docs/images/cover-mobile.jpg">
-    <img src="docs/images/cover.jpg" width="100%" alt="Waveline. See what you’re hearing. Try the music visualizer in your browser.">
+    <source media="(max-width: 600px) and (prefers-reduced-motion: reduce)" srcset="docs/images/hero-phone-slow.webp">
+    <source media="(max-width: 600px)" srcset="docs/images/hero-phone.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hero-slow.webp">
+    <img src="docs/images/hero-bands.webp" width="100%" alt="Waveline. See what you’re hearing. A planet of light moves to a song, cut into bands that each show it in another of the app’s looks.">
   </picture>
-</a>
-<br>
+</a></p>
 
 <p align="center">
-  <strong>A free music visualizer for Windows, Mac and the web.</strong><br>
-  Play Spotify, share a YouTube tab or open a song. Your audio stays on your device.
+  <a href="https://github.com/saakedev/waveline/releases/latest"><img src="https://img.shields.io/github/v/release/saakedev/waveline?style=for-the-badge&labelColor=000&color=6d28d9&label=release" height="28" alt="Latest release"></a>
+  <a href="https://github.com/saakedev/waveline/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/saakedev/waveline/ci.yml?branch=main&style=for-the-badge&labelColor=000&label=build" height="28" alt="Build status on main"></a>
+  <a href="https://github.com/saakedev/waveline/releases"><img src="https://img.shields.io/github/downloads/saakedev/waveline/total?style=for-the-badge&labelColor=000&color=0369a1&label=downloads" height="28" alt="Downloads of all GitHub release assets, including checksums" title="Counts downloads of all release assets, including checksum files"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/saakedev/waveline?style=for-the-badge&labelColor=000&color=be185d&label=license" height="28" alt="MIT license"></a>
+  <a href="https://github.com/saakedev/waveline"><img src="https://img.shields.io/github/stars/saakedev/waveline?style=for-the-badge&labelColor=000&color=b45309&label=stars&logo=github" height="28" alt="GitHub stars"></a>
+  <br>
+  <a href="#on-windows"><img src="https://img.shields.io/badge/Windows_11-000?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTEgMy40IDEwLjYgMnY5LjRIMXpNMTEuOCAxLjkgMjMgLjN2MTEuMUgxMS44ek0xIDEyLjZoOS42VjIyTDEgMjAuNnpNMTEuOCAxMi42SDIzdjExLjFMMTEuOCAyMi4xeiIvPjwvc3ZnPg%3D%3D" height="28" alt="Windows 11"></a>
+  <a href="#on-a-mac"><img src="https://img.shields.io/badge/macOS_14.2%2B-000?style=for-the-badge&logo=apple&logoColor=fff" height="28" alt="macOS 14.2 or newer"></a>
+  <a href="#in-a-browser"><img src="https://img.shields.io/badge/In_your_browser-000?style=for-the-badge&logo=googlechrome&logoColor=fff" height="28" alt="In your browser"></a>
+  <a href="#build-it-yourself"><img src="https://img.shields.io/badge/Built_in_Rust-000?style=for-the-badge&logo=rust&logoColor=fff" height="28" alt="Built in Rust"></a>
+</p>
+
+<h3 align="center">Play a song. Watch it come alive.</h3>
+
+<p align="center">
+  Waveline is a free music visualizer. It listens to Spotify, YouTube, your own files or a guitar and turns them into moving light. The sound stays on your device.
 </p>
 
 <p align="center">
-  <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><img src="docs/images/windows.svg" height="44" alt="Download for Windows"></a>
-  <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg"><img src="docs/images/mac.svg" height="44" alt="Download for macOS"></a>
-  <a href="https://wavelineapp.com/"><img src="docs/images/browser.svg" height="44" alt="Try Waveline in your browser"></a>
+  <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><picture><source media="(max-width: 600px)" srcset="docs/images/get-windows-phone.webp"><img src="docs/images/get-windows.webp" width="32%" alt="Download Waveline for Windows"></picture></a>
+  <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg"><picture><source media="(max-width: 600px)" srcset="docs/images/get-mac-phone.webp"><img src="docs/images/get-mac.webp" width="32%" alt="Download Waveline for Mac"></picture></a>
+  <a href="https://wavelineapp.com/"><picture><source media="(max-width: 600px)" srcset="docs/images/get-browser-phone.webp"><img src="docs/images/get-browser.webp" width="32%" alt="Open Waveline in your browser"></picture></a>
 </p>
+
+> [!WARNING]
+> **Waveline moves fast and can flash.** The strobe is off by default. Other effects can still flash.
+
+## Five scenes
+
+The same song looks completely different in each one. Switch during a chorus and see.
+
+<img src="docs/images/scene-crowd.webp" width="100%" alt="Crowd. Dark figures with raised arms under crossing violet, orange and green stage lights.">
+
+**Crowd** puts you in the middle of it. The drum is in their knees, the snare brings their hands together, and on the drop every arm goes up.
 
 <p align="center">
-  <a href="https://github.com/saakedev/waveline/releases/latest">Releases</a> ·
-  <a href="docs/VERIFY.md">Verify files</a> ·
-  <a href="https://wavelineapp.com/guides.html">Guides</a>
+  <img src="docs/images/scene-strings.webp" width="49%" alt="Strings. Faces and hands pressing through a curtain of glowing threads.">
+  <img src="docs/images/scene-melt.webp" width="49%" alt="Melt. A face drawn in flowing purple, pink and green lines.">
 </p>
 
-**v1.5 checks** · Microsoft Defender reported no threats in either download. The Windows app is unsigned and the Mac app isn’t notarized. [Scan details and SHA-256 hashes](docs/VERIFY.md).
+**Strings** pushes a face through a wall of threads. **Melt** is a face made of moving lines, and it sings along.
 
-> **Flashing visuals** · The strobe is off by default. Other effects can still flash.
+<img src="docs/images/scene-stairs.webp" width="100%" alt="Stairs. A twisting staircase in magenta light that never reaches the bottom.">
 
-## Try it with a song you know
+**Stairs** never reaches the bottom. It only opens when you switch on **Feeling spooky?**
 
-- **Spotify or a game** · In the app, pick **Only Spotify** for music or listen to the whole computer for game audio. You can also [share a browser tab with audio](https://wavelineapp.com/spotify-visualizer.html) in Chrome or Edge.
-- **A song on your phone** · Open [wavelineapp.com](https://wavelineapp.com/) and pick a file. No account needed.
-- **A guitar or turntable** · Press <kbd>O</kbd> in the app and select your audio input. [Connect a record player](https://wavelineapp.com/music-visualizer-for-record-player.html).
+And then there’s **Planet**, the one at the top of this page. Bass shoves its lowest ring out, voices ripple the middle, and the highest notes scatter the grains at the pole.
 
-## Five scenes, 31 skins
+## 31 skins
 
-In **Planet**, the bass pushes the bottom ring out. Voices move the middle. The highest notes scatter the grains at the top. Switch scenes during the same chorus and watch what changes.
+This is one moment of one song, 31 times. Any scene can wear any skin.
 
-<p align="center">
-  <img src="public/scenes/crowd.webp" width="32%" alt="Crowd, silhouettes reaching into amber spotlights">
-  <img src="public/scenes/strings.webp" width="32%" alt="Strings, faces traced in fine purple threads">
-  <img src="public/scenes/stairs.webp" width="32%" alt="Stairs, a twisting staircase lit in deep red">
-</p>
+<p><picture>
+  <source media="(max-width: 600px)" srcset="docs/images/skins-phone.webp">
+  <img src="docs/images/skins.webp" width="100%" alt="The planet at one moment of a song in all 31 skins, from amber rings and blue water to woven thread, green pixels and a golden mandala.">
+</picture></p>
 
-Try **Crowd** for a live set, **Strings** for a slow vocal or **Stairs** for a steady beat. **Melt** turns a face into ripples of colour.
+Not enough? Open **Mix** and combine 14 lights, 7 trails and 20 textures yourself. Nine of the skins are dark ones. They wait behind **Feeling spooky?** too, and with that on, somebody may turn up in the picture.
 
 <details>
-<summary><strong>See six skins on Planet</strong></summary>
+<summary><strong>All 31 by name</strong></summary>
+<br>
 
-| Bare | Northern sky | Temple |
-| :---: | :---: | :---: |
-| ![Amber rings on black](docs/images/bare.webp) | ![Waves of turquoise and green](docs/images/north.webp) | ![Gold petals folding into a tunnel](docs/images/temple.webp) |
-| **Black pool** | **Oil slick** | **Wormhole** |
-| ![A sphere of blue water](docs/images/pool.webp) | ![Speckled streaks of violet and green](docs/images/slick.webp) | ![Spirals of pink light](docs/images/wormhole.webp) |
-
-Build your own look with 14 lights, 7 trails and 20 textures. Turn on **Spooky** for the haunted variations.
+Bare, Meltdown, Haunted, Acid trip, Temple, Wormhole, Séance, Rose window, Blacklight poster, Drowned, Behind glass, Autopsy, Down the drain, Cursed tape, Northern sky, Reactor, Afterlife, Bloodbath, Stadium, Runes, Kaleidoscope, Heat camera, Loom, Broken prism, Arcade, Pelt, Infested, Black pool, Beaten copper, Oil slick, Living tissue.
 
 </details>
 
-## Which version should I use?
+## Point it at your music
+
+<p><picture>
+  <source media="(max-width: 600px)" srcset="public/guide/pc-scenes-phone.webp">
+  <img src="public/guide/pc-scenes.webp" width="100%" alt="The Waveline window on Windows with the planet, a live waveform and the panel for picking scenes and skins.">
+</picture></p>
+
+<p align="center">
+  <img src="public/guide/does-spotify-list.webp" width="49%" alt="The Listen to panel, with Everything, Spotify and Google Chrome to choose from.">
+  <img src="public/guide/youtube-tab.webp" width="49%" alt="The browser version explaining how to share a tab with its sound.">
+</p>
+
+| You have | Do this |
+| :--- | :--- |
+| **Spotify** | In the app, pick **Only Spotify** and calls and games stay out of the picture. |
+| **YouTube or any tab** | Open [the browser version](https://wavelineapp.com/) in Chrome or Edge and [share the tab with its sound](https://wavelineapp.com/youtube-music-visualizer.html). |
+| **A game, or everything** | In the app, listen to the whole computer. |
+| **A song on your phone** | Open [wavelineapp.com](https://wavelineapp.com/) and pick the file. No account. |
+| **A guitar or turntable** | Press <kbd>O</kbd> in the app and pick the input. [Record player guide](https://wavelineapp.com/music-visualizer-for-record-player.html). |
+| **A TV or projector** | Press <kbd>M</kbd> for TV mode. [TV guide](https://wavelineapp.com/music-visualizer-for-tv.html). |
+
+## Which one should I get?
 
 | | Windows | Mac | Browser |
-| --- | --- | --- | --- |
-| Audio | PC or app | Mac or app | Tab |
-| Spotify | App | App | Web tab |
-| Wallpaper | Yes | Yes | No |
-| Clips | 15 s or 30 s | No | 15 s |
-| RGB | Yes | No | No |
-| Updates | Auto | Manual | Reload |
+| :--- | :---: | :---: | :---: |
+| Hears | PC or app | Mac or app | Tab |
+| Files, mic | ✓ | ✓ | ✓ |
+| Wallpaper | ✓ | ✓ | |
+| Mini player | ✓ | ✓ | |
+| Clips | 15 or 30&nbsp;s | | 15&nbsp;s |
+| RGB lights | ✓ | | |
+| Updates | Automatic | By hand | Always |
 
-All three play files and accept a microphone. The desktop apps also include a floating player. Windows can sync supported keyboards and mice to the music.
+With RGB lights, supported keyboards and mice glow along. Clips keep the sound of song files you open. Clips of another app or a tab are silent.
 
-Clips keep audio from song files you open. Clips of another app or tab are silent.
+## Before you install
+
+<p>
+  <a href="docs/VERIFY.md"><img src="https://img.shields.io/badge/v1.5_SHA--256-published-0369a1?style=for-the-badge&labelColor=000" height="28" alt="v1.5 SHA-256 hashes published"></a>
+  <a href="docs/VERIFY.md#how-the-checks-ran"><img src="https://img.shields.io/badge/v1.5_Defender_scan-no_threats_reported-0369a1?style=for-the-badge&labelColor=000" height="28" alt="v1.5 Microsoft Defender scan, no threats reported"></a>
+  <br>
+  <a href="docs/VERIFY.md#windows"><img src="https://img.shields.io/badge/Windows-not_signed_yet-b45309?style=for-the-badge&labelColor=000" height="28" alt="Windows app not signed yet"></a>
+  <a href="docs/VERIFY.md#mac"><img src="https://img.shields.io/badge/Mac-not_notarized_yet-b45309?style=for-the-badge&labelColor=000" height="28" alt="Mac app not notarized yet"></a>
+</p>
+
+Microsoft Defender reported no threats in either v1.5 download on 25 December 2026 UTC. This was a single-engine scan by the maintainer. The Windows app is unsigned and the Mac app isn’t notarized. [Compare the hash of your file](docs/VERIFY.md) before opening it, or stay in [the browser](https://wavelineapp.com/) and install nothing.
+
+Waveline analyses sound on your device and never uploads it. [Everything that does go online](SECURITY.md#what-connects-to-the-internet) is listed, with the code behind it.
 
 ### On Windows
 
-[Download the installer](https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe) for Windows 11. [Check the file](docs/VERIFY.md#windows) before opening it. You can turn off automatic updates in Settings.
+1. [Download the installer](https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe). It is made for Windows 11.
+2. [Check the file](docs/VERIFY.md#windows) before you run it. If Windows blocks the installer, you can [use the browser version](https://wavelineapp.com/) instead.
+3. Put something on and choose **Listen to this computer**.
 
-Try [music-reactive wallpaper](https://wavelineapp.com/music-wallpaper-windows.html), or press <kbd>B</kbd> once to start keeping the last 30 seconds and again to save a clip.
+Press <kbd>B</kbd> once and Waveline keeps the last 30 seconds. Press it again whenever something good happens to save the clip. You can also set a [living wallpaper](https://wavelineapp.com/music-wallpaper-windows.html). Updates install by themselves, and you can turn that off in Settings.
 
 ### On a Mac
 
-[Download the disk image](https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg) for macOS 14.2 or newer. Tested on Apple silicon. [Check the file](docs/VERIFY.md#mac), open it and drag Waveline into Applications. If macOS blocks it, you can [use the browser version](https://wavelineapp.com/) instead.
+1. [Download the disk image](https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg). You need Apple silicon and macOS 14.2 or newer.
+2. [Check the file](docs/VERIFY.md#mac), open it and drag Waveline into Applications.
+3. If macOS blocks the app, [use Waveline in a browser](https://wavelineapp.com/) without installing anything.
+4. Choose **Listen to this Mac** and allow system audio. The microphone is asked for separately, only if you pick it.
 
-Choose **Listen to this Mac** to let Waveline hear system audio. Microphone access is separate. The Mac app can request cover art from Spotify using the current track ID. [What connects to the internet](SECURITY.md).
+The Mac app is brand new, so [tell me what breaks](https://github.com/saakedev/waveline/issues/new/choose). For covers it sends the ID of the current track to Spotify, never the sound.
 
 ### In a browser
 
-[Open the visualizer](https://wavelineapp.com/) and touch the planet to try the demo. For a second display, press <kbd>M</kbd> to open TV mode. [Set up a TV or projector](https://wavelineapp.com/music-visualizer-for-tv.html).
+[Open Waveline](https://wavelineapp.com/) and touch the planet, or press **Play a song**. Nothing to install and no account. Sharing a tab needs Chrome or Edge on a computer.
 
 ## Build it yourself
 
-Install [Rust](https://rustup.rs/). Use the Visual Studio C++ build tools on Windows or Xcode command line tools on Mac.
+You need [Rust](https://rustup.rs/), plus the Visual Studio C++ build tools on Windows or the Xcode command line tools on a Mac.
 
 ```sh
 git clone https://github.com/saakedev/waveline.git
@@ -99,14 +155,25 @@ cd waveline
 cargo run --release -p waveline
 ```
 
-To run the website instead, use `cargo run -p page -- --quick --serve` and open <http://localhost:5188>.
+For the website, run `cargo run -p page -- --quick --serve` and open <http://localhost:5188>.
 
-[How it works](docs/HOW-IT-WORKS.md) · [Make a scene](docs/SCENES.md) · [Host the web version](docs/HOSTING.md) · [Contribute](CONTRIBUTING.md)
+A scene is one Rust file and its shaders. [Make your own](docs/SCENES.md), read [how it works](docs/HOW-IT-WORKS.md), [host the web version](docs/HOSTING.md) or [send a change](CONTRIBUTING.md).
 
-## Help keep Waveline going
+<br>
 
-**Star the repo** to find it again. If something breaks, [report a problem](https://github.com/saakedev/waveline/issues/new/choose) with your OS, audio source and the scene you were using. [Report security issues privately](SECURITY.md#report-a-security-issue).
+<p><a href="https://github.com/saakedev/waveline">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/images/give-a-star-phone.webp">
+    <img src="docs/images/give-a-star.webp" width="100%" alt="Good song? Give it a star. A crowd with its arms in the air under warm stage lights.">
+  </picture>
+</a></p>
 
-[MIT license](LICENSE) · [Third-party credits](THIRD-PARTY.md) · [Made by Saake](https://saake.dev/)
+The **Star** button is at the top of this page. It helps other people find Waveline. Something broken? [Tell me](https://github.com/saakedev/waveline/issues/new/choose) which system, which music and which scene. Found a security problem? [Report it privately](SECURITY.md#report-a-security-issue).
 
-Waveline is an independent project. Spotify and YouTube are trademarks of their respective owners.
+<br>
+
+<p align="center"><a href="https://saake.dev/"><img src="docs/images/saake.svg" height="40" alt="Made with care by Saake"></a></p>
+
+<p align="center">
+  <sub><a href="LICENSE">MIT license</a>, with <a href="THIRD-PARTY.md">thanks to these projects</a>. Waveline is independent. Spotify and YouTube are trademarks of their owners.</sub>
+</p>
