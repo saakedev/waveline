@@ -1,12 +1,16 @@
 name: CI
 on:
   pull_request:
+  # A release asks for the same checks before anything is laid out.
+  workflow_call:
+  # By hand, to try a branch on a Mac as well.
+  workflow_dispatch:
   push:
     branches: [main, mac]
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   page:
@@ -16,6 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
+        with:
+          # GitHub keeps ten gigabytes. A branch reads what main wrote down and writes nothing itself.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test -p studio -p stage
       - run: cargo clippy -p web -p work --target wasm32-unknown-unknown -- -D warnings
       - name: Open it in Chrome and look whether it draws
@@ -29,9 +36,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
+        with:
+          # GitHub keeps ten gigabytes. A branch reads what main wrote down and writes nothing itself.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --check
       - run: cargo clippy -p waveline -p studio -p stage -p bench -p page --all-targets -- -D warnings
       # With the rehearsal feature nothing is played aloud.
+      - run: cargo test -p waveline --features rehearsal
+  # GitHub has few Macs to lend, and a pull request should not wait for one: it is tried there once it is merged, and by
+  # hand with `gh workflow run ci.yml --ref my-branch`. A release tests it on the Mac that builds it.
+  mac:
+    name: The Mac app
+    if: github.workflow == 'CI' && github.event_name != 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo clippy -p waveline -p bench --all-targets -- -D warnings
       - run: cargo test -p waveline --features rehearsal
   linux:
     name: The Linux app
@@ -40,6 +66,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
+        with:
+          # GitHub keeps ten gigabytes. A branch reads what main wrote down and writes nothing itself.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: .github/linux-needs.sh
       - run: cargo clippy -p waveline --all-targets -- -D warnings
       - run: cargo test -p waveline --features rehearsal
