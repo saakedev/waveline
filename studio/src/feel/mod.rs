@@ -253,7 +253,10 @@ impl Feeler {
                 hard * (-(clock - at) / seconds).exp()
             }
         };
-        frame.kick = fall(KICK, 0.17);
+        // Where nobody drums, the beat itself is what the scenes knock to.
+        let alone = ((clock - self.struck[KICK].0 - 1.2) / 0.8).clamp(0.0, 1.0);
+        let pulse = if silent { 0.0 } else { 0.9 * alone * (-(clock - self.last_beat) / 0.17).exp() };
+        frame.kick = fall(KICK, 0.17).max(pulse);
         frame.hits =
             stage::frame::Hits { low: fall(KICK, 0.17), mid: fall(SNARE, 0.15), high: fall(HAT, 0.07), bass: fall(BASS, 0.25), tune: fall(TUNE, 0.25) };
         frame.knows_hits = true;
