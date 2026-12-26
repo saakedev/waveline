@@ -7,8 +7,6 @@ pub mod demo;
 pub mod director;
 pub mod feel;
 pub mod foresee;
-pub mod fourier;
-pub mod hearing;
 pub mod pace;
 pub mod queue;
 #[cfg(feature = "files")]
@@ -16,4 +14,5 @@ pub mod reel;
 pub mod show;
 pub mod spotify;
 pub mod survey;
+pub mod tail;
 pub mod trip;

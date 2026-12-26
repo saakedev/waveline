@@ -6,7 +6,7 @@ use crate::sound::{Device, Player, Source, State, Trouble, RATE};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
-use studio::hearing::{Tail, LONGEST};
+use studio::tail::{Tail, LONGEST};
 
 /// Windows lets an app listen without asking anybody.
 pub const ASKS: bool = false;
