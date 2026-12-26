@@ -34,6 +34,26 @@ pub struct Script {
     /// Where the script is, in seconds, on a computer that gets stuck for a long while: `WAVELINE_TEST_PATIENT`. Time
     /// in which no picture came is time in which nobody could have done the next thing either.
     patient: Option<(f32, Instant)>,
+    heard: Heard,
+}
+
+/// What was heard since somebody last asked.
+struct Heard {
+    since: Instant,
+    loudest: f64,
+    kicks: u32,
+    /// A kick is going on.
+    kicking: bool,
+    /// Since when it has been quiet, and the longest that ever took.
+    quiet: Instant,
+    longest: f32,
+}
+
+impl Heard {
+    fn new() -> Self {
+        let now = Instant::now();
+        Self { since: now, loudest: 0.0, kicks: 0, kicking: false, quiet: now, longest: 0.0 }
+    }
 }
 
 /// How long ago somebody last touched the computer, as far as the test is concerned.
@@ -46,8 +66,8 @@ pub fn idle() -> Option<f64> {
 }
 
 /// What has nothing to do with the window.
-const OUTSIDE: [&str; 16] =
-    ["gone", "second", "lamps", "idle", "busy", "call", "desktop", "tell", "state", "end", "screen", "listen", "hears", "beside", "screens", "put"];
+const OUTSIDE: [&str; 17] =
+    ["gone", "second", "lamps", "idle", "busy", "call", "desktop", "tell", "state", "end", "screen", "listen", "hears", "heard", "beside", "screens", "put"];
 
 impl Script {
     pub fn new() -> Self {
@@ -61,7 +81,25 @@ impl Script {
             .collect();
         let now = Instant::now();
         let patient = std::env::var_os("WAVELINE_TEST_PATIENT").map(|_| (0.0, now));
-        Self { lines, began: now, after: vec![], pictures: 0, slowest: 0.0, last: now, held: false, patient }
+        Self { lines, began: now, after: vec![], pictures: 0, slowest: 0.0, last: now, held: false, patient, heard: Heard::new() }
+    }
+
+    /// Once a round: how loud it is, if anything is heard, and how hard the kick is.
+    pub fn hears(&mut self, level: Option<f64>, kick: f64) {
+        let heard = &mut self.heard;
+        heard.loudest = heard.loudest.max(level.unwrap_or_default());
+        heard.kicks += u32::from(kick > 0.4 && !heard.kicking);
+        heard.kicking = kick > if heard.kicking { 0.2 } else { 0.4 };
+        if level.is_some_and(|level| level > 0.2) {
+            heard.quiet = Instant::now();
+        }
+        heard.longest = heard.longest.max(heard.quiet.elapsed().as_secs_f32());
+    }
+
+    /// What was heard since this was last asked. A single moment says little: between two kicks it is quiet.
+    pub fn heard(&mut self) -> String {
+        let Heard { since, loudest, kicks, longest, .. } = std::mem::replace(&mut self.heard, Heard::new());
+        format!("{loudest:.2} at most and {kicks} kicks in {:.1} s, quiet for {longest:.1} s", since.elapsed().as_secs_f32())
     }
 
     /// How many seconds into the script it is.

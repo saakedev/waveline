@@ -178,6 +178,8 @@ impl Open {
 
     #[cfg(feature = "rehearsal")]
     fn rehearse(&mut self) {
+        let frame = &self.app.frame;
+        self.script.hears(frame.signal.then_some(frame.level), frame.hits.low);
         for (what, with) in self.script.outside() {
             match (what.as_str(), with.as_str()) {
                 ("end", _) => self.closing = true,
@@ -207,6 +209,7 @@ impl Open {
                         self.window.set_outer_position(winit::dpi::LogicalPosition::new(at.x + 80.0, at.y + 80.0));
                     }
                 }
+                ("heard", _) => println!("{with}: listens {}, loud {:.2} now, {}", self.app.is_on(), self.app.frame.level, self.script.heard()),
                 _ => println!(
                     "{with}: seen {}, closed {}, minimized {:?}, full {}, small {}, dark {}, size {:?}, at {:?}, backdrop {}, drawn {}, picture {:?}, listens {}, loud {:.2}, on {:?}, asks {:?}",
                     self.window.is_visible().unwrap_or_default(),
