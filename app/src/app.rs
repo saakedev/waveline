@@ -290,9 +290,9 @@ impl App {
     }
 
     pub fn tempo(&self) -> Option<f64> {
-        // A song that was read to its end knows better than anybody who listens to it.
+        // Whoever wrote the song knows better than anybody who listens to it.
         let known = self.songs.shape().filter(|_| self.own).and_then(|shape| shape.tempo);
-        known.or_else(|| self.hearing.borrow().tempo()).map(|tempo| tempo.bpm)
+        known.or_else(|| self.hearing.borrow().tempo())
     }
 
     /// Before any music there is the planet, moving as if there were some. Whoever is choosing a scene sees that one instead.

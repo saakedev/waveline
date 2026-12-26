@@ -6,8 +6,6 @@
 //! The way of keeping the guesses is that of Krebs, Böck and Widmer, "An efficient state-space model for joint tempo and
 //! meter tracking" (2015), worked out forwards only, because a song that is playing has no end yet.
 
-use crate::beat::Tempo;
-
 /// Looks a second.
 pub const RATE: f64 = 100.0;
 const SLOWEST: f64 = 55.0;
@@ -221,7 +219,7 @@ impl Pulse {
         (self.phase, self.sure)
     }
 
-    pub fn tempo(&self) -> Option<Tempo> {
-        self.is_sure().then(|| Tempo { bpm: (self.bpm * 10.0).round() / 10.0, confidence: self.sure })
+    pub fn tempo(&self) -> Option<f64> {
+        self.is_sure().then(|| (self.bpm * 10.0).round() / 10.0)
     }
 }

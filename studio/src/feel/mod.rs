@@ -9,7 +9,6 @@ mod strikes;
 #[cfg(test)]
 mod tests;
 
-use crate::beat::Tempo;
 use crate::tail::Tail;
 use looks::{Look, Ring, Thin};
 use loud::{Loud, PARTS};
@@ -118,7 +117,8 @@ impl Feeler {
         self.long.size()
     }
 
-    pub fn tempo(&self) -> Option<Tempo> {
+    /// Beats a minute.
+    pub fn tempo(&self) -> Option<f64> {
         self.pulse.tempo()
     }
 
@@ -287,7 +287,7 @@ impl Feeler {
         frame.knows_hits = true;
         frame.beat = self.beat;
         frame.beats = self.beats;
-        frame.bpm = self.pulse.tempo().map_or(0.0, |tempo| tempo.bpm);
+        frame.bpm = self.pulse.tempo().unwrap_or(0.0);
         (frame.phase, frame.sure) = self.pulse.phase();
         if silent || self.loud.lately < 0.3 {
             frame.sure = 0.0;

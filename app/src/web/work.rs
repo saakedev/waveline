@@ -6,7 +6,6 @@ use js_sys::{Array, Float32Array, Uint8Array};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io::{Error, Read, Result, Seek, SeekFrom};
-use studio::beat::Tempo;
 use studio::demo::{self, Making};
 use studio::queue::natural;
 use studio::reel::{is_song, Reel};
@@ -146,7 +145,6 @@ fn paired(piece: &[[f32; 2]]) -> Float32Array {
 
 fn shape(which: u32, survey: Survey, written: Option<f64>) {
     let shape = survey.finish(|| false);
-    let tempo = shape.tempo.or(written.map(|bpm| Tempo { bpm, confidence: 1.0 }));
     let drops: Vec<f32> = shape.drops.iter().map(|drop| *drop as f32).collect();
     say(list([
         "shape".into(),
@@ -154,8 +152,7 @@ fn shape(which: u32, survey: Survey, written: Option<f64>) {
         Float32Array::from(shape.loud.as_slice()).into(),
         Float32Array::from(shape.bright.as_slice()).into(),
         Float32Array::from(drops.as_slice()).into(),
-        tempo.as_ref().map_or(0.0, |tempo| tempo.bpm).into(),
-        tempo.as_ref().map_or(0.0, |tempo| tempo.confidence).into(),
+        written.unwrap_or(0.0).into(),
         shape.seconds.into(),
     ]));
 }

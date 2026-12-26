@@ -138,9 +138,9 @@ fn hear(said: &Array) {
         }
         "shape" => {
             if let Some(supply) = supply() {
-                let tempo = (number(5) > 0.0).then(|| studio::beat::Tempo { bpm: number(5), confidence: number(6) });
+                let tempo = (number(5) > 0.0).then(|| number(5));
                 let drops = js::numbers(&said.get(4)).into_iter().map(f64::from).collect();
-                let shape = Shape { loud: js::numbers(&said.get(2)), bright: js::numbers(&said.get(3)), drops, tempo, seconds: number(7) };
+                let shape = Shape { loud: js::numbers(&said.get(2)), bright: js::numbers(&said.get(3)), drops, tempo, seconds: number(6) };
                 supply.learn(shape);
             }
         }

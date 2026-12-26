@@ -151,15 +151,12 @@ impl Supply {
             open(&self.ring).frames.extend(left.iter().zip(right).map(|(left, right)| [*left, *right]));
         }
         open(&self.ring).over = true;
-        // A slow song without beats still has the tempo it was written in.
         self.learn(survey, Some(demo.bpm));
     }
 
     fn learn(&self, survey: Survey, written: Option<f64>) {
         let mut shape = survey.finish(|| self.dropped());
-        if let Some(bpm) = written {
-            shape.tempo = shape.tempo.or(Some(studio::beat::Tempo { bpm, confidence: 1.0 }));
-        }
+        shape.tempo = written;
         *open(&self.shape) = Some(Arc::new(shape));
     }
 
