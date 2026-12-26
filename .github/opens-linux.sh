@@ -71,7 +71,8 @@ else
   # What another program plays is heard.
   paplay "$seen/kick.wav" & other=$!
   visit hears 240 "2 listen everything;12 state heard;13 shot heard.png;14 quit"
-  grep -q "^heard: .* listens true, loud 0\.[1-9]" "$seen/hears/out.txt" || {
+  # Between two kicks it is quiet, but never as quiet as silence, which is 0.00.
+  grep -Eq "^heard: .* listens true, loud 0\.(0[1-9]|[1-9])" "$seen/hears/out.txt" || {
     failed "it does not hear what another program plays"
     pactl info; for what in sinks sources sink-inputs source-outputs; do echo "-- $what"; pactl -f json list "$what"; echo; done
   }
