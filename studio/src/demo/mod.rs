@@ -48,6 +48,45 @@ impl Demo {
     }
 }
 
+/// When everything in a demo is played, in seconds, for finding out whether it is heard.
+#[derive(Clone, Debug, Default)]
+pub struct Played {
+    pub kicks: Vec<f64>,
+    pub snares: Vec<f64>,
+    pub hats: Vec<f64>,
+    pub bass: Vec<f64>,
+    pub tune: Vec<f64>,
+}
+
+impl Demo {
+    pub fn played(&self) -> Played {
+        let score = (self.compose)();
+        let hits = |names: &[&str]| sorted(score.hits.values().flatten().filter(|hit| names.contains(&hit.sound.0)).map(|hit| hit.time));
+        let notes = |names: &'static [&str]| score.lines.iter().filter(|(name, _)| names.contains(name)).flat_map(|(_, notes)| notes).map(|note| note.time);
+        let keys = score.hits.values().flatten().filter(|hit| ["key", "felt"].contains(&hit.sound.0)).map(|hit| hit.time);
+        Played {
+            kicks: hits(&["kick", "heart", "boom"]),
+            snares: hits(&["snare", "clap", "ghost", "brush"]),
+            hats: hits(&["hat", "open", "ride", "shaker", "tick"]),
+            bass: sorted(notes(&["bass", "sub", "low", "acid"])),
+            tune: sorted(notes(&["lead", "strings", "riff", "high"]).chain(keys)),
+        }
+    }
+
+    /// Seconds for one beat, as exactly as it is played.
+    pub fn beat(&self) -> f64 {
+        self.beat
+    }
+}
+
+/// In the order it is heard, and what begins together counts once.
+fn sorted(times: impl Iterator<Item = f64>) -> Vec<f64> {
+    let mut times: Vec<f64> = times.collect();
+    times.sort_by(f64::total_cmp);
+    times.dedup_by(|next, before| *next - *before < 0.03);
+    times
+}
+
 /// A demo that is being made.
 pub struct Making {
     desk: Desk,

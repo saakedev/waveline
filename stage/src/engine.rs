@@ -2,7 +2,6 @@
 //! bloom, then brings everything down to what a screen can show.
 
 use crate::bend::{Bend, Moment};
-use crate::ear::Ear;
 use crate::frame::{ease, Frame};
 use crate::gl::{begun, done, floats, smooth, Gl, Kind, Mesh, Pair, Program, Target, Texture};
 use crate::guest::{Company, Guest};
@@ -11,8 +10,8 @@ use crate::limit::Limit;
 use crate::melt::Melt;
 use crate::model::{self, Model};
 use crate::scenes::{self, Entry};
+use crate::sense::Sense;
 use crate::skins::Skin;
-use crate::story::Story;
 use crate::textures::TEXTURES;
 use crate::trails::{Trail, TRAILS};
 use crate::Chance;
@@ -311,8 +310,7 @@ pub struct Engine {
     bend: Bend,
     guest: Guest,
     limit: Limit,
-    ear: Ear,
-    story: Story,
+    sense: Sense,
     light: Light,
     grade: [f64; 4],
     trail: &'static Trail,
@@ -326,9 +324,6 @@ pub struct Engine {
     clock: f64,
     changing: f64,
     flash: f64,
-    peak: f64,
-    intensity: f64,
-    cue: f64,
     deep: f64,
     guarded: bool,
     strobing: bool,
@@ -362,8 +357,7 @@ impl Engine {
             guest: Guest::new(&gl),
             bend: Bend::new(&gl, &mut chance),
             limit: Limit::new(&gl),
-            ear: Ear::new(),
-            story: Story::new(),
+            sense: Sense::new(),
             light: lights().swap_remove(0),
             grade: [0.0; 4],
             trail: &TRAILS[0],
@@ -374,9 +368,6 @@ impl Engine {
             clock: 0.0,
             changing: 1.0,
             flash: 0.0,
-            peak: 0.4,
-            intensity: 0.5,
-            cue: 0.0,
             deep: 0.0,
             guarded: true,
             strobing: false,
@@ -580,7 +571,7 @@ impl Engine {
     }
 
     pub fn set_intensity(&mut self, value: f64) {
-        self.intensity = value;
+        self.sense.intensity = value;
     }
 
     /// How far from solid the picture may get, 0 to 1. It gets there slowly.
@@ -604,7 +595,7 @@ impl Engine {
 
     /// The part of the song the story is in, counted from nought. Scenes show another side of themselves in each.
     pub fn set_chapter(&mut self, chapters: i64) {
-        self.story.begin(chapters);
+        self.sense.begin(chapters);
     }
 
     /// Off unless somebody has asked for strobing and read what it can do. The flash limiter steps aside with it.
@@ -640,41 +631,7 @@ impl Engine {
         let frame = &mut self.kit.frame;
         (frame.dt, frame.time, frame.width, frame.height, frame.unit) = (dt, self.clock, width, height, width.min(height) / 900.0);
         frame.signal = (self.read)(frame, now);
-        if frame.signal {
-            // Quiet recordings are lifted and loud ones settle, so every song fills the stage.
-            self.peak = frame.level.max(self.peak * (-dt / 9.0).exp()).max(0.12);
-            let gain = (0.62 / self.peak).clamp(0.85, 2.1) * (0.5 + self.intensity);
-            for value in &mut frame.spectrum {
-                *value = (f64::from(*value) * (0.62 + self.intensity * 0.76)).min(1.0) as f32;
-            }
-            for value in [&mut frame.bass, &mut frame.mid, &mut frame.treble, &mut frame.level] {
-                *value = (*value * gain).min(1.0);
-            }
-            frame.kick = (frame.kick * (0.5 + self.intensity)).min(1.0);
-            frame.energy = (frame.bass * 0.55 + frame.level * 0.3 + frame.kick * 0.35).clamp(0.0, 1.0);
-            self.ear.update(frame, dt);
-            self.story.update(frame, dt);
-            if frame.beat && frame.beats % 4 == 0 {
-                self.cue += 1.0;
-            }
-        } else {
-            frame.idle(self.clock);
-            self.ear.reset();
-            self.story.rest(frame, dt);
-        }
-        let (mut sum, mut weighed) = (0.0, 0.0);
-        for i in 0..64 {
-            let value = f64::from(frame.lift[i]).powi(2) + f64::from(frame.spectrum[i]).powi(3) * 0.2;
-            sum += value;
-            weighed += value * i as f64 / 63.0;
-        }
-        frame.rest += (if frame.signal { 0.0 } else { 1.0 } - frame.rest) * ease(dt, 0.7);
-        frame.centre += (if sum > 0.001 { weighed / sum } else { 0.35 } - frame.centre) * ease(dt, 0.25);
-        frame.cue += (self.cue - frame.cue) * ease(dt, 0.35);
-        if !frame.signal {
-            frame.cue += dt * 0.12;
-            self.cue = frame.cue;
-        }
+        self.sense.read(frame, dt);
         let aim = self.light.live.map_or(self.light.stops, |live| live(self.clock, frame));
         let toward = if dt > 0.0 { ease(dt, 0.22) } else { 1.0 };
         for (value, to) in self.grade.iter_mut().zip(self.light.grade) {

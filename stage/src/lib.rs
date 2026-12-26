@@ -20,6 +20,7 @@ mod math;
 mod melt;
 pub mod model;
 pub mod scenes;
+pub mod sense;
 pub mod skins;
 pub mod song;
 mod story;

@@ -70,3 +70,6 @@ It is checked on GitHub’s Macs (`.github/workflows/mac.yml`, `mac-draws.yml`).
 | `cargo run --release -p bench -- all --flash --skins worn` | flashes, in every scene and the skins it wears best |
 | `cargo run --release -p bench -- planet --flash --greeting --fingers` | flashes, while somebody plays the planet on the start page as fast as they can |
 | `cargo run --release -p bench -- torture --flash` | flashes, in pictures made to break the limiter |
+| `cargo run --release -p bench -- hear --against bench/hearing.json` | how well the music is heard: kicks, snares, hats, notes, beats and tempo, quiet songs, rooms without music, and what it costs, beside the numbers written down last |
+| `cargo run --release -p bench -- planet --plays house` | a scene that hears real sound: a piece from `bench/src/hear/sounds.rs`, a demo or a file. Goes with everything above |
+| `bench/weigh.sh` | lines of code, and how large the app and the page are |

@@ -14,9 +14,12 @@
 //! A Mac draws with the OpenGL of desktops, because it has no other. `--desktop` does the same on any computer.
 //! With `--through folder` a Mac draws with the OpenGL for phones instead, which the two libraries of ANGLE in that
 //! folder turn into Metal.
+//! `hear` instead of a scene measures how well the music is heard, without drawing anything: see `hear.rs`.
+//! `--plays house` plays real sound through the real hearing instead: a piece of `hear/sounds.rs`, a demo or a file.
 //! `--pace 10` takes ten pictures for a second of the song instead of sixty, where every picture takes long.
 
 mod flash;
+mod hear;
 #[cfg(target_os = "macos")]
 mod metal;
 mod switch;
@@ -78,6 +81,8 @@ struct Ask {
     /// What the start screen moves to, instead of the whole song.
     greets: bool,
     fingers: bool,
+    /// Real sound to hear, instead of the song that is only numbers.
+    plays: Option<String>,
     /// A film to make of it instead of pictures.
     film: Option<String>,
     /// When the song began, in milliseconds.
@@ -151,11 +156,18 @@ impl Ask {
         let (width, height) = self.size;
         let began = Instant::now();
         let mut engine = {
-            let (from, greets, mut song, mut greeting) = (self.song.clone(), self.greets, stage::song::song(), stage::song::greeting());
+            let (from, greets, mut greeting) = (self.song.clone(), self.greets, stage::song::greeting());
+            let mut song: Box<dyn FnMut(&mut Frame, f64) -> bool> = match &self.plays {
+                Some(name) => Box::new(hear::play(name, from.clone())?),
+                None => {
+                    let mut song = stage::song::song();
+                    Box::new(move |frame, now| song(frame, now - from.get()))
+                }
+            };
             let (fingers, mut touch, mut struck) = (self.fingers, stage::song::Touch::default(), 0);
             let play = move |frame: &mut Frame, now: f64| {
                 if !greets {
-                    return song(frame, now - from.get());
+                    return song(frame, now);
                 }
                 let heard = greeting(frame, now);
                 if fingers {
@@ -341,8 +353,14 @@ pub(crate) fn save(path: &str, width: i32, height: i32, dots: &[u8]) -> Result<(
     Ok(())
 }
 
+#[global_allocator]
+static MEMORY: hear::Counting = hear::Counting;
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|arg| arg == "hear") {
+        return hear::run(&args[1..]);
+    }
     let flag = |name: &str, usual: &str| args.iter().position(|arg| arg == name).and_then(|i| args.get(i + 1)).cloned().unwrap_or_else(|| usual.to_string());
     if let Some(file) = args.iter().position(|arg| arg == "--judge").and_then(|i| args.get(i + 1)) {
         // Pictures that something else drew.
@@ -396,6 +414,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         seconds: flag("--seconds", "42").parse()?,
         pace: flag("--pace", "60").parse()?,
         keep: Some(flag("--keep", "")).filter(|folder| !folder.is_empty()),
+        plays: Some(flag("--plays", "")).filter(|name| !name.is_empty()),
         fingers: args.iter().any(|arg| arg == "--fingers"),
         spooky: args.iter().any(|arg| arg == "--spooky"),
         chapter: Some(flag("--chapter", "")).filter(|part| !part.is_empty()).map(|part| part.parse()).transpose()?,

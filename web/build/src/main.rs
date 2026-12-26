@@ -31,8 +31,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err("the page did not compile".into());
     }
 
-    let compiled = root.join("target/wasm32-unknown-unknown").join(if quick { "debug" } else { "web" });
-    let made = root.join("target/page");
+    let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
+    let compiled = target.join("wasm32-unknown-unknown").join(if quick { "debug" } else { "web" });
+    let made = target.join("page");
     let _ = remove_dir_all(&made);
     for name in ["web", "work"] {
         let mut bind = Bindgen::new();
