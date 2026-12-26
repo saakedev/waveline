@@ -211,7 +211,12 @@ fn it_begins_anew_with_another_song() {
         piece.iter().for_each(|value| tail.push(*value as f32, *value as f32));
         feeler.read(&tail, &mut frame, n as f64 * 10.0);
     }
-    assert!((feeler.tempo().unwrap_or(0.0) - 120.0).abs() < 4.0);
+    let tempo = feeler.tempo();
+    assert!((tempo.unwrap_or(0.0) - 120.0).abs() < 4.0);
+    // Paused for half a minute, it still is the same song.
+    let paused = song.sound.len() as f64 / RATE as f64 * 1000.0;
+    (0..1800).for_each(|n| feeler.read(&tail, &mut frame, paused + n as f64 * 1000.0 / 60.0));
+    assert!((feeler.tempo().unwrap_or(0.0) - 120.0).abs() < 4.0, "{tempo:?} became {:?}", feeler.tempo());
     feeler.forget();
     assert!(feeler.tempo().is_none());
 }
