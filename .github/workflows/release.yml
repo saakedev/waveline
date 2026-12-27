@@ -3,6 +3,7 @@
 # publishes it by hand: see RELEASING.md.
 #
 # Started by hand, or by a tag that is a version. Without `draft` everything happens except the draft, to try a branch.
+# Publishing a draft makes the tag as well. There is nothing left to do then, and that is what happens.
 name: Release
 on:
   push:
@@ -28,6 +29,7 @@ jobs:
     outputs:
       name: ${{ steps.version.outputs.name }}
       draft: ${{ steps.version.outputs.draft }}
+      out: ${{ steps.version.outputs.out }}
     env:
       GH_TOKEN: ${{ github.token }}
       WANTS: ${{ github.event_name == 'push' || inputs.draft }}
@@ -42,6 +44,11 @@ jobs:
             [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$name" ] || { echo "The tag is $GITHUB_REF_NAME and Cargo.toml says $name."; exit 1; }
             # What is out stays as it is: Waveline updates itself, and nobody can take that back.
             out=$(gh release view "v$name" --json isDraft --jq .isDraft 2> /dev/null || echo none)
+            if [ "$out" = false ] && [ "$GITHUB_EVENT_NAME" = push ]; then
+              echo "Waveline $name is out already, so its tag has nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "out=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             [ "$out" != false ] || { echo "Waveline $name is out already. Change the version first."; exit 1; }
             # A tag stays where it was put, and the source on the releases page is what it points to.
             tag=$(git ls-remote origin "refs/tags/v$name" "refs/tags/v$name^{}" | tail -1 | cut -f1)
@@ -51,10 +58,12 @@ jobs:
   checks:
     name: Checks
     needs: version
+    if: needs.version.outputs.out != 'true'
     uses: ./.github/workflows/ci.yml
   windows:
     name: Windows
     needs: version
+    if: needs.version.outputs.out != 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -83,6 +92,7 @@ jobs:
   mac:
     name: Mac
     needs: version
+    if: needs.version.outputs.out != 'true'
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -117,6 +127,7 @@ jobs:
   linux:
     name: Linux
     needs: version
+    if: needs.version.outputs.out != 'true'
     # The oldest Ubuntu GitHub has: what is built here runs on it and on everything newer.
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -143,6 +154,7 @@ jobs:
   draft:
     name: Lay it out
     needs: [version, checks, windows, mac, linux]
+    # Where one of them was left out or failed, this is left out as well.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
