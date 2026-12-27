@@ -7,6 +7,7 @@ use crate::gl::{begun, done, floats, smooth, Gl, Kind, Mesh, Pair, Program, Targ
 use crate::guest::{Company, Guest};
 use crate::lights::{lights, Light, Stops};
 use crate::limit::Limit;
+use crate::math::{length, sub, V3};
 use crate::melt::Melt;
 use crate::model::{self, Model};
 use crate::scenes::{self, Entry};
@@ -314,6 +315,8 @@ pub struct Engine {
     light: Light,
     grade: [f64; 4],
     trail: &'static Trail,
+    /// Where the last picture was looked at from.
+    seen: V3,
     /// The texture laid over the picture, and all that were made so far.
     texture: Option<&'static str>,
     textures: HashMap<&'static str, Program>,
@@ -361,6 +364,7 @@ impl Engine {
             light: lights().swap_remove(0),
             grade: [0.0; 4],
             trail: &TRAILS[0],
+            seen: V3::default(),
             texture: None,
             textures: HashMap::new(),
             waiting: vec![],
@@ -665,6 +669,9 @@ impl Engine {
         // Old light goes under the new before anything glows, so trails glow too.
         let mut picture = melt.step(stage, dt, self.clock, 0.4 + frame.energy + frame.drop * 2.0, draw).unwrap_or(stage);
         let trail = self.trail;
+        // It is the light of what moves, not of whoever looks: while the camera flies it thins out, or it would lie all
+        // the way across the picture like a smear.
+        let flown = length(sub(frame.view, std::mem::replace(&mut self.seen, frame.view)));
         if trail.keep > 0.0 {
             let [w, h] = kit.size;
             let past = rooms.past.get_or_insert_with(|| Pair::new(gl, w, h, Kind::Hdr));
@@ -683,7 +690,7 @@ impl Engine {
                 .f("turn", trail.turn * push)
                 .f("rise", trail.rise * push)
                 .f("melt", trail.melt * push)
-                .f("keep", (trail.keep * (1.0 + frame.drop * 0.8)).min(0.6))
+                .f("keep", (trail.keep * (1.0 + frame.drop * 0.8)).min(0.6) * (-3.0 * flown / dt.max(0.001)).exp())
                 .f("hue", trail.hue)
                 .f("folds", trail.folds);
             draw();
