@@ -44,3 +44,12 @@ try {
 }
 // Opened part-way down, the picture of the planet has stayed away until now.
 page.dataset.read = '';
+
+// The controls around the planet are large pictures. They come once the program is here and somebody gets near them, or
+// a slow phone would wait longer for its first planet.
+const near = new IntersectionObserver(([{ isIntersecting }]) => {
+  if (!isIntersecting) return;
+  near.disconnect();
+  for (const part of document.querySelectorAll('.face > *')) for (const name of ['srcset', 'src']) if (part.dataset[name]) part[name] = part.dataset[name];
+}, { root: main, rootMargin: '100% 0px' });
+near.observe(document.querySelector('.window'));
