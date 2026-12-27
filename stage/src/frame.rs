@@ -61,6 +61,9 @@ pub struct Frame {
     pub travel: f64,
     /// Seconds until the next drop, when the song is known well enough to tell. Otherwise never.
     pub ahead: f64,
+    /// How far the planet lies from where it usually hangs, because it is looked at from somewhere else: right, up and
+    /// nearer. See [`crate::camera`].
+    pub view: [f64; 3],
 }
 
 impl Default for Frame {
@@ -101,6 +104,7 @@ impl Default for Frame {
             chapters: 0,
             travel: 0.0,
             ahead: f64::INFINITY,
+            view: [0.0; 3],
         }
     }
 }

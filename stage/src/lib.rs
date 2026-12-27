@@ -10,6 +10,7 @@ macro_rules! shader {
 
 mod bend;
 pub mod body;
+pub mod camera;
 mod ear;
 mod engine;
 pub mod frame;
