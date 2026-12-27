@@ -1,6 +1,6 @@
 //! Takes the pictures of the guides, of the README and for sharing again, out of sight, with the planet as it is now:
 //!   cargo run --release -p page -- --pictures            all of them
-//!   cargo run --release -p page -- --pictures spotify    only those that begin so
+//!   cargo run --release -p page -- --pictures spotify    only those that begin so, or only its card: spotify-share
 //! It needs a graphics card, ffmpeg and Chrome. `FFMPEG` and `CHROME` say where they are. What the planet wears and hears
 //! in each of them stands here, the words that go over it in `web/pictures`, and how heavy each may be in `sizes.txt`.
 //! Every film is watched for flashes before it counts.
@@ -9,6 +9,7 @@ use std::error::Error;
 use std::fs::{create_dir_all, metadata, read_to_string, remove_file, write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 
 type Done = Result<(), Box<dyn Error>>;
 
@@ -31,15 +32,15 @@ const fn take(name: &'static str, look: [&'static str; 3], sound: &'static str, 
 /// One for every guide, and each in a light of its own.
 const TAKES: [Take; 10] = [
     take("spotify", ["venom", "clean", "none"], "house", 13.0),
-    take("does-spotify", ["candy", "clean", "none"], "After Hours", 40.0),
+    take("does-spotify", ["candy", "clean", "none"], "After Hours", 52.0),
     take("youtube", ["infra", "clean", "melt"], "drum and bass", 12.0),
     take("online", ["oil", "clean", "ghosts"], "house", 21.0),
     take("pc", ["heat", "clean", "none"], "techno", 12.0),
     take("mac", ["silver", "clean", "none"], "Low Tide", 40.0),
     take("wmp", ["acid", "clean", "rainbow"], "house", 13.0),
     take("wallpaper", ["deep", "clean", "none"], "Glasshouse", 40.0),
-    take("tv", ["black", "clean", "tunnel"], "techno", 14.0),
-    take("record", ["gold", "clean", "mandala"], "After Hours", 56.0),
+    take("tv", ["black", "clean", "whirl"], "techno", 14.0),
+    take("record", ["gold", "clean", "none"], "After Hours", 56.0),
 ];
 /// How long a film runs before it begins again, and how long its end takes to become its beginning.
 const LONG: f64 = 8.0;
@@ -48,10 +49,21 @@ const SOFT: f64 = 0.6;
 pub fn take_all(root: &Path, names: &[String]) -> Done {
     let studio = Studio::open(root)?;
     let wanted = |name: &str| names.is_empty() || names.iter().any(|asked| name.starts_with(asked.as_str()));
-    for take in TAKES.iter().filter(|take| wanted(take.name)) {
-        studio.film(take)?;
-        studio.card(take)?;
-    }
+    let left = Mutex::new(TAKES.iter());
+    // Two at a time: one is drawn while the other is packed.
+    let work = || -> Result<(), String> {
+        loop {
+            let next = left.lock().map_err(|error| error.to_string())?.next();
+            let Some(take) = next else { return Ok(()) };
+            let film = if wanted(take.name) { studio.film(take) } else { Ok(()) };
+            let card = |()| if wanted(&format!("{}-share", take.name)) { studio.card(take) } else { Ok(()) };
+            film.and_then(card).map_err(|error| format!("{}: {error}", take.name))?;
+        }
+    };
+    std::thread::scope(|scope| {
+        let hands = [scope.spawn(work), scope.spawn(work)];
+        hands.into_iter().try_for_each(|hand| hand.join().map_err(|_| "a take broke off".to_string())?)
+    })?;
     Ok(())
 }
 
@@ -95,16 +107,18 @@ impl Studio {
 
     /// The planet for a guide: a still picture and a film that has no end, each wide and tall, and the card for sharing.
     fn film(&self, take: &Take) -> Done {
-        for (tail, size, from, still) in [("", "1600x900", take.wide, "1280:720"), ("-tall", "720x900", take.tall, "720:900")] {
+        // The wide one is drawn larger than it is shown, so that its grains stay fine.
+        for (tail, size, from, shown) in [("", "1920x1080", take.wide, "1280:720"), ("-tall", "1080x1350", take.tall, "720:900")] {
             let raw = self.desk.join(format!("{}{tail}.mp4", take.name));
             let (begin, end) = (take.from, take.from + LONG + SOFT);
             self.bench(take, size, from, &["--at", &format!("{begin},{end}"), "--film", text(&raw)?])?;
             let film = format!("public/guide/{}{tail}.mp4", take.name);
-            self.loops(&raw, &film)?;
+            self.loops(&raw, &film, shown)?;
             self.watch(&film)?;
-            // The still picture is the first one of the film, so the film begins without a jump.
+            // The still picture is the first one of the film, so the film begins without a jump. It is taken from what was
+            // drawn, not from what was packed.
             let first = self.desk.join(format!("{}{tail}.png", take.name));
-            self.ffmpeg(&["-i", text(&self.root.join(&film))?, "-frames:v", "1", "-vf", &format!("scale={still}:flags=lanczos"), text(&first)?])?;
+            self.ffmpeg(&["-ss", &SOFT.to_string(), "-i", text(&raw)?, "-frames:v", "1", "-vf", &format!("scale={shown}:flags=lanczos"), text(&first)?])?;
             self.pack(&first, &format!("public/guide/{}{tail}.webp", take.name))?;
         }
         Ok(())
@@ -122,7 +136,7 @@ impl Studio {
         let still = self.desk.join(format!("{}-card.png", take.name));
         self.bench(take, "1920x1080", take.wide, &["--at", &take.from.to_string(), "--out", text(&self.desk.join(format!("{}-card", take.name)))?])?;
         std::fs::rename(self.desk.join(format!("{}-card-{}.png", take.name, take.from)), &still)?;
-        let out = self.desk.join("card.png");
+        let out = self.desk.join(format!("{}-shared.png", take.name));
         let size = if head.chars().count() < 30 {
             "82"
         } else if head.chars().count() < 40 {
@@ -141,8 +155,8 @@ impl Studio {
                 ("{now}", now),
                 ("{size}", size),
                 ("{foot}", foot),
-                ("{top}", "-150"),
-                ("{width}", "1240"),
+                ("{top}", "-112"),
+                ("{width}", "1150"),
                 ("{bottom}", "84"),
             ],
             &out,
@@ -151,13 +165,13 @@ impl Studio {
     }
 
     /// Lets the end of a film become its beginning, and makes it as good as its weight allows.
-    fn loops(&self, raw: &Path, file: &str) -> Done {
+    fn loops(&self, raw: &Path, file: &str, shown: &str) -> Done {
         let (out, most) = (self.root.join(file), self.most(file)?);
         let round = format!(
-            "[0]fps=30,split[a][b];[a]trim=start={SOFT},setpts=PTS-STARTPTS[a];[b]trim=end={SOFT},setpts=PTS-STARTPTS[b];[a][b]xfade=duration={SOFT}:offset={},trim=end={LONG},format=yuv420p",
+            "[0]fps=30,split[a][b];[a]trim=start={SOFT},setpts=PTS-STARTPTS[a];[b]trim=end={SOFT},setpts=PTS-STARTPTS[b];[a][b]xfade=duration={SOFT}:offset={},trim=end={LONG},scale={shown}:flags=lanczos,format=yuv420p",
             LONG - SOFT
         );
-        let log = self.desk.join("passes");
+        let log = self.desk.join(file.replace('/', "-"));
         // The box around the pictures weighs a little as well.
         let mut rate = (most as f64 * 8.0 / LONG * 0.985) as u64;
         for _ in 0..4 {
@@ -180,8 +194,6 @@ impl Studio {
                     "libx264",
                     "-preset",
                     "veryslow",
-                    "-tune",
-                    "grain",
                     "-b:v",
                     &rate_text,
                     "-pass",
@@ -204,7 +216,7 @@ impl Studio {
 
     /// Nothing that is shown may flash, whatever was done to it on the way.
     fn watch(&self, file: &str) -> Done {
-        let raw = self.desk.join("watched.rgb");
+        let raw = self.desk.join(format!("{}-watched.rgb", file.replace('/', "-")));
         // Twice round, so that the place where it begins again is seen as well.
         self.ffmpeg(&[
             "-stream_loop",
@@ -264,9 +276,9 @@ impl Studio {
         let all = [("{root}", self.root.display().to_string().trim_start_matches(r"\\?\").replace('\\', "/"))];
         let text = read_to_string(self.root.join("web/pictures").join(page))?;
         let text = all.iter().map(|(from, to)| (*from, to.as_str())).chain(gaps.iter().copied()).fold(text, |text, (from, to)| text.replace(from, to));
-        let file = self.desk.join(page);
+        let file = out.with_extension("html");
         write(&file, text)?;
-        let own = self.desk.join("chrome");
+        let own = out.with_extension("chrome");
         let address = format!("file:///{}", file.display().to_string().trim_start_matches(r"\\?\").replace('\\', "/"));
         let _ = remove_file(out);
         run(Command::new(&self.chrome)
