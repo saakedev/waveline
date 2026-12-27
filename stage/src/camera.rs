@@ -30,7 +30,7 @@ pub struct Camera {
 
 impl Camera {
     /// One picture, `now` in milliseconds. Says how far the planet lies from where it usually hangs: right, up and nearer.
-    /// `at_once` is for whoever asked their computer for less motion, and the first picture is always there already.
+    /// `at_once` is for a browser that draws only when it is asked to, and the first picture is always there already.
     pub fn fly(&mut self, to: V3, now: f64, at_once: bool) -> V3 {
         let dt = self.last.map(|last| ((now - last) / 1000.0).clamp(0.0, 0.1));
         self.last = Some(now);

@@ -53,7 +53,7 @@ pub enum Panel {
 pub struct Look {
     pub from: [f64; 3],
     pub drums: bool,
-    /// Whoever asked their computer for less motion is taken there without a flight.
+    /// Where every picture has to be asked for, the camera is there without a flight.
     pub at_once: bool,
 }
 

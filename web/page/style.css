@@ -378,9 +378,9 @@ summary { cursor: pointer; color: var(--soft); } details[open] { display: grid; 
 [data-broken] #touch { display: none; }
 #trouble { margin-top: 10px; }
 [data-broken] .window { background: #000 url(./skins/bare.webp) center / cover; }
-/* What moves with the music is what this is about, so it moves for everybody. Nothing else slides or grows. */
+/* The planet is what this is about, so it moves and flies for everybody, and the window it is in goes along. Nothing else slides or grows. */
 @media (prefers-reduced-motion: reduce) {
-  .window, .says, .way, .big, #yours, .spook i::after { transition: none; }
+  .way, .big, #yours, .spook i::after { transition: none; }
   #touch i::after { animation: none; }
   .saake-credit svg { animation-duration: 24s; }
   :is(.way, .big):hover { scale: none !important; }
