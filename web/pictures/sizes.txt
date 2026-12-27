@@ -110,3 +110,5 @@
 27564 web/words/how-music-visualizers-work/hearing.webp
 392332 web/words/how-music-visualizers-work/hearing-tall.mp4
 30290 web/words/how-music-visualizers-work/hearing-tall.webp
+29046 docs/images/get-linux.webp
+15038 docs/images/get-linux-phone.webp
