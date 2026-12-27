@@ -32,7 +32,8 @@ void main() {
   // Where the camera went off and left the scene at the rim, light that ended there would show the rim as a line. There
   // it goes out over a wider way, and by the time, not by the picture.
   vec2 rim = smoothstep(vec2(0.), vec2(.14), from) * smoothstep(vec2(0.), vec2(.14), 1. - from);
-  old *= away > 0. ? pow(rim.x * rim.y, dt * 7.) : edge.x * edge.y;
+  float out_there = rim.x * rim.y > 0. ? pow(rim.x * rim.y, dt * 7.) : 0.;
+  old *= mix(edge.x * edge.y, out_there, away);
   if (hue != 0.) {
     float c = cos(hue * dt), s = sin(hue * dt) * .57735, k = (1. - c) / 3.;
     old = max(vec3(0.), mat3(c + k, k + s, k - s, k - s, c + k, k + s, k + s, k - s, c + k) * old);
