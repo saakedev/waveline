@@ -188,15 +188,22 @@ impl Ask {
                 let heard = greeting(frame, now);
                 drums.lay(frame, now, beats);
                 if reads {
-                    // Eight keys a second, and eleven seconds for a climb, the break and what comes after it.
-                    let next = (now / 125.0) as i64;
-                    if next != pressed {
-                        pressed = next;
-                        lesson.strike((next * 2 % 3) as usize);
+                    // Eleven seconds of eight keys a second with a climb, the break and what comes after it, and then eleven
+                    // of dragging through all the pitches, up in half a second and down again.
+                    let (drags, read) = ((now / 11000.0) as i64 % 2 == 1, now / 1000.0 % 11.0);
+                    let next = (now / if drags { 90.0 } else { 125.0 }) as i64;
+                    let pitch = 1.0 - (now / 500.0 % 2.0 - 1.0).abs();
+                    if std::mem::replace(&mut pressed, next) != next {
+                        if drags {
+                            touch.strike(pitch);
+                        } else {
+                            lesson.strike((next * 2 % 3) as usize);
+                        }
                     }
                     frame.ahead = f64::INFINITY;
-                    let read = now / 1000.0 % 11.0;
-                    lesson.lay(frame, now, (read > 1.0).then_some((read - 1.0) / 4.0).map(|climb| climb.min(1.0)));
+                    lesson.lay(frame, now, (!drags && read > 1.0).then_some((read - 1.0) / 4.0).map(|climb| climb.min(1.0)));
+                    touch.point(drags.then_some(pitch));
+                    touch.lay(frame, now);
                 }
                 if fingers {
                     // Up and down in large steps, so that hardly any ring is struck twice in a row.
