@@ -152,7 +152,8 @@ pub fn put(root: &Path, out: &Path, day: Option<&str>) -> Result<(), Box<dyn Err
     let from = root.join("web/words");
     let day = day.map_or_else(today, String::from);
     let shelf = Shelf::open(&from, &day)?;
-    let style = named(out, "read", "css", &read(from.join("read.css"))?)?;
+    // In the page itself, so that the first words do not wait for a second answer.
+    let style = read_to_string(from.join("read.css"))?.replace('\r', "");
     let script = named(out, "read", "js", &read(from.join("read.js"))?)?;
     // The folder may hold a build of a later day.
     for slug in &shelf.wait {
@@ -412,7 +413,7 @@ fn head(page: &Page, shown: &Page, shelf: &Shelf, style: &str) -> Result<String,
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="./mark.svg" type="image/svg+xml">
 <link rel="preload" href="./fonts/MonaSans.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="./assets/{style}">
+<style>{style}</style>
 <script>{DEVICE}</script>
 <script type="application/ld+json">{facts}</script>
 </head>
