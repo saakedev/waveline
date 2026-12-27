@@ -10,7 +10,7 @@ use super::spotify;
 use super::store::Store;
 use super::told::Told;
 use super::wall::Wall;
-use crate::app::{App, Clipping, Panel, Wish};
+use crate::app::{App, Clipping, Look, Panel, Wish};
 use crate::pad::Pads;
 use crate::theme;
 use crate::ui::{self, Face};
@@ -39,6 +39,8 @@ const DIM: u32 = 3;
 /// Seconds of its own time a stage that only moves when it is asked to goes on for: a struck ring has rung out by then,
 /// and a new skin is on.
 const ASKED: f64 = 1.2;
+/// And for how long once the page sent the camera somewhere else.
+const SENT: f64 = 0.3;
 /// Seconds a skin that does not come is waited for. After that the stage rests all the same.
 const PATIENCE: f64 = 12.0;
 /// What a browser calls whatever draws for it, when that is the processor and not a graphics card.
@@ -77,6 +79,8 @@ struct Shell {
     /// What somebody chose to see and whether they hold it still, and the seconds the stage has been kept going for a
     /// skin that is not there yet.
     chose: Option<([&'static str; 4], bool)>,
+    /// Where the page wanted the camera when that was looked at last.
+    sent: [f64; 3],
     waited: f64,
     /// Nothing is drawn on the sheet.
     clear: bool,
@@ -259,6 +263,7 @@ impl Shell {
             wanted: false,
             asked: 0.0,
             chose: None,
+            sent: [0.0; 3],
             waited: 0.0,
             clear: true,
             dressed: false,
@@ -331,6 +336,14 @@ impl Shell {
             (self.asked, self.waited) = (ASKED, 0.0);
         }
         self.chose = Some(chose);
+        // Once there is a stage it goes along with the page like its picture did before, without the flight, because
+        // every step of one has to be drawn.
+        let look = app.look.get();
+        app.look.set(Look { at_once: true, ..look });
+        if self.lit && look.from != self.sent {
+            self.asked = self.asked.max(SENT);
+        }
+        self.sent = look.from;
         // What was on for that does not belong behind the start, and a skin somebody chose has to be there before it
         // rests. One that does not come is not waited for for ever, and a held picture takes none. Should it come
         // after all, it is shown then.
