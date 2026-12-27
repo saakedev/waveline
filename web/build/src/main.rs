@@ -9,6 +9,7 @@
 //!   `--words`  only the pages to read, into a folder where all the rest is already
 
 mod pictures;
+mod posters;
 mod serve;
 mod words;
 

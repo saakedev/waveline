@@ -61,7 +61,7 @@ fn guides() -> Vec<Pose> {
         pose("scenes", Panel::Look, 0.0),
         pose("skins", Panel::Look, 330.0),
         Pose { source: Source::Device(plugged()[0].clone()), ..pose("inputs", Panel::Hear, 330.0) },
-        pose("switch", Panel::Settings, 190.0),
+        pose("switch", Panel::Settings, 0.0),
         Pose { wall: true, note: Some("Drag that window to your TV, then press F in it to fill the screen."), ..pose("window", Panel::Settings, 9000.0) },
         Pose { ask: Some(Ask::Dark(None)), ..pose("warning", Panel::None, 0.0) },
     ]

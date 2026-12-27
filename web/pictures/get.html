@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><style>
+@font-face { font-family: 'Mona Sans'; src: url('file:///{root}/app/fonts/MonaSans.ttf'); font-weight: 200 900; font-stretch: 75% 125%; }
+* { margin: 0; box-sizing: border-box; }
+/* A way to get it, on the README: the planet whole, and what is to be done beside it. */
+body { width: 800px; height: 430px; overflow: hidden; background: #000; color: #fff8ee; font-family: 'Mona Sans'; position: relative; }
+.planet { position: absolute; right: -92px; top: -14px; height: 424px; }
+.shade { position: absolute; inset: 0; background: linear-gradient(to right, #000 26%, transparent 62%); }
+.icon { position: absolute; left: 40px; top: 40px; width: 58px; height: 58px; }
+h1 { position: absolute; left: 36px; bottom: 128px; font-size: 84px; font-weight: 600; font-stretch: 116%; letter-spacing: -.05em; line-height: 1; }
+p { position: absolute; left: 40px; bottom: 38px; display: flex; align-items: center; gap: 26px; font-size: 29px; font-weight: 480; }
+b { padding: 15px 30px 17px; border-radius: 40px; background: #fff8ee; color: #161211; font-weight: 640; font-stretch: 106%; letter-spacing: -.01em; }
+</style><img class="planet" src="file:///{picture}"><i class="shade"></i><img class="icon" src="file:///{root}/web/pictures/icons/{icon}.svg"><h1>{name}</h1><p><b>{does}</b>{fine}</p>

@@ -52,13 +52,45 @@ pub fn check(folder: &Path) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// Takes a picture of the page once it draws and `script` has had a few seconds to settle, in a window of so many points.
+pub fn picture(folder: &Path, script: &str, [wide, high]: [u32; 2], out: &Path) -> Result<(), Box<dyn Error>> {
+    let more = format!(
+        r#"<script type="module">
+const look = setInterval(() => {{
+  if (!document.documentElement.hasAttribute('data-lit')) return;
+  clearInterval(look);
+  {script}
+  setTimeout(() => fetch('lit'), 5000);
+}}, 100);
+</script><img src="wait" alt="" hidden>"#
+    );
+    *LIT.0.lock().map_err(|error| error.to_string())? = false;
+    let door = TcpListener::bind(("127.0.0.1", 0))?;
+    let address = format!("http://{}/", door.local_addr()?);
+    let folder = folder.to_path_buf();
+    spawn(move || stand(&door, &folder, &more));
+    let chrome = std::env::var("CHROME").unwrap_or_else(|_| "google-chrome".into());
+    let own = std::env::temp_dir().join(format!("waveline-picture-{}", std::process::id()));
+    let _ = std::fs::remove_file(out);
+    Command::new(chrome)
+        .args(["--headless=new", "--mute-audio", "--no-first-run", "--hide-scrollbars", "--force-device-scale-factor=2", "--timeout=120000"])
+        .args([format!("--user-data-dir={}", own.display()), format!("--window-size={wide},{high}"), format!("--screenshot={}", out.display()), address])
+        .output()?;
+    let _ = std::fs::remove_dir_all(own);
+    if out.exists() && LIT.0.lock().is_ok_and(|lit| *lit) {
+        Ok(())
+    } else {
+        Err("the page drew nothing to take a picture of".into())
+    }
+}
+
 /// `more` goes at the end of the page itself.
-fn stand(door: &TcpListener, folder: &Path, more: &'static str) {
+fn stand(door: &TcpListener, folder: &Path, more: &str) {
     for guest in door.incoming().flatten() {
-        let folder = folder.to_path_buf();
+        let (folder, more) = (folder.to_path_buf(), more.to_string());
         spawn(move || {
             // Whoever hangs up in the middle has gone somewhere else.
-            let _ = answer(&guest, &folder, more);
+            let _ = answer(&guest, &folder, &more);
         });
     }
 }
