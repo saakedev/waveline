@@ -17,8 +17,8 @@ use std::time::Instant;
 /// How long it runs before the picture is taken, so that the line of the song is full and everything has arrived.
 const SECONDS: f64 = 9.0;
 const PICTURES: f64 = 60.0;
-/// What a song of Waveline's own is called and how long it runs. No name of anybody else's.
-const SONG: (&str, &str, f64) = ("After Hours", "Saake", 214.0);
+/// What a song of Waveline's own is called and how long it runs. As it is said in the app.
+const SONG: (&str, &str, f64) = ("After Hours", "Waveline", 214.0);
 
 struct Pose {
     name: &'static str,
@@ -73,7 +73,7 @@ fn shoot(pose: &Pose, [wide, high]: [f32; 2], dots: f32) -> Result<image::RgbaIm
     let (title, artist, seconds) = SONG;
     let mut song = Song::made_up(&format!("{title}/{artist}/{seconds}")).ok_or("no song")?;
     (song.cover, song.position, song.since) = (None, 73.0, Instant::now());
-    app.pose(pose.source.clone(), Some(song).filter(|_| !pose.source.comes_in()), players(), plugged());
+    app.pose(pose.source.clone(), (!pose.source.comes_in()).then_some(song), players(), plugged());
     app.panel = pose.panel;
     app.home.small = pose.small;
     app.home.keys = [true; 2];
