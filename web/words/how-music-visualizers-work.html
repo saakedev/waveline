@@ -97,7 +97,7 @@ try {
 
   // Where the page is open, and how much of that is in the window right now.
   const places = [...document.querySelectorAll('.sky, .gap')];
-  let was = null, last = 0, clock = 0, drawn = 0, rung = 0;
+  let was = null, last = 0, clock = 0, drawn = 0, rung = 0, due = false;
   const step = now => {
     requestAnimationFrame(step);
     const wide = innerWidth, high = innerHeight, took = Math.min(now - last, 100);
@@ -118,8 +118,10 @@ try {
     planet.point(kind === 'pitch' ? pitch() : -1);
     // The build-up goes as far as somebody has read, and there is some way left after it has let go.
     const far = kind === 'fall' ? Math.max(0, Math.min(1, (high * .35 - here.at.top) / ((here.at.height - high * .65) * .72))) : -1;
-    planet.build(far);
-    if (kind === 'fall') { const say = far >= 1 ? says.dataset.says : says.dataset.first ??= says.textContent; if (says.textContent !== say) says.textContent = say; }
+    // Whoever reads fast gets the drop all the same, wherever they are by then.
+    due = far >= 1 || (due && kind !== 'fall' && !planet.fell());
+    planet.build(due ? 1 : far);
+    if (kind === 'fall') { const say = far >= 1 && planet.fell() ? says.dataset.says : says.dataset.first ??= says.textContent; if (says.textContent !== say) says.textContent = say; }
     was = here.place;
     clock += took;
     const sharp = Math.min(devicePixelRatio, 2);
@@ -167,6 +169,8 @@ try {
     // A finger strikes when it comes down, a key of the keyboard when it is pressed.
     key.addEventListener('pointerdown', event => { if (event.button === 0) hit(key); });
     key.addEventListener('click', event => { if (event.detail === 0) hit(key); });
+    // On some phones nothing may sound before the finger is up again. What was struck is heard then.
+    key.addEventListener('pointerup', () => sound?.resume());
   }
 } catch (why) {
   console.info('The film plays instead:', why);

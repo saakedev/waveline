@@ -164,7 +164,15 @@ pub fn put(root: &Path, out: &Path, day: Option<&str>, planet: impl FnOnce() -> 
     // In the page itself, so that the first words do not wait for a second answer.
     let style = read_to_string(from.join("read.css"))?.replace('\r', "");
     let script = named(out, "read", "js", &read(from.join("read.js"))?)?;
-    // The folder may hold a build of a later day.
+    // The folder may hold a build of a later day, or an older program.
+    let asks = |file: &str| shelf.pages.iter().any(|page| page.part("script").contains(file));
+    for entry in read_dir(out.join("assets")).into_iter().flatten() {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("planet-") && (name.ends_with(".js") || name.ends_with(".wasm")) && !asks(&name) {
+            remove_file(entry.path())?;
+        }
+    }
     for slug in &shelf.wait {
         let _ = remove_file(out.join(format!("{slug}.html")));
         for entry in read_dir(from.join(slug)).into_iter().flatten() {
@@ -690,12 +698,16 @@ mod tests {
 
         put(&root, &out, Some("2031-02-02"), none).unwrap();
         assert!(!all(&out).to_lowercase().contains("quokka"));
-        put(&root, &out, Some("2031-02-03"), || Ok(["./assets/quokka.js".into(), "./assets/quokka.wasm".into()])).unwrap();
+        let made = || {
+            write(out.join("assets/planet-quokka.js"), "a program")?;
+            Ok(["./assets/planet-quokka.js".into(), "./assets/planet-quokka.wasm".into()])
+        };
+        put(&root, &out, Some("2031-02-03"), made).unwrap();
         for file in ["quokka.html", "blog.html", "sitemap.xml", "llms.txt"] {
             assert!(read_to_string(out.join(file)).unwrap().to_lowercase().contains("quokka"), "{file}");
         }
         assert!(out.join("guide/quokka.webp").exists());
-        assert!(read_to_string(out.join("quokka.html")).unwrap().contains("./assets/quokka.js"));
+        assert!(read_to_string(out.join("quokka.html")).unwrap().contains("./assets/planet-quokka.js") && out.join("assets/planet-quokka.js").exists());
         // Built once more into the same folder, for a day before, it is gone again.
         put(&root, &out, Some("2031-02-02"), none).unwrap();
         assert!(!all(&out).to_lowercase().contains("quokka"));

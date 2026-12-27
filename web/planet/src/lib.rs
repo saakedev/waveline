@@ -79,6 +79,11 @@ impl Planet {
         self.asked.borrow_mut().build = (climb >= 0.0).then_some(climb.min(1.0));
     }
 
+    /// Whether it has let go.
+    pub fn fell(&self) -> bool {
+        self.asked.borrow().lesson.fell()
+    }
+
     /// A kick, a hat or a bass note, in this order.
     pub fn strike(&self, what: usize) {
         self.asked.borrow_mut().lesson.strike(what);
