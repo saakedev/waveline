@@ -10,7 +10,7 @@ One run makes the downloads for Windows, the Mac and Linux together. Nobody gets
 4. **Look at the draft.** All six files are there, the notes read well, and the app for Windows opens.
 5. **Publish.** `.github/release.sh publish` asks once more. **Only the maintainer does this.** Every Waveline for Windows updates itself within a day, and that cannot be taken back.
 
-A tag does step 3 as well: `git tag v1.6 && git push origin v1.6`.
+A tag does step 3 as well: `git tag v1.6 && git push origin v1.6`. Publishing makes the tag too when there is none yet, and its run then sees that the version is out and does nothing.
 
 ## Trying a branch
 
