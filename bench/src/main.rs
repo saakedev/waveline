@@ -359,6 +359,10 @@ static MEMORY: hear::Counting = hear::Counting;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // A value comes after its flag. Written with a = it would be passed over without a word.
+    if let Some(arg) = args.iter().find(|arg| arg.starts_with("--") && arg.contains('=')) {
+        return Err(format!("{arg}: put a space where the = is").into());
+    }
     if args.first().is_some_and(|arg| arg == "teach") {
         return hear::teach::run(&args[1..]);
     }
