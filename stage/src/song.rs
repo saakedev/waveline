@@ -116,6 +116,34 @@ impl Touch {
     }
 }
 
+/// Drums nobody hears, laid over what a start screen moves to by itself, for the place where it tells what they do: a slow
+/// kick, so that every wave can be followed on its way round, and a hat between two of them.
+#[derive(Default)]
+pub struct Drums {
+    /// How much of them there is, so that they come and go without a jump.
+    up: f64,
+    last: Option<f64>,
+}
+
+impl Drums {
+    pub fn lay(&mut self, frame: &mut Frame, now: f64, on: bool) {
+        const BAR: f64 = 2.8;
+        let dt = ((now - self.last.replace(now).unwrap_or(now)) / 1000.0).clamp(0.0, 0.1);
+        self.up += (if on { 1.0 } else { 0.0 } - self.up) * (1.0 - (-dt / 0.35).exp());
+        if self.up < 0.01 {
+            return;
+        }
+        let since = |from: f64| (now / 1000.0 - from * BAR).rem_euclid(BAR);
+        let (kick, hat) = ((-since(0.0).min(since(0.5)) * 4.0).exp(), (-since(0.25).min(since(0.75)) * 7.0).exp() * 0.8);
+        for (i, value) in frame.spectrum.iter_mut().enumerate() {
+            let at = |centre: f64, wide: f64| (-((i as f64 - centre) / wide).powi(2)).exp();
+            *value = (f64::from(*value) + self.up * (kick * 0.45 * at(3.0, 4.0) + hat * 0.25 * at(57.0, 5.0))).min(1.0) as f32;
+        }
+        (frame.hits.low, frame.hits.high) = (frame.hits.low.max(kick * self.up), frame.hits.high.max(hat * self.up));
+        frame.kick = frame.kick.max(kick * self.up * 0.6);
+    }
+}
+
 pub fn song() -> impl FnMut(&mut Frame, f64) -> bool {
     let (mut last, mut beats) = (-1.0, 0);
     move |frame, now| {
@@ -199,6 +227,29 @@ mod tests {
         }
         // But it does move.
         assert!(high - low > 0.05, "{low} {high}");
+    }
+
+    #[test]
+    fn drums_come_and_go_and_throw_a_wave_each() {
+        for pictures in [60.0, 180.0] {
+            let (mut greets, mut drums, mut body, mut frame) = (greeting(), Drums::default(), crate::body::Body::default(), Frame::default());
+            (frame.dt, frame.signal) = (1.0 / pictures, true);
+            let (mut low, mut was) = (vec![], None::<f32>);
+            for picture in 1..=(20.0 * pictures) as usize {
+                let t = picture as f64 / pictures;
+                greets(&mut frame, t * 1000.0);
+                drums.lay(&mut frame, t * 1000.0, (4.0..12.0).contains(&t));
+                body.read(&frame);
+                low.extend(body.waves.iter().filter(|wave| wave.wide == 1.0 && wave.ago > 0.0 && wave.ago < 1.5 / pictures).map(|_| t));
+                // They leave as softly as they came.
+                if t > 12.0 {
+                    assert!(was.is_none_or(|was| frame.spectrum[3] - was < 0.3), "a jump at {t}");
+                }
+                was = Some(frame.spectrum[3]);
+            }
+            // Every 1.4 seconds while they are on, and a last one while they leave at most.
+            assert!((5..=7).contains(&low.len()) && low[0] > 4.0 && low.last().is_some_and(|last| *last < 13.0), "{low:?} at {pictures}");
+        }
     }
 
     #[test]

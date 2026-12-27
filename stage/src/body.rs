@@ -7,7 +7,7 @@ use crate::frame::{ease, Frame};
 use crate::math::{add, cross, normal, times, toward, V3, V4};
 
 /// Seconds in one step.
-const STEP: f64 = 1.0 / 240.0;
+pub const STEP: f64 = 1.0 / 240.0;
 /// So many waves are on the ground at once, and so many clouds of dust in the air.
 pub const WAVES: usize = 8;
 pub const CLOUDS: usize = 10;
@@ -25,7 +25,7 @@ pub struct Swing {
 
 impl Swing {
     /// `often` is how many times a second it would swing for ever, `rub` how soon it stops, 1 for no overshooting.
-    fn step(&mut self, aim: f64, often: f64, rub: f64) {
+    pub fn step(&mut self, aim: f64, often: f64, rub: f64) {
         let pull = std::f64::consts::TAU * often;
         self.speed += ((aim - self.at) * pull * pull - self.speed * 2.0 * rub * pull) * STEP;
         self.at += self.speed * STEP;

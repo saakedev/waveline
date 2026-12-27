@@ -10,9 +10,10 @@ use crate::playing::{Cover, Press, Song};
 use crate::songs::Songs;
 use crate::sound::{Device, Player, Source, State, Trouble, RATE};
 use crate::COMPUTER;
+use stage::camera::Camera;
 use stage::lights::Stops;
 use stage::skins::Skin;
-use stage::song::Touch;
+use stage::song::{Drums, Touch};
 use stage::{Engine, Frame};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -45,6 +46,15 @@ pub enum Panel {
     /// Choosing something from Spotify, which only the page can play itself.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     Music,
+}
+
+/// Where the start looks at the planet from, and whether drums that nobody hears run over it there.
+#[derive(Clone, Copy, Default)]
+pub struct Look {
+    pub from: [f64; 3],
+    pub drums: bool,
+    /// Whoever asked their computer for less motion is taken there without a flight.
+    pub at_once: bool,
 }
 
 /// A question that has to be answered before anything else.
@@ -189,6 +199,8 @@ pub struct App {
     live: Rc<Cell<bool>>,
     /// Nothing is on and somebody looks at the start: the stage moves to a song nobody hears.
     pub ghost: Rc<Cell<bool>>,
+    /// Where it is looked at from meanwhile. Once music is on, it hangs where it always did.
+    pub look: Rc<Cell<Look>>,
     /// Whoever plays the planet by hand meanwhile.
     pub touch: Rc<RefCell<Touch>>,
     hearing: Rc<RefCell<Feeler>>,
@@ -237,6 +249,7 @@ impl App {
             store,
             live: Rc::default(),
             ghost: Rc::default(),
+            look: Rc::default(),
             touch: Rc::default(),
             hearing: Rc::new(RefCell::new(Feeler::new(f64::from(RATE)))),
             frame: Frame::default(),
@@ -274,7 +287,10 @@ impl App {
         let (live, hearing, sound, ahead) = (self.live.clone(), self.hearing.clone(), self.ear.share(), self.ahead.clone());
         let mut tail = Tail::new(LONGEST * 4);
         let (ghost, touch, mut greeting) = (self.ghost.clone(), self.touch.clone(), stage::song::greeting());
+        let (look, mut camera, mut drums) = (self.look.clone(), Camera::default(), Drums::default());
         move |frame, now| {
+            let look = if live.get() || !ghost.get() { Look { at_once: look.get().at_once, ..Look::default() } } else { look.get() };
+            frame.view = camera.fly(look.from, now, look.at_once);
             if live.get() {
                 tail.catch_up(&sound.lock().unwrap_or_else(PoisonError::into_inner));
                 hearing.borrow_mut().read(&tail, frame, now);
@@ -284,6 +300,7 @@ impl App {
                 return live.get();
             }
             let greets = greeting(frame, now);
+            drums.lay(frame, now, look.drums);
             touch.borrow_mut().lay(frame, now);
             greets
         }
