@@ -21,6 +21,7 @@
 //! `hear` instead of a scene measures how well the music is heard, without drawing anything: see `hear.rs`.
 //! `teach` works out anew how the hearing tells drums and notes apart: see `hear/teach.rs`.
 //! `--plays house` plays real sound through the real hearing instead: a piece of `hear/sounds.rs`, a demo or a file.
+//! `--wear loom` dresses it in a skin, instead of `--light`, `--texture` and `--trail` one by one.
 //! `--pace 10` takes ten pictures for a second of the song instead of sixty, where every picture takes long.
 
 mod flash;
@@ -440,10 +441,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         let numbers = place.split(',').map(str::parse).collect::<Result<Vec<f64>, _>>()?;
         numbers.try_into().map_err(|_| format!("{place} is no place: it takes three numbers").into())
     };
+    let worn = flag("--wear", "bare");
+    let worn = SKINS.iter().find(|skin| skin.id == worn).ok_or_else(|| format!("there is no skin {worn}"))?;
     let mut ask = Ask {
-        light: flag("--light", "heat"),
-        trail: flag("--trail", "none"),
-        texture: flag("--texture", "clean"),
+        light: flag("--light", worn.light),
+        trail: flag("--trail", worn.trail),
+        texture: flag("--texture", worn.texture),
         at: flag("--at", "4,9,15.5,19.9,23,27.6,28.15,29.2,32,34.1,37,39.8").split(',').map(str::parse).collect::<Result<_, _>>()?,
         size: (width.parse()?, height.parse()?),
         out: flag("--out", &scene),
