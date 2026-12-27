@@ -24,7 +24,7 @@ jobs:
           # GitHub keeps ten gigabytes. A branch reads what main wrote down and writes nothing itself.
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test -p studio -p stage -p page
-      - run: cargo clippy -p web -p work --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo clippy -p web -p work -p planet --target wasm32-unknown-unknown -- -D warnings
       - name: Open it in Chrome and look whether it draws
         run: cargo run -p page -- --quick --check
         env:

@@ -1,0 +1,175 @@
+kind: story
+title: How music visualizers work, from sound to light | Waveline
+description: Explore 64 frequency bands, see how a beat moves about 174,000 grains of light and find out why the same song can look different in a file and a live stream.
+head: How music visualizers work
+crumb: Sound to light
+lead: A bass note can push a whole planet out of place. A single drum hit can knock dust off it. How does the picture know the difference?
+key: hearing
+now: #8ff0c0
+alt: Waveline’s planet in green and violet light, with one wide ring of grains around it.
+day: 2026-12-29
+changed: 2026-12-29
+
+== style
+/* The planet itself instead of a film, behind everything. Between the chapters the page is open, and there it can be played. */
+#stage { position: fixed; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s; pointer-events: none; }
+[data-live=on] #stage { opacity: 1; }
+[data-live=on] .planet { opacity: 0; transition: opacity .9s .5s; }
+.gap { height: 74svh; padding: 0 var(--edge); }
+.gap::before, .gap::after { content: ''; position: absolute; left: 0; right: 0; height: 56px; pointer-events: none; }
+.read { position: relative; }
+.read > .gap { display: flex; flex-direction: column; justify-content: flex-end; position: relative; padding-block: 0 26px; background: none; }
+.gap::before { top: 0; background: linear-gradient(#000, transparent); }
+.gap::after { bottom: 0; background: linear-gradient(to top, #000, transparent); }
+.gap.long { height: 190svh; }
+.gap + section::before { background: none !important; margin: 0 !important; }
+/* What can be pressed is only there once the planet is. Without it the film shows, and nothing asks to be pressed. */
+.hand { position: relative; z-index: 1; opacity: 0; visibility: hidden; transition: opacity .5s; }
+[data-live=on] .hand { opacity: 1; visibility: visible; }
+.long .hand { position: sticky; bottom: 26px; }
+html:not([data-live]) .gap { height: var(--sky); }
+html:not([data-live]) .gap .hand { display: none; }
+.read .hand p, .hand label { font-size: 18px; line-height: 1.45; color: var(--white); text-shadow: 0 0 14px #000, 0 0 5px #000; }
+.keys { display: flex; flex-wrap: wrap; gap: 0 .5em; margin-top: 2px; font-size: clamp(38px, 4.8vw, 92px); font-weight: 570; font-stretch: 114%; letter-spacing: -.04em; line-height: 1; }
+.keys button { min-height: 44px; padding: .14em 0; transform-origin: 0 100%; transition: color .5s, scale .6s cubic-bezier(.2, .8, .2, 1); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.keys button:is(:hover, [data-hit]) { color: var(--now); }
+.keys button[data-hit] { scale: 1.05; transition: none; }
+.band { display: grid; width: min(760px, 100%); }
+.band output { font-size: clamp(34px, 4.2vw, 80px); font-weight: 570; font-stretch: 112%; letter-spacing: -.04em; line-height: 1.12; font-variant-numeric: tabular-nums; }
+.band input { appearance: none; width: 100%; height: 44px; margin: 0; background: none; cursor: grab; touch-action: pan-y; }
+.band input:active { cursor: grabbing; }
+.band input::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; background: rgb(255 248 238 / .4); }
+.band input::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; margin-top: -12.5px; border-radius: 50%; background: var(--white); }
+.band input::-moz-range-track { height: 3px; border-radius: 3px; background: rgb(255 248 238 / .4); }
+.band input::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--white); }
+@media (max-width: 820px) { .keys { font-size: 10vw; gap: 0 .36em; } .gap.long { height: 170svh; } }
+@media (prefers-reduced-motion: reduce) { .keys button[data-hit] { scale: none; } }
+
+== read
+<section>
+  <h2>Start with a single note</h2>
+  <p>Imagine drawing the movement of a speaker cone as a line. For a low, steady tone the line goes up and down slowly. A higher tone puts more wiggles into the same second. Play both at once and the line gets hard to read.</p>
+  <p>A visualizer can draw that line directly. It’s called a waveform. To make different parts of the picture react to different pitches, it helps to ask a second question. How much of each frequency is in that tangle?</p>
+  <p>A Fourier transform turns a short stretch of the line into a spectrum, a set of strengths at different frequencies. A low note and a high note can now move two parts of the picture independently.</p>
+</section>
+<section class="gap" data-hang="pitch"><div class="hand band"><label for="band">Drag it. The planet rises where that pitch lives.</label><output for="band">273 to 300 Hz</output><input id="band" type="range" min="1" max="64" value="22" aria-describedby="band-says"><span id="band-says" hidden>64 bands from 40 to 14,000 Hz</span></div></section>
+<section>
+  <h2>Find a pitch in the picture</h2>
+  <p>Waveline groups the spectrum into 64 bands from 40 to 14,000 Hz, and every band is a circle around the planet. Low notes live at the bottom, high ones at the top.</p>
+  <p>A band near the bottom spans just a few hertz. A band near the top can span over a thousand. Each step multiplies the frequency by the same amount. That gives the low end room to move.</p>
+  <p>There’s another small adjustment. The upper bands get a boost of 3.5 decibels per octave. Without it, a bright hi-hat can disappear beside a much louder kick drum.</p>
+</section>
+<section class="gap" data-hang="hits"><div class="hand"><p>Press one and look at the ground.</p><div class="keys"><button type="button" data-hits="0">Kick</button><button type="button" data-hits="1">Hi-hat</button><button type="button" data-hits="2">Bass</button></div></div></section>
+<section>
+  <h2>A note lasts. A hit starts.</h2>
+  <p>Hold a low note and the bass can stay strong for several seconds. It would look odd if the whole scene exploded throughout that note. A useful beat signal needs a beginning and a way to fade.</p>
+  <p>So the planet treats them as different things. A note holds up its circle for as long as it sounds. A kick runs over the ground as a wave, once. A hi-hat throws up a little dust, and a bass note gives the whole planet a push. All of it is made of about 174,000 grains on a large screen.</p>
+  <p>Try a song with a long bass line and a short snare. Watch the surface during one pass and the ring during the next. Notice which movement survives between hits.</p>
+</section>
+<section class="gap long" data-hang="fall"><div class="hand"><p aria-live="polite" data-says="That was the drop.">Keep scrolling. It builds up, and then it lets go.</p></div></section>
+<section>
+  <h2>Can it see a drop coming?</h2>
+  <p>A microphone gets the present, one moment at a time. A player with a file has a small advantage. Waveline can read ahead through that file while the song plays. It looks for changes that let the stage build up to a drop.</p>
+  <p>For a fair comparison, <a href="./#ground">open a song file</a> you own, then play the same recording in a separate tab and share the tab audio. Keep the same scene. Look just before the loudest section, where the two inputs give the visualizer different information.</p>
+  <p>For the details, read <a href="https://github.com/saakedev/waveline/blob/main/studio/src/feel/mod.rs">how the sound is heard</a>, <a href="https://github.com/saakedev/waveline/blob/main/stage/src/body.rs">what weight does to the planet</a> and <a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API/Visualizations_with_Web_Audio_API">MDN’s waveform and frequency examples</a>.</p>
+</section>
+
+== script
+<script>document.documentElement.dataset.live = 'soon';</script>
+<script type="module">
+// The planet of this story is the real one, drawn here. Where it can't be, the film of it plays as on every other page.
+const page = document.documentElement, calm = matchMedia('(prefers-reduced-motion: reduce)'), canvas = document.createElement('canvas');
+canvas.id = 'stage';
+canvas.setAttribute('aria-hidden', 'true');
+document.querySelector('.planet').before(canvas);
+const film = () => { delete page.dataset.live; canvas.remove(); dispatchEvent(new Event('film')); };
+
+const band = document.getElementById('band'), hertz = band.parentElement.querySelector('output'), says = document.querySelector('[data-says]');
+const edge = n => Math.round(40 * 350 ** (n / 64)).toLocaleString('en');
+const tell = () => { hertz.textContent = `${edge(band.value - 1)} to ${edge(+band.value)} Hz`; band.setAttribute('aria-valuetext', hertz.textContent); };
+const pitch = () => (band.value - .5) / 64;
+tell();
+
+try {
+  const { default: open, Planet } = await import('{planet}');
+  await open({ module_or_path: new URL('{program}', location) });
+  const planet = new Planet(canvas, 'aurora', 'none', calm.matches);
+
+  // Where the page is open, and how much of that is in the window right now.
+  const places = [...document.querySelectorAll('.sky, .gap')];
+  let was = null, last = 0, clock = 0, drawn = 0, rung = 0;
+  const step = now => {
+    requestAnimationFrame(step);
+    const wide = innerWidth, high = innerHeight, took = Math.min(now - last, 100);
+    last = now;
+    let here = null, most = 0;
+    for (const place of places) {
+      const at = place.getBoundingClientRect(), hand = place.querySelector('.hand')?.offsetHeight ?? 0;
+      const top = Math.max(at.top, 0), foot = Math.min(at.bottom, high), room = foot - top;
+      if (room > most) [here, most] = [{ place, at, top, foot: foot - (hand ? hand + 26 : 0) }, room];
+    }
+    // Under the words it rests, and nothing is drawn.
+    if (!here || most < 8 || document.hidden) { was = null; return; }
+    // It hangs in the middle of what is open, whole. Where only a slit is left it does not shrink any more, it goes behind the words.
+    const least = Math.min(high * .34, 300), top = here.top > 0 ? here.top : Math.min(0, here.foot - least), foot = Math.max(here.foot, top + least);
+    const size = Math.min((foot - top) * .5, wide * .36) / high;
+    planet.hang(.5, (top + (foot - top) * .53) / high, size, wide, high, was === null);
+    const kind = here.place.dataset.hang;
+    planet.point(kind === 'pitch' ? pitch() : -1);
+    // The build-up goes as far as somebody has read, and there is some way left after it has let go.
+    const far = kind === 'fall' ? Math.max(0, Math.min(1, (high * .35 - here.at.top) / ((here.at.height - high * .65) * .72))) : -1;
+    planet.build(far);
+    if (kind === 'fall') { const say = far >= 1 ? says.dataset.says : says.dataset.first ??= says.textContent; if (says.textContent !== say) says.textContent = say; }
+    was = here.place;
+    clock += took;
+    const sharp = Math.min(devicePixelRatio, 2);
+    planet.draw(clock, wide * sharp, high * sharp);
+    if (++drawn === 3) page.dataset.live = 'on';
+  };
+  canvas.addEventListener('webglcontextlost', film);
+  requestAnimationFrame(now => { last = now; step(now); });
+
+  band.addEventListener('input', () => { tell(); if (clock - rung > 90) { rung = clock; planet.ring(pitch()); } });
+
+  // The sounds are made here and now, so that no recording is needed.
+  let sound, noise;
+  const hear = what => {
+    sound ??= new AudioContext();
+    sound.resume();
+    if (!noise) {
+      noise = sound.createBuffer(1, sound.sampleRate, sound.sampleRate);
+      noise.getChannelData(0).forEach((_, i, all) => { all[i] = Math.random() * 2 - 1; });
+    }
+    const t = sound.currentTime + .005, out = sound.createGain();
+    out.connect(sound.destination);
+    const fade = (from, long) => { out.gain.setValueAtTime(from, t); out.gain.exponentialRampToValueAtTime(.0008, t + long); };
+    const tone = (type, from, to, long, by = out) => {
+      const one = sound.createOscillator();
+      one.type = type;
+      one.frequency.setValueAtTime(from, t);
+      if (to) one.frequency.exponentialRampToValueAtTime(to, t + .09);
+      one.connect(by);
+      one.start(t);
+      one.stop(t + long);
+    };
+    const through = (type, at) => { const one = sound.createBiquadFilter(); one.type = type; one.frequency.value = at; one.connect(out); return one; };
+    if (what === 0) { fade(.8, .42); tone('sine', 150, 46, .42); }
+    if (what === 1) { fade(.2, .07); const one = sound.createBufferSource(); one.buffer = noise; one.connect(through('highpass', 7800)); one.start(t); one.stop(t + .07); }
+    if (what === 2) { fade(.4, .8); tone('sawtooth', 55, 0, .8, through('lowpass', 340)); tone('sine', 55, 0, .8); }
+  };
+  const hit = key => {
+    planet.strike(+key.dataset.hits);
+    hear(+key.dataset.hits);
+    key.setAttribute('data-hit', '');
+    setTimeout(() => key.removeAttribute('data-hit'), 90);
+  };
+  for (const key of document.querySelectorAll('[data-hits]')) {
+    // A finger strikes when it comes down, a key of the keyboard when it is pressed.
+    key.addEventListener('pointerdown', event => { if (event.button === 0) hit(key); });
+    key.addEventListener('click', event => { if (event.detail === 0) hit(key); });
+  }
+} catch (why) {
+  console.info('The film plays instead:', why);
+  film();
+}
+</script>

@@ -6,7 +6,7 @@
 //! Every film is watched for flashes before it counts.
 
 use std::error::Error;
-use std::fs::{create_dir_all, metadata, read_to_string, remove_file, write};
+use std::fs::{copy, create_dir_all, metadata, read_to_string, remove_file, write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -19,6 +19,8 @@ struct Take {
     look: [&'static str; 3],
     sound: &'static str,
     from: f64,
+    /// The folder its pictures belong in.
+    to: &'static str,
     /// Where it is looked at from, in a wide picture and in a tall one.
     wide: &'static str,
     tall: &'static str,
@@ -27,10 +29,10 @@ struct Take {
 const WIDE: &str = "0,.09,-.86";
 const TALL: &str = "0,.03,-1.38";
 const fn take(name: &'static str, look: [&'static str; 3], sound: &'static str, from: f64) -> Take {
-    Take { name, look, sound, from, wide: WIDE, tall: TALL }
+    Take { name, look, sound, from, to: "public/guide", wide: WIDE, tall: TALL }
 }
 /// One for every guide, and each in a light of its own.
-const TAKES: [Take; 10] = [
+const TAKES: [Take; 11] = [
     take("spotify", ["venom", "clean", "none"], "house", 13.0),
     take("does-spotify", ["candy", "clean", "none"], "After Hours", 52.0),
     take("youtube", ["infra", "clean", "melt"], "drum and bass", 12.0),
@@ -41,6 +43,8 @@ const TAKES: [Take; 10] = [
     take("wallpaper", ["deep", "clean", "none"], "Glasshouse", 40.0),
     take("tv", ["black", "clean", "whirl"], "techno", 14.0),
     take("record", ["gold", "clean", "none"], "After Hours", 56.0),
+    // The pictures of a story lie beside its words, so that they are not there before its day.
+    Take { to: "web/words/how-music-visualizers-work", ..take("hearing", ["aurora", "clean", "none"], "house", 13.0) },
 ];
 /// How long a film runs before it begins again, and how long its end takes to become its beginning.
 const LONG: f64 = 8.0;
@@ -112,14 +116,15 @@ impl Studio {
             let raw = self.desk.join(format!("{}{tail}.mp4", take.name));
             let (begin, end) = (take.from, take.from + LONG + SOFT);
             self.bench(take, size, from, &["--at", &format!("{begin},{end}"), "--film", text(&raw)?])?;
-            let film = format!("public/guide/{}{tail}.mp4", take.name);
-            self.loops(&raw, &film, shown)?;
-            self.watch(&film)?;
+            let film = format!("{}/{}{tail}.mp4", take.to, take.name);
+            let made = self.loops(&raw, &film, shown)?;
+            self.watch(&made, &film)?;
+            self.keep(&made, &film)?;
             // The still picture is the first one of the film, so the film begins without a jump. It is taken from what was
             // drawn, not from what was packed.
             let first = self.desk.join(format!("{}{tail}.png", take.name));
             self.ffmpeg(&["-ss", &SOFT.to_string(), "-i", text(&raw)?, "-frames:v", "1", "-vf", &format!("scale={shown}:flags=lanczos"), text(&first)?])?;
-            self.pack(&first, &format!("public/guide/{}{tail}.webp", take.name))?;
+            self.pack(&first, &format!("{}/{}{tail}.webp", take.to, take.name))?;
         }
         Ok(())
     }
@@ -164,9 +169,21 @@ impl Studio {
         self.pack(&out, &file)
     }
 
+    /// Where something is made before it is known to be good, so that what is there already stays until then.
+    fn made(&self, file: &str) -> PathBuf {
+        self.desk.join(format!("made-{}", file.replace('/', "-")))
+    }
+
+    fn keep(&self, made: &Path, file: &str) -> Done {
+        let to = self.root.join(file);
+        to.parent().map_or(Ok(()), create_dir_all)?;
+        copy(made, to)?;
+        Ok(())
+    }
+
     /// Lets the end of a film become its beginning, and makes it as good as its weight allows.
-    fn loops(&self, raw: &Path, file: &str, shown: &str) -> Done {
-        let (out, most) = (self.root.join(file), self.most(file)?);
+    fn loops(&self, raw: &Path, file: &str, shown: &str) -> Result<PathBuf, Box<dyn Error>> {
+        let (out, most) = (self.made(file), self.most(file)?);
         let round = format!(
             "[0]fps=30,split[a][b];[a]trim=start={SOFT},setpts=PTS-STARTPTS[a];[b]trim=end={SOFT},setpts=PTS-STARTPTS[b];[a][b]xfade=duration={SOFT}:offset={},trim=end={LONG},scale={shown}:flags=lanczos,format=yuv420p",
             LONG - SOFT
@@ -207,7 +224,7 @@ impl Studio {
             let heavy = metadata(&out)?.len();
             if heavy <= most {
                 println!("{file}: {} KB of {}", heavy / 1024, most / 1024);
-                return Ok(());
+                return Ok(out);
             }
             rate = (rate as f64 * most as f64 / heavy as f64 * 0.99) as u64;
         }
@@ -215,22 +232,10 @@ impl Studio {
     }
 
     /// Nothing that is shown may flash, whatever was done to it on the way.
-    fn watch(&self, file: &str) -> Done {
+    fn watch(&self, made: &Path, file: &str) -> Done {
         let raw = self.desk.join(format!("{}-watched.rgb", file.replace('/', "-")));
         // Twice round, so that the place where it begins again is seen as well.
-        self.ffmpeg(&[
-            "-stream_loop",
-            "1",
-            "-i",
-            text(&self.root.join(file))?,
-            "-vf",
-            "fps=60,scale=96:54:flags=area",
-            "-pix_fmt",
-            "rgb24",
-            "-f",
-            "rawvideo",
-            text(&raw)?,
-        ])?;
+        self.ffmpeg(&["-stream_loop", "1", "-i", text(made)?, "-vf", "fps=60,scale=96:54:flags=area", "-pix_fmt", "rgb24", "-f", "rawvideo", text(&raw)?])?;
         let said = Command::new(&self.bench).args(["planet", "--judge", text(&raw)?]).output()?;
         let said = String::from_utf8_lossy(&said.stdout).trim().to_string();
         remove_file(&raw)?;
@@ -244,10 +249,7 @@ impl Studio {
 
     /// A picture as WebP or JPEG, as good as its weight allows.
     fn pack(&self, from: &Path, file: &str) -> Done {
-        let (out, most) = (self.root.join(file), self.most(file)?);
-        if let Some(folder) = out.parent() {
-            create_dir_all(folder)?;
-        }
+        let (out, most) = (self.made(file), self.most(file)?);
         let web = file.ends_with("webp");
         let steps: Vec<u32> = if web { (20..=96).rev().step_by(2).collect() } else { (2..=24).collect() };
         for step in steps {
@@ -261,7 +263,7 @@ impl Studio {
             let heavy = metadata(&out)?.len();
             if heavy <= most {
                 println!("{file}: {} KB of {}, quality {step}", heavy / 1024, most / 1024);
-                return Ok(());
+                return self.keep(&out, file);
             }
         }
         Err(format!("{file} does not get lighter than {} KB", most / 1024).into())

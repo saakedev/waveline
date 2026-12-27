@@ -144,16 +144,117 @@ impl Drums {
     }
 }
 
+/// For a page that tells how the picture hears: the drums somebody presses, and a build-up that goes as far as they have
+/// read, laid over what a start screen moves to by itself.
+pub struct Lesson {
+    /// How much is left of a kick, a hat and a bass note.
+    struck: [f64; 3],
+    build: Box<Build>,
+    last: Option<f64>,
+}
+
+struct Build {
+    song: Frame,
+    play: Box<dyn FnMut(&mut Frame, f64, usize, f64) -> Hits>,
+    /// How much of it there is, how far it has climbed, and whether it has broken.
+    up: f64,
+    climb: f64,
+    fell: bool,
+}
+
+impl Default for Lesson {
+    fn default() -> Self {
+        let build = Build { song: Frame::default(), play: Box::new(play()), up: 0.0, climb: 0.0, fell: false };
+        Self { struck: [0.0; 3], build: Box::new(build), last: None }
+    }
+}
+
+impl Lesson {
+    /// Strikes a kick, a hat or a bass note, in this order.
+    pub fn strike(&mut self, what: usize) {
+        if let Some(left) = self.struck.get_mut(what) {
+            *left = 1.0;
+        }
+    }
+
+    /// `build` is how far the build-up should be, and at 1 it breaks. Nothing means that there is none.
+    pub fn lay(&mut self, frame: &mut Frame, now: f64, build: Option<f64>) {
+        let dt = ((now - self.last.replace(now).unwrap_or(now)) / 1000.0).clamp(0.0, 0.1);
+        self.build.lay(frame, now, dt, build);
+        let [kick, hat, bass] = self.struck;
+        for (i, value) in frame.spectrum.iter_mut().enumerate() {
+            let at = |centre: f64, wide: f64| (-((i as f64 - centre) / wide).powi(2)).exp();
+            *value = (f64::from(*value) + kick * 0.5 * at(3.0, 4.0) + hat * 0.35 * at(57.0, 5.0) + bass * 0.5 * at(8.0, 3.0)).min(1.0) as f32;
+        }
+        let hits = &mut frame.hits;
+        (hits.low, hits.high, hits.bass) = (hits.low.max(kick), hits.high.max(hat), hits.bass.max(bass));
+        frame.kick = frame.kick.max(kick * 0.8);
+        frame.bass = (frame.bass + bass * 0.35 + kick * 0.2).min(1.0);
+        frame.level = (frame.level + 0.2 * kick.max(bass)).min(1.0);
+        self.struck.iter_mut().zip([5.0, 9.0, 3.2]).for_each(|(left, fades)| *left *= (-dt * fades).exp());
+    }
+}
+
+impl Build {
+    fn lay(&mut self, frame: &mut Frame, now: f64, dt: f64, wants: Option<f64>) {
+        self.up += (if wants.is_some() { 1.0 } else { 0.0 } - self.up) * (1.0 - (-dt / 0.5).exp());
+        if self.up < 0.01 {
+            (self.climb, self.fell) = (0.0, false);
+            return;
+        }
+        // Whoever scrolls in steps gets one climb out of them all the same.
+        let wants = wants.unwrap_or(self.climb);
+        self.climb += (wants - self.climb) * (1.0 - (-dt / 0.6).exp());
+        let was = std::mem::replace(&mut self.fell, wants >= 1.0 && self.climb > 0.97);
+        let hits = (self.play)(&mut self.song, now / 1000.0, if self.fell { 3 } else { 2 }, self.climb);
+        // The page knows when it breaks, so the stage does as well.
+        frame.ahead = if !self.fell {
+            (1.0 - self.climb) * 13.0 + 0.2
+        } else if !was {
+            0.05
+        } else {
+            f64::INFINITY
+        };
+        let part = self.up;
+        let mix = |to: &mut f64, from: f64| *to += (from - *to) * part;
+        for (to, from) in frame.spectrum.iter_mut().zip(&self.song.spectrum) {
+            *to += (from - *to) * part as f32;
+        }
+        for (to, from) in [(&mut frame.wave, &self.song.wave), (&mut frame.left, &self.song.left), (&mut frame.right, &self.song.right)] {
+            to.iter_mut().zip(from).for_each(|(to, from)| *to += (from - *to) * part as f32);
+        }
+        mix(&mut frame.bass, self.song.bass);
+        mix(&mut frame.mid, self.song.mid);
+        mix(&mut frame.treble, self.song.treble);
+        mix(&mut frame.level, self.song.level);
+        mix(&mut frame.kick, self.song.kick);
+        for (to, from) in
+            [(&mut frame.hits.low, hits.low), (&mut frame.hits.mid, hits.mid), (&mut frame.hits.high, hits.high), (&mut frame.hits.tune, hits.tune)]
+        {
+            *to = to.max(from * part);
+        }
+        (frame.bpm, frame.phase) = (self.song.bpm, self.song.phase);
+    }
+}
+
 pub fn song() -> impl FnMut(&mut Frame, f64) -> bool {
-    let (mut last, mut beats) = (-1.0, 0);
+    let mut play = play();
     move |frame, now| {
         let t = now / 1000.0;
+        let part = [8.0, 20.0, 28.0].into_iter().filter(|from| t >= *from).count();
+        play(frame, t, part, ((t - 21.0) / 7.0).clamp(0.0, 1.0));
+        t > 0.5
+    }
+}
+
+/// One of its four parts: the opening, the groove, the climb and what comes after it. Says what is struck.
+fn play() -> impl FnMut(&mut Frame, f64, usize, f64) -> Hits {
+    let (mut last, mut beats) = (-1.0, 0);
+    move |frame, t, part, climb| {
         let beat = t * BPM / 60.0;
         let in_beat = beat % 1.0;
         let step = (beat * 4.0).floor();
         let in_step = (beat * 4.0) % 1.0;
-        let part = [8.0, 20.0, 28.0].into_iter().filter(|from| t >= *from).count();
-        let climb = ((t - 21.0) / 7.0).clamp(0.0, 1.0);
         let kick = [0.0, 1.0, 0.0, 1.0][part] * (-in_beat * 6.0).exp() * if part == 3 { 1.0 } else { 0.8 };
         let snare = if part == 2 {
             climb * (-((beat * (1.0 + (climb * 3.0).floor())) % 1.0) * 5.0).exp() * 0.8
@@ -203,13 +304,59 @@ pub fn song() -> impl FnMut(&mut Frame, f64) -> bool {
             beats += 1;
         }
         frame.beats = beats;
-        t > 0.5
+        Hits { low: kick, mid: snare, high: hat, tune: pluck, ..Hits::default() }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Reads a page at so many pictures a second: scrolls to the end of a build-up in one step and stays there.
+    fn build(pictures: f64) -> (f64, f64, usize) {
+        let (mut greets, mut lesson, mut sense, mut frame) = (greeting(), Lesson::default(), crate::sense::Sense::new(), Frame::default());
+        let (mut most, mut fell, mut drops, mut was) = (0.0f64, 0.0, 0, 0.0);
+        for picture in 0..(24.0 * pictures) as usize {
+            let t = picture as f64 / pictures;
+            let wants = if t < 2.0 { None } else { Some(if t < 8.0 { 0.7 } else { 1.0 }) };
+            frame.signal = greets(&mut frame, t * 1000.0);
+            frame.ahead = f64::INFINITY;
+            lesson.lay(&mut frame, t * 1000.0, wants);
+            sense.read(&mut frame, 1.0 / pictures);
+            most = most.max(frame.tension);
+            if frame.drop > was + 0.3 {
+                (fell, drops) = (t, drops + 1);
+            }
+            was = frame.drop;
+        }
+        (most, fell, drops)
+    }
+
+    #[test]
+    fn a_build_up_that_is_read_climbs_and_breaks_once() {
+        for pictures in [30.0, 60.0, 180.0] {
+            let (most, fell, drops) = build(pictures);
+            assert!(most > 0.4, "{pictures}: it only climbed to {most}");
+            assert!((8.5..12.0).contains(&fell) && drops == 1, "{pictures}: broke {drops} times, last at {fell}");
+        }
+    }
+
+    #[test]
+    fn what_is_pressed_is_struck_and_fades() {
+        let (mut greets, mut lesson, mut frame) = (greeting(), Lesson::default(), Frame::default());
+        greets(&mut frame, 1000.0);
+        let before = frame.spectrum;
+        lesson.lay(&mut frame, 1000.0, None);
+        assert_eq!(before, frame.spectrum);
+        lesson.strike(0);
+        lesson.lay(&mut frame, 1016.0, None);
+        assert!(frame.hits.low == 1.0 && frame.spectrum[3] > before[3] + 0.3);
+        for picture in 2..120 {
+            greets(&mut frame, 1000.0 + f64::from(picture) * 16.0);
+            lesson.lay(&mut frame, 1000.0 + f64::from(picture) * 16.0, None);
+        }
+        assert!(frame.hits.low < 0.01);
+    }
 
     #[test]
     fn the_start_screen_breathes_and_never_jumps() {
