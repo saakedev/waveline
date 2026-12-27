@@ -9,7 +9,7 @@ Waveline is Rust, and so is everything that builds it. Install [Rust](https://ru
 ```sh
 cargo run --release -p waveline            # the app
 cargo run -p page -- --quick --serve       # the page, at http://localhost:5188
-cargo test -p studio -p stage -p waveline  # everything that needs no screen
+cargo test -p studio -p stage -p page -p waveline  # everything that needs no screen
 ```
 
 [How it works](docs/HOW-IT-WORKS.md) shows where everything lives and lists the checks.
@@ -27,7 +27,8 @@ cargo test -p studio -p stage -p waveline  # everything that needs no screen
 | Buttons, panels and words, everywhere | `app/src/ui/` |
 | The window, sound, files, clips of the app | `app/src/native/`, with `mac/` and `linux/` for what only they need |
 | The same for the page | `app/src/web/` |
-| The page around it, and the guides | `web/page/`, `public/` |
+| The page around it | `web/page/`, `public/` |
+| The guides and the blog | `web/words/` |
 | Which scene comes when, the queue, the demos | `studio/src/show.rs`, `director.rs`, `queue.rs`, `demo/` |
 | Releases | [RELEASING.md](RELEASING.md) |
 

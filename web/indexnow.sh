@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tells Bing, Yandex and the other search engines behind IndexNow that pages are new or have changed, so they come and
-# read them sooner. Google takes no part in it and reads public/sitemap.xml instead.
-#   web/indexnow.sh                 every address in public/sitemap.xml
+# read them sooner. Google takes no part in it and reads the site list instead.
+#   web/indexnow.sh                 every address in the site list that is online
 #   web/indexnow.sh ADDRESS...      only these
 #   web/indexnow.sh --show          says what it would send, and sends nothing
 # Run it after the pages are online, never before: they fetch the key file from the site to see that it is ours.
@@ -22,7 +22,8 @@ done
 
 pages=("$@")
 if [ ${#pages[@]} -eq 0 ]; then
-  while read -r page; do pages+=("$page"); done < <(grep -o '<loc>[^<]*' public/sitemap.xml | cut -c6-)
+  while read -r page; do pages+=("$page"); done < <(curl -fsS "https://$host/sitemap.xml" | grep -o '<loc>[^<]*' | cut -c6-)
+  [ ${#pages[@]} -gt 0 ] || { echo "https://$host/sitemap.xml could not be read."; exit 1; }
 fi
 list=$(printf '"%s",' "${pages[@]}")
 body="{\"host\":\"$host\",\"key\":\"$key\",\"keyLocation\":\"https://$host/$key.txt\",\"urlList\":[${list%,}]}"
