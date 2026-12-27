@@ -175,6 +175,7 @@ impl Studio {
     }
 
     /// The film on the README: one planet in several skins side by side. The slow one is for whoever asked for less motion.
+    /// Flashes are counted just before it is packed, because ffmpeg can't read a WebP that moves.
     pub fn hero(&self, phone: bool) -> Done {
         let (file, slow, [wide, high], from, rate) = if phone {
             ("hero-phone", "hero-phone-slow", [560u32, 690u32], "0,.1,-1.35", 12.0)
