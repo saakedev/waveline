@@ -111,6 +111,7 @@ h1[aria-label]::before { content: attr(aria-label); will-change: transform; posi
 #start :is(h2, .pitch p, .part > p, .answers, .spook, .wear, .take, .reads ul, footer p) { filter: drop-shadow(0 0 14px rgb(0 0 0 / .85)); }
 /* Nothing but room for the planet. */
 .orb { display: block; pointer-events: none; }
+noscript .none { inset: auto 0 6px; font-size: 14px; }
 .part { position: relative; width: min(56rem, 100%); }
 #start h2 { font-size: clamp(38px, 5vw, 88px); font-weight: 570; font-stretch: 114%; letter-spacing: -.04em; line-height: .96; text-wrap: balance; }
 .part > p { margin-top: 20px; font-size: clamp(18px, 1.15vw, 23px); line-height: 1.5; color: var(--soft); text-wrap: pretty; max-width: 48ch; }
@@ -368,6 +369,11 @@ summary { cursor: pointer; color: var(--soft); } details[open] { display: grid; 
   #start .big { padding-inline: 18px; font-size: 16px; gap: 9px; white-space: nowrap; }
   footer ul { column-gap: 18px; } footer li > * { font-size: 15px; }
 }
+/* The name, until the program is here to draw it. */
+.name { position: fixed; z-index: 3; left: calc(var(--edge) + 2px); top: 16px; display: flex; align-items: center; gap: 15px; font-size: 25px; font-weight: 640; font-stretch: 112%; letter-spacing: -.02em; pointer-events: none; }
+[data-read]:not([data-broken]) .name { display: none; }
+[data-broken] #touch { display: none; }
+#trouble { margin-top: 10px; }
 [data-broken] .window { background: #000 url(./skins/bare.webp) center / cover; }
 /* What moves with the music is what this is about, so it moves for everybody. Nothing else slides or grows. */
 @media (prefers-reduced-motion: reduce) {
