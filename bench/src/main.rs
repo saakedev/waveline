@@ -8,7 +8,8 @@
 //! times a second.
 //! `--from 0,-0.6,1.3` looks at the planet from somewhere else: so far to the right, up and nearer. With several places,
 //! `--from 0,0,0/0,-0.6,1.3`, the camera flies from one to the next and round again, `--stay 2` seconds after it left for
-//! the last one. `--drums` lays the drums of the page over `--greeting`.
+//! the last one, or `--at-once` is there without flying, as for whoever asked for less motion. `--drums` lays the drums of
+//! the page over `--greeting`.
 //! `--chapter 3` begins in that part of the song, for what a scene only shows there, and `--spooky` lets its dark side in.
 //! With `--film clip.mp4` it films from the first moment of `--at` to the last, without sound; `FFMPEG` says where ffmpeg is.
 //! With `--switch` it changes scenes and skins as fast as a hand can, and then looks whether anything was left behind.
@@ -89,6 +90,7 @@ struct Ask {
     /// Where the planet is looked at from, one after the other, and how many seconds there are for each.
     from: Vec<[f64; 3]>,
     stay: f64,
+    at_once: bool,
     /// Real sound to hear, instead of the song that is only numbers.
     plays: Option<String>,
     /// A film to make of it instead of pictures.
@@ -173,10 +175,10 @@ impl Ask {
                 }
             };
             let (fingers, mut touch, mut struck) = (self.fingers, stage::song::Touch::default(), 0);
-            let (places, stay, mut camera) = (self.from.clone(), self.stay, stage::camera::Camera::default());
+            let (places, stay, at_once, mut camera) = (self.from.clone(), self.stay, self.at_once, stage::camera::Camera::default());
             let (beats, mut drums) = (self.drums, stage::song::Drums::default());
             let play = move |frame: &mut Frame, now: f64| {
-                frame.view = camera.fly(stage::camera::tour(&places, stay, now), now, false);
+                frame.view = camera.fly(stage::camera::tour(&places, stay, now), now, at_once);
                 if !greets {
                     return song(frame, now);
                 }
@@ -441,6 +443,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         drums: args.iter().any(|arg| arg == "--drums"),
         from: flag("--from", "0,0,0").split('/').map(place).collect::<Result<_, _>>()?,
         stay: flag("--stay", "2").parse()?,
+        at_once: args.iter().any(|arg| arg == "--at-once"),
         fingers: args.iter().any(|arg| arg == "--fingers"),
         spooky: args.iter().any(|arg| arg == "--spooky"),
         chapter: Some(flag("--chapter", "")).filter(|part| !part.is_empty()).map(|part| part.parse()).transpose()?,
