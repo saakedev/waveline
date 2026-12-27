@@ -11,6 +11,9 @@ use crate::math::{blend, length, normal, sub, V3};
 const EYE: f64 = 2.1;
 const LENS: f64 = 2.05;
 const GROUND: f64 = 0.54;
+/// The nearest it is ever brought, just over its ground, and the furthest it is ever sent.
+const NEAREST: f64 = 1.4;
+const FURTHEST: f64 = 9.0;
 /// The way the axis of the planet points at rest.
 const AXIS: V3 = [-0.41, 0.87, 0.30];
 /// How many times a second it would swing, if it did.
@@ -63,6 +66,21 @@ pub fn pitch(at: [f64; 2], wide: f64, high: f64, view: V3) -> Option<f64> {
     }
     let up = dot(normal(place), normal(AXIS));
     Some((up * 0.5 + 0.5).clamp(0.0, 0.999))
+}
+
+/// Where it has to be looked at from so that it lies in the middle of a place in the picture and is as large as that.
+/// `at` as in [`pitch`], `size` is how high the planet itself is, in parts of the picture's height.
+pub fn fill(at: [f64; 2], size: f64, wide: f64, high: f64) -> V3 {
+    let small = if wide < high { wide / high * 1.25 } else { 1.0 };
+    let far = (GROUND * LENS * small / size.max(0.01)).clamp(EYE - NEAREST, EYE + FURTHEST);
+    let by = LENS * small / far;
+    [at[0] * wide / high / by, (at[1] - 0.05) / by, EYE - far]
+}
+
+/// Where in the picture the planet then lies, and how high it is: [`fill`] the other way round.
+pub fn seen(view: V3, wide: f64, high: f64) -> ([f64; 2], f64) {
+    let by = LENS / (EYE - view[2]) * if wide < high { wide / high * 1.25 } else { 1.0 };
+    ([view[0] * by * high / wide, view[1] * by + 0.05], GROUND * by)
 }
 
 /// Several places one after the other, so many seconds at each, there and round again.
@@ -173,6 +191,21 @@ mod tests {
         assert!(pitch([0.95, 0.95], 1920.0, 1080.0, [0.0; 3]).is_none());
         // Far away it is small, and the middle of the picture may have nothing in it.
         assert!(pitch([0.0, 0.0], 1920.0, 1080.0, [0.0, 1.0, -1.9]).is_none());
+    }
+
+    #[test]
+    fn it_fills_the_place_it_is_given() {
+        for (wide, high) in [(1920.0, 1080.0), (390.0, 844.0)] {
+            for (at, size) in [([0.0, 0.0], 0.5), ([-0.4, 0.3], 0.3), ([0.6, -0.5], 0.12)] {
+                let view = fill(at, size, wide, high);
+                let (place, large) = seen(view, wide, high);
+                assert!((place[0] - at[0]).abs() < 1e-9 && (place[1] - at[1]).abs() < 1e-9 && (large - size).abs() < 1e-9, "{place:?} {large}");
+                // Whoever points at the middle of that place finds the planet there.
+                assert!(pitch(at, wide, high, view).is_some());
+            }
+        }
+        // Never so near that the eye would be inside.
+        assert!(fill([0.0, 0.0], 9.0, 1920.0, 1080.0)[2] <= NEAREST + 1e-9);
     }
 
     #[test]

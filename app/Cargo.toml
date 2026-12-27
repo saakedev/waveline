@@ -12,6 +12,10 @@ publish = false
 [lib]
 name = "waveline_app"
 
+[[example]]
+name = "faces"
+required-features = ["rehearsal"]
+
 [features]
 # Tests drive the window with a script. Never in what people download.
 rehearsal = []
