@@ -21,7 +21,7 @@
 //! `hear` instead of a scene measures how well the music is heard, without drawing anything: see `hear.rs`.
 //! `teach` works out anew how the hearing tells drums and notes apart: see `hear/teach.rs`.
 //! `--plays house` plays real sound through the real hearing instead: a piece of `hear/sounds.rs`, a demo or a file.
-//! `--wear loom` dresses it in a skin, instead of `--light`, `--texture` and `--trail` one by one.
+//! `--wear loom` dresses it in a skin, instead of `--light`, `--texture` and `--trail` one by one, also for `--flash`.
 //! `--pace 10` takes ten pictures for a second of the song instead of sixty, where every picture takes long.
 
 mod flash;
@@ -457,7 +457,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         through: Some(flag("--through", "")).filter(|folder| !folder.is_empty()),
         switch: switch.then(|| flag("--every", "3").parse()).transpose()?,
         guarded: !args.iter().any(|arg| arg == "--unguarded"),
-        skins: flag("--skins", "own").split(',').map(str::to_string).collect(),
+        skins: flag("--skins", if args.iter().any(|arg| arg == "--wear") { worn.id } else { "own" }).split(',').map(str::to_string).collect(),
         intensity: flag("--intensity", "0.5").parse()?,
         warm: flag("--warm", "0").parse()?,
         seconds: flag("--seconds", "42").parse()?,
