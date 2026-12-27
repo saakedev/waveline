@@ -274,6 +274,7 @@ impl App {
         let (live, hearing, sound, ahead) = (self.live.clone(), self.hearing.clone(), self.ear.share(), self.ahead.clone());
         let mut tail = Tail::new(LONGEST * 4);
         let (ghost, touch, mut greeting) = (self.ghost.clone(), self.touch.clone(), stage::song::greeting());
+        let (mut passage, mut struck) = (stage::song::passage(), stage::lead::Struck::default());
         move |frame, now| {
             if live.get() {
                 tail.catch_up(&sound.lock().unwrap_or_else(PoisonError::into_inner));
@@ -283,9 +284,14 @@ impl App {
             if live.get() || !ghost.get() {
                 return live.get();
             }
-            let greets = greeting(frame, now);
+            if stage::lead::lead().passage > 0 {
+                passage(frame, now);
+            } else {
+                greeting(frame, now);
+            }
             touch.borrow_mut().lay(frame, now);
-            greets
+            struck.lay(frame, now);
+            true
         }
     }
 

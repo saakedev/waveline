@@ -14,6 +14,7 @@ mod pad;
 mod playing;
 mod songs;
 pub mod sound;
+pub use stage::lead;
 mod theme;
 mod ui;
 

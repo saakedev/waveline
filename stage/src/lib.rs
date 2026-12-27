@@ -15,6 +15,7 @@ mod engine;
 pub mod frame;
 pub mod gl;
 mod guest;
+pub mod lead;
 pub mod lights;
 mod limit;
 mod math;

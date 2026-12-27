@@ -117,15 +117,38 @@ impl Touch {
 }
 
 pub fn song() -> impl FnMut(&mut Frame, f64) -> bool {
-    let (mut last, mut beats) = (-1.0, 0);
+    let mut play = play();
     move |frame, now| {
         let t = now / 1000.0;
+        let part = [8.0, 20.0, 28.0].into_iter().filter(|from| t >= *from).count();
+        play(frame, t, part, ((t - 21.0) / 7.0).clamp(0.0, 1.0));
+        t > 0.5
+    }
+}
+
+/// One passage of it for as long as the page says so, on the same beat all the time.
+pub fn passage() -> impl FnMut(&mut Frame, f64) {
+    let (mut play, mut was) = (play(), 0);
+    move |frame, now| {
+        let lead = crate::lead::lead();
+        play(frame, now / 1000.0, lead.passage, lead.climb);
+        // The page knows when it drops, so the stage does as well.
+        frame.ahead = match (lead.passage, was) {
+            (2, _) => (1.0 - lead.climb) * 13.0 + 0.1,
+            (3, 2) => 0.05,
+            _ => f64::INFINITY,
+        };
+        was = lead.passage;
+    }
+}
+
+fn play() -> impl FnMut(&mut Frame, f64, usize, f64) {
+    let (mut last, mut beats) = (-1.0, 0);
+    move |frame, t, part, climb| {
         let beat = t * BPM / 60.0;
         let in_beat = beat % 1.0;
         let step = (beat * 4.0).floor();
         let in_step = (beat * 4.0) % 1.0;
-        let part = [8.0, 20.0, 28.0].into_iter().filter(|from| t >= *from).count();
-        let climb = ((t - 21.0) / 7.0).clamp(0.0, 1.0);
         let kick = [0.0, 1.0, 0.0, 1.0][part] * (-in_beat * 6.0).exp() * if part == 3 { 1.0 } else { 0.8 };
         let snare = if part == 2 {
             climb * (-((beat * (1.0 + (climb * 3.0).floor())) % 1.0) * 5.0).exp() * 0.8
@@ -175,7 +198,6 @@ pub fn song() -> impl FnMut(&mut Frame, f64) -> bool {
             beats += 1;
         }
         frame.beats = beats;
-        t > 0.5
     }
 }
 

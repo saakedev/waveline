@@ -40,6 +40,8 @@ impl Scene for Planet {
         self.body.read(&kit.frame);
         let body = &self.body;
         let form = [body.squash.at.clamp(-0.22, 0.34), body.size.at, body.reach.at.clamp(0.7, 1.9), 0.0];
+        let (from, mut hangs) = (crate::lead::lead().view, body.hangs());
+        hangs = [hangs[0] + from[0], hangs[1] + from[1], hangs[2] + from[2], from[2]];
         let part = (kit.frame.unit * 1.15).clamp(0.45, 1.0);
         let lay = |program: &Program, grains: f64| {
             // As many in every cloud.
@@ -48,7 +50,7 @@ impl Scene for Planet {
                 .f("grains", grains)
                 .list3("stand", &body.stands(kit.frame.time))
                 .list3("lies", &body.lies(kit.frame.time))
-                .v4("hangs", body.hangs())
+                .v4("hangs", hangs)
                 .v4("form", form)
                 .list2("shaken", &body.shaken);
             grains as i32

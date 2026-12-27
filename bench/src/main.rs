@@ -398,6 +398,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         "torture" => every(TORTURE),
         _ => scene,
     };
+    // Where it is looked at from: sideways, up, and nearer.
+    let from = flag("--from", "0,0,0").split(',').map(str::parse).collect::<Result<Vec<f64>, _>>()?;
+    stage::lead::change(|lead| lead.view.iter_mut().zip(&from).for_each(|(at, from)| *at = *from));
     let mut ask = Ask {
         light: flag("--light", "heat"),
         trail: flag("--trail", "none"),

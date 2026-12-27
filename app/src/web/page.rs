@@ -488,6 +488,10 @@ impl Page {
             let small = wide / high * 1.25;
             (x, y) = (x / small, y / small);
         }
+        // Seen from somewhere else, it is somewhere else.
+        let [right, up, near] = stage::lead::lead().view;
+        let far = (2.1 - near) / 2.1;
+        (x, y) = (x * far - right, y * far - up);
         const ROUND: f64 = 0.54;
         // What sounds stands up out of it, so a little beside it counts as well.
         if x.hypot(y) > ROUND * 1.2 {
