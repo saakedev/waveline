@@ -213,4 +213,18 @@ mod tests {
         assert_eq!(between([0.0; 3], [2.0, 0.0, 0.0], 0.5), [1.0, 0.0, 0.0]);
         assert_eq!(between([0.0; 3], [2.0, 0.0, 0.0], 1.4), [2.0, 0.0, 0.0]);
     }
+
+    #[test]
+    fn it_is_home_soon_after_the_music_starts() {
+        // The engine draws a trail in its own way while the camera is further off than this.
+        for away in [[0.0, 0.66, -1.45], [2.94, -1.86, -4.39]] {
+            let mut camera = Camera::default();
+            camera.fly(away, 0.0, false);
+            let mut at = away;
+            for picture in 1..=120 {
+                at = camera.fly([0.0; 3], f64::from(picture) * 1000.0 / 60.0, false);
+            }
+            assert!(length(at) < 0.01, "{at:?}");
+        }
+    }
 }
