@@ -63,6 +63,8 @@ html:not([data-tabs]) .tabs, html:not([data-computers]) .computers, html:not([da
 #links .icon { width: 20px; height: 20px; }
 [data-stars] { font-weight: 640; font-variant-numeric: tabular-nums; padding-left: 9px; border-left: 1px solid var(--hair); }
 .big [data-stars] { border-color: rgb(10 8 7 / .25); padding-left: 12px; }
+/* A phone has no room for a long number beside the name and the button. */
+@media (max-width: 480px) { [data-stars] { display: none; } }
 
 ::selection { background: var(--now); color: var(--ink); }
 
@@ -189,7 +191,8 @@ noscript .none { inset: auto 0 6px; font-size: 14px; }
 #open .part .big { margin-top: 28px; width: fit-content; }
 #open .big { text-decoration: none; }
 [data-stars] { font-weight: 640; font-variant-numeric: tabular-nums; padding-left: 9px; border-left: 1px solid var(--hair); }
-.big [data-stars] { border-color: rgb(10 8 7 / .25); padding-left: 12px; }
+/* A phone has no room for a long number beside the name and the button. */
+@media (max-width: 480px) { [data-stars] { display: none; } }
 /* Yours comes first. */
 .takes { display: grid; border-bottom: 1px solid var(--hair); }
 .take { display: grid; grid-template-columns: minmax(0, 23fr) minmax(0, 50fr) minmax(0, 27fr); gap: 12px clamp(24px, 4vw, 72px); align-items: center; padding: 26px 0; border-top: 1px solid var(--hair); }
