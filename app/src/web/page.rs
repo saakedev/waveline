@@ -124,6 +124,8 @@ pub struct Page {
     moved: String,
     /// Somebody asked their computer for less motion.
     calm: Option<MediaQueryList>,
+    /// Whether the dark skins are the ones on show.
+    spooky: bool,
     /// What the planet is played on, once somebody does, and the ring that was struck last.
     notes: Option<Notes>,
     struck: Option<usize>,
@@ -305,6 +307,7 @@ impl Page {
             still: find("#still").unchecked_into(),
             moved: String::new(),
             calm: js::window().match_media("(prefers-reduced-motion: reduce)").ok().flatten(),
+            spooky: false,
             notes: None,
             struck: None,
             yours: find("#yours"),
@@ -486,6 +489,9 @@ impl Page {
             self.tell(true);
         }
         self.fly(app, f64::from(top), f64::from(high));
+        if self.spooky != app.show.settings.spooky {
+            self.haunt(app.show.settings.spooky);
+        }
         let own = app.show.lead();
         self.wears = skin(&self.parts[part].look).filter(|_| !self.picked).unwrap_or(own);
         if self.worn != Some(self.wears.id) {
@@ -495,6 +501,13 @@ impl Page {
                 let _ = look.set_attribute("aria-pressed", if on { "true" } else { "false" });
             }
         }
+    }
+
+    /// Shows the dark skins or the others, by the same switch the app has.
+    fn haunt(&mut self, spooky: bool) {
+        self.spooky = spooky;
+        mark(&find("#looks"), "data-spooky", spooky);
+        let _ = find("#looks [role=switch]").set_attribute("aria-checked", if spooky { "true" } else { "false" });
     }
 
     /// Sends the camera to where the planet belongs. Where one part fills the window it hangs in its place there, and
@@ -601,10 +614,9 @@ impl Page {
             return;
         }
         if what == "spook" {
-            let (looks, switch) = (find("#looks"), find("#looks [role=switch]"));
-            let on = !looks.has_attribute("data-spooky");
-            mark(&looks, "data-spooky", on);
-            let _ = switch.set_attribute("aria-checked", if on { "true" } else { "false" });
+            let on = !app.show.settings.spooky;
+            app.show.set_spooky(on);
+            self.haunt(on);
             // The first of the ones that are there now.
             return self.press(app, if on { "wear haunted" } else { "wear acid" });
         }
