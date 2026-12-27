@@ -13,7 +13,7 @@ These results cover the four files on the [v1.6 release page](https://github.com
 
 The Windows file has no Authenticode signature. The Mac app has no Apple Developer ID notarization. The Linux files have no signature of their own. Your operating system may block the download. If you prefer, [try Waveline in a browser](https://wavelineapp.com/) without installing anything.
 
-For the previous downloads, see the [v1.5.1 verification notes](https://github.com/saakedev/waveline/blob/e757339/docs/VERIFY.md).
+For the previous downloads, see the [v1.5.1 verification notes](https://github.com/saakedev/waveline/blob/v1.6/docs/VERIFY.md).
 
 ## Windows
 
@@ -101,6 +101,6 @@ Read the result for each file. [Microsoft’s command reference](https://learn.m
 
 ## Follow the build
 
-[Source at v1.6](https://github.com/saakedev/waveline/tree/37316f007769d0e8803764bc9d6fdad86a6c0080) · [CI run](https://github.com/saakedev/waveline/actions/runs/52105156692) · [Release build](https://github.com/saakedev/waveline/actions/runs/52105162801) · [Release workflow](../.github/workflows/release.yml)
+[Source at v1.6](https://github.com/saakedev/waveline/tree/v1.6) · [CI run](https://github.com/saakedev/waveline/actions/runs/52105156692) · [Release build](https://github.com/saakedev/waveline/actions/runs/52105162801) · [Release workflow](../.github/workflows/release.yml)
 
 [Back to Waveline](../README.md) · [Privacy and security](../SECURITY.md)
