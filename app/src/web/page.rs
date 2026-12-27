@@ -14,7 +14,7 @@ use std::rc::Rc;
 use studio::queue::Kind;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{spawn_local, JsFuture};
-use web_sys::{Element, FontFaceSetLoadStatus, HtmlCanvasElement, HtmlDialogElement, HtmlElement, MediaQueryList, Response};
+use web_sys::{Element, FontFaceSetLoadStatus, HtmlCanvasElement, HtmlDialogElement, HtmlElement, Response};
 use web_time::{Duration, Instant};
 
 /// Where the code lives says how many people gave it a star.
@@ -122,8 +122,6 @@ pub struct Page {
     /// The planet as a picture, which is all there is before the stage has drawn, and how it was moved last.
     still: HtmlElement,
     moved: String,
-    /// Somebody asked their computer for less motion.
-    calm: Option<MediaQueryList>,
     /// Whether the dark skins are the ones on show.
     spooky: bool,
     /// What the planet is played on, once somebody does, and the ring that was struck last.
@@ -306,7 +304,6 @@ impl Page {
             stage: find("#stage").unchecked_into(),
             still: find("#still").unchecked_into(),
             moved: String::new(),
-            calm: js::window().match_media("(prefers-reduced-motion: reduce)").ok().flatten(),
             spooky: false,
             notes: None,
             struck: None,
@@ -529,7 +526,7 @@ impl Page {
                 view = camera::between(view, next.view(wide, high), way);
             }
         }
-        app.look.set(Look { from: view, drums: self.parts[self.part].drums, at_once: self.calm.as_ref().is_some_and(MediaQueryList::matches) });
+        app.look.set(Look { from: view, drums: self.parts[self.part].drums, at_once: false });
         self.shift(view, wide, high);
     }
 
