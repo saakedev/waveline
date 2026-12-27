@@ -15,7 +15,9 @@ use std::process::Command;
 use wasm_bindgen_cli_support::Bindgen;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize()?;
+    // Cargo says which checkout it was started in. What was compiled in can be another one that shares its folder.
+    let here = std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into());
+    let root = Path::new(&here).join("../..").canonicalize()?;
     let (options, places): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|word| word.starts_with("--"));
     let asks = |name: &str| options.iter().any(|word| word == name);
     let (quick, names, out) = (asks("--quick"), asks("--quick") || asks("--names"), places.first().map_or_else(|| root.join("dist"), PathBuf::from));
