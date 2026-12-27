@@ -692,7 +692,8 @@ impl Engine {
                 .f("melt", trail.melt * push)
                 .f("keep", (trail.keep * (1.0 + frame.drop * 0.8)).min(0.6) * (-3.0 * flown / dt.max(0.001)).exp())
                 .f("hue", trail.hue)
-                .f("folds", trail.folds);
+                .f("folds", trail.folds)
+                .f("away", if frame.view == V3::default() { 0.0 } else { 1.0 });
             draw();
             past.swap();
             picture = past.read();

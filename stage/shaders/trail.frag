@@ -1,7 +1,7 @@
 #version 300 es
 precision highp float;
 in vec2 uv; out vec4 color;
-uniform sampler2D source, last; uniform vec2 size; uniform float dt, time, keep, zoom, turn, rise, melt, hue, folds;
+uniform sampler2D source, last; uniform vec2 size; uniform float dt, time, keep, zoom, turn, rise, melt, hue, folds, away;
 vec2 current(vec2 p, float t) {
   // Pulls sideways along slow waves of three sizes; never piles up in one place.
   vec2 v = vec2(cos(p.y * 5.1 + t * .7) + .6 * cos(p.y * 11.3 - t * .9 + p.x * 3.), sin(p.x * 4.7 - t * .6) + .6 * sin(p.x * 12.1 + t * .8 + p.y * 2.));
@@ -29,7 +29,10 @@ void main() {
   vec4 was = texture(last, from);
   vec3 old = was.rgb * pow(keep, dt) * mix(1., .5, was.a);
   vec2 edge = smoothstep(vec2(0.), vec2(.02), from) * smoothstep(vec2(0.), vec2(.02), 1. - from);
-  old *= edge.x * edge.y;
+  // Where the camera went off and left the scene at the rim, light that ended there would show the rim as a line. There
+  // it goes out over a wider way, and by the time, not by the picture.
+  vec2 rim = smoothstep(vec2(0.), vec2(.14), from) * smoothstep(vec2(0.), vec2(.14), 1. - from);
+  old *= away > 0. ? pow(rim.x * rim.y, dt * 7.) : edge.x * edge.y;
   if (hue != 0.) {
     float c = cos(hue * dt), s = sin(hue * dt) * .57735, k = (1. - c) / 3.;
     old = max(vec3(0.), mat3(c + k, k + s, k - s, k - s, c + k, k + s, k + s, k - s, c + k) * old);
