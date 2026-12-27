@@ -1,5 +1,6 @@
 //! Where the planet is looked at from. A page that is read can send the camera somewhere, and it flies there: off gently,
-//! and it arrives without swinging past. In steps of a fixed length, like the planet itself, so every screen sees the same
+//! and from rest it arrives without swinging past. Sent somewhere nearer on the way, it still has its speed, so it drifts
+//! a little too far once and comes back. In steps of a fixed length, like the planet itself, so every screen sees the same
 //! flight.
 
 use crate::body::{Swing, STEP};
@@ -124,6 +125,23 @@ mod tests {
         assert!(was > 0.999, "{was}");
         // Gently: never more than a twelfth of the way from one picture to the next.
         assert!(fastest < 1.0 / 12.0, "{fastest}");
+    }
+
+    #[test]
+    fn stopped_on_the_way_it_drifts_a_little_and_comes_back() {
+        for stopped in [6, 12, 20, 40] {
+            let mut camera = Camera::default();
+            camera.fly([0.0; 3], 0.0, false);
+            let (mut aim, mut furthest, mut last) = (1.0, 0.0f64, 0.0);
+            for picture in 1..=240 {
+                if picture == stopped {
+                    aim = last;
+                }
+                [last, ..] = camera.fly([aim, 0.0, 0.0], f64::from(picture) * 1000.0 / 60.0, false);
+                furthest = furthest.max(last - aim);
+            }
+            assert!(furthest < 0.2 && (last - aim).abs() < 0.001, "{furthest} too far, stopped at {stopped}");
+        }
     }
 
     #[test]
