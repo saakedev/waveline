@@ -4,8 +4,13 @@
 //!   `--names`  as fast as it gets, and still says where its time goes
 //!   `--serve`  shows it at http://localhost:5188 afterwards, until Ctrl+C
 //!   `--check`  opens it in Chrome afterwards, out of sight, and fails when nothing is drawn
+//!   `--day=2026-12-29`  with the stories of that day, instead of those of today: see `words.rs`
+//!   `--pictures`  takes the pictures of the guides and the README again instead: see `pictures.rs`
+//!   `--words`  only the pages to read, into a folder where all the rest is already
 
+mod pictures;
 mod serve;
+mod words;
 
 use std::error::Error;
 use std::fs::{copy, create_dir_all, read, read_dir, read_to_string, remove_dir_all, write};
@@ -20,7 +25,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     let root = Path::new(&here).join("../..").canonicalize()?;
     let (options, places): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|word| word.starts_with("--"));
     let asks = |name: &str| options.iter().any(|word| word == name);
+    if asks("--pictures") {
+        return pictures::take_all(&root, &places);
+    }
     let (quick, names, out) = (asks("--quick"), asks("--quick") || asks("--names"), places.first().map_or_else(|| root.join("dist"), PathBuf::from));
+    let day = options.iter().find_map(|word| word.strip_prefix("--day="));
+    if asks("--words") {
+        return words::put(&root, &out, day);
+    }
     // Where it was put together is nobody's business, so the names of folders stay out of it.
     let hide = [(root.clone(), "waveline"), (home("CARGO_HOME", ".cargo"), "cargo"), (home("RUSTUP_HOME", ".rustup"), "rust")];
     let hide: Vec<String> = hide.iter().map(|(from, to)| format!("--remap-path-prefix={}={to}", plain(from))).collect();
@@ -82,6 +94,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     for (from, to) in [("public", ""), ("app/fonts", "fonts")] {
         carry(&root.join(from), &out.join(to))?;
     }
+    words::put(&root, &out, day)?;
     if asks("--check") {
         serve::check(&out)?;
     }

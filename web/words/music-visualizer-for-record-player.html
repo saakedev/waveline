@@ -1,0 +1,71 @@
+title: Music visualizer for a record player or turntable | Waveline
+description: Make a visualizer follow vinyl: the microphone hears the room with no cables, or plug the turntable into a Windows PC. What works, and what I haven’t tried.
+head: A visualizer that follows your records
+crumb: Visualizer for a record player
+short: A visualizer for a record player
+blurb: The microphone way with no cables, the plugged-in way on Windows, and what I haven’t tried yet.
+key: record
+now: #ffc45e
+alt: Waveline’s planet in gold light inside a mandala that is mirrored many times around it.
+sharealt: Waveline’s planet in gold light inside a mandala, and the words: A visualizer that follows your records.
+about: windows
+day: 2026-12-25
+changed: 2026-12-27
+checked: 2026-12-25
+
+== top
+<h1>A visualizer that follows your records.</h1>
+<p class="answer">The quick way needs no cables: open Waveline on a laptop or phone near the speakers and press <strong>Your microphone</strong>. For a cleaner signal, plug the turntable into a Windows PC and pick it in the free app under <strong>Plugged in</strong>.</p>
+
+== ways
+first | play | tab | Open Waveline | Then press Your microphone. Works on a phone too
+windows | get | windows | Or get the Windows app | For a turntable that is plugged in. Free, 14 MB
+mac | get | mac | Or get the Mac app | Brand new. Free, 14 MB, for Apple silicon
+linux | get | linux | Or get the Linux app | For a turntable that is plugged in. Free, 6 MB
+
+== read
+<section id="room">
+  <h2>The quick way: let it hear the room.</h2>
+  <p>This works with any record player, because nothing is connected to it. The record plays through your speakers as always, and Waveline listens the way you do.</p>
+  <ol class="steps">
+    <li><h3>Put a laptop or a phone where it can hear the speakers.</h3><p>Closer is better. A phone on the shelf next to the player is enough.</p></li>
+    <li><h3>Open Waveline and press Your microphone.</h3><p>The button is <a href="./#ground">one scroll down the page</a>. The browser asks if the page may use the microphone. Nothing is recorded, and the sound never leaves the device.</p></li>
+    <li><h3>Drop the needle.</h3><p>Waveline switches off the tricks a browser uses for calls, such as noise suppression, so the music is not treated as noise.</p></li>
+  </ol>
+  <p>The price of no cables: it hears talking and clapping too, and a quiet record moves it less than a loud one.</p>
+</section>
+<section id="plugged">
+  <h2>The clean way: plug it into a Windows PC.</h2>
+  <p>The Windows app can listen to anything that comes into the PC as an input. Then only the record moves the picture.</p>
+  <ol class="steps">
+    <li><h3>Get the sound into the PC.</h3><p>A turntable with a USB socket shows up in Windows as an input by itself. Without USB, run a cable from the turntable’s line output, or from your amplifier’s recording output, to the line input of the PC or of a USB audio interface.</p></li>
+    <li><h3>Mind the PHONO and LINE switch.</h3><p>Many turntables have one. Set it to LINE for this. On PHONO the signal is very quiet and needs a preamp first, as <a href="https://www.audio-technica.com/en-eu/support/how-to-connect-your-turntable-to-speakers" rel="noopener noreferrer">Audio-Technica explains</a> for its own players.</p></li>
+    <li><h3>In Waveline, press O and pick it under Plugged in.</h3><p>The list shows every input by the name Windows gives it. Waveline remembers your choice, waits for it when it is unplugged and goes on with it next time.</p></li>
+  </ol>
+  <figure class="small">
+    <img src="./guide/record-inputs.webp" width="1060" height="1180" loading="lazy" alt="Waveline’s Listen to panel on Windows, scrolled to the part called Plugged in. It says: A mixer, a turntable, a guitar: pick what it comes in on. Two inputs are listed below.">
+    <figcaption>Plugged in, on my PC. A USB turntable or a line input shows up here under its own name.</figcaption>
+  </figure>
+  <p class="note">I have only tested this with inputs that were silent. I have not had a real turntable or mixer on it yet. If you try it, <a href="https://github.com/saakedev/waveline/issues/new/choose">tell me how it goes</a>.</p>
+</section>
+<section id="know">
+  <h2>Three things to know.</h2>
+  <ul>
+    <li><strong>Waveline doesn’t play the record out loud.</strong> What comes in goes into the picture and nowhere else. Keep the turntable connected to your amplifier or speakers as it is now.</li>
+    <li><strong>It can’t name the song.</strong> A needle sends no titles, so there is no song name and no cover.</li>
+    <li><strong>A mixer works the same way.</strong> Plug in what the mixer sends out, or a mixer with USB, and pick it in the same list. Devices with many lines are read with all of them. That is untested with real gear too.</li>
+  </ul>
+</section>
+<section id="not">
+  <h2>What this is not.</h2>
+  <p>It is not a lamp or a gadget that sits next to the player. It is a picture on a screen: a laptop, a monitor, or a <a href="./music-visualizer-for-tv.html">TV or projector</a> behind the turntable.</p>
+  <p>In a browser and on a phone only the microphone is on offer. A web page gets your usual microphone and can’t pick another input, so picking a separate input takes the desktop app. I haven’t tried a real turntable on a Mac or on Linux yet.</p>
+</section>
+
+== end
+<h2>Side A. Lights on.</h2>
+<p>Put a record on, open Waveline and press Your microphone. That is the whole setup.</p>
+big | play | tab | Open Waveline
+chip windows |  | windows | Or get the Windows app
+chip mac |  | mac | Or get the Mac app
+chip linux |  | linux | Or get the Linux app

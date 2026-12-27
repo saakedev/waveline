@@ -1,0 +1,62 @@
+kind: plain
+title: What this site counts | Waveline
+description: Waveline never sends your music anywhere. This website counts visits and button presses, without cookies, names or IP addresses. Here is all of it.
+head: What this site counts
+crumb: What this site counts
+changed: 2026-12-27
+
+== top
+<h1>Your music stays with you.</h1>
+<p class="answer">The sound you play, share or pick up with the microphone is turned into light on your own device and never sent anywhere. I do count visits to this website, to know if anybody is here.</p>
+
+== read
+<section>
+  <h2>What gets counted</h2>
+  <p>Which page was opened, and the site or link that led to it.</p>
+  <p>Which buttons were pressed: the demo, the download and whether it was the one for Windows, for the Mac or for Linux, the star and the links to GitHub, a new look and which one, the planet itself, what you asked it works with, whether it was a tab, the whole computer, a file or the microphone, sending the page to your PC and the Spotify login. Never which song.</p>
+  <p>Roughly how long the picture ran: 1, 5, 15, 30 or 60 minutes.</p>
+  <p>The country, the kind of device and browser, its language and the size of its screen.</p>
+</section>
+<section>
+  <h2>What doesn’t</h2>
+  <p>No cookies and no names. Your IP address is used for a moment to tell one visit from another and is not saved with it. The number made from it changes every month, so nobody can be followed for long.</p>
+  <p>The counting runs on my own server with <a href="https://github.com/umami-software/umami" target="_blank" rel="noopener">Umami</a>, which is open source. The numbers aren’t sold or shared. Cloudflare delivers the page to you, as it does for a large part of the web.</p>
+</section>
+<section>
+  <h2>Rather not?</h2>
+  <p id="now">If your browser sends “Do Not Track” or “Global Privacy Control”, you are already left out. You can also switch it off here, for this browser.</p>
+  <p class="row"><button class="big" id="switch" type="button" hidden>Don’t count me</button></p>
+</section>
+<section>
+  <h2>The Windows app</h2>
+  <p>There is no counting in the app. Twice a day it asks GitHub whether there is a newer Waveline, and you can switch that off in Settings.</p>
+  <p>Everything here can be checked: <a href="./count.js" target="_blank" rel="noopener">this is the whole script that counts</a>.</p>
+</section>
+<section>
+  <h2>The Mac app</h2>
+  <p>There is no counting in the Mac app and no login. It records nothing, and it never looks for a newer Waveline.</p>
+  <p>On Mac, Waveline 1.5.1 asks Spotify for cover art only when the player shows a Spotify track or episode. Waveline sends the track or episode ID to Spotify, which also sees the Mac’s internet address. It loads the image only from Spotify’s image servers and follows no redirects. No cookie or account goes with the request. For Apple Music, Waveline makes no online request.</p>
+  <p>In version 1.5, Waveline could ask for covers while Spotify played in the background, even while you played your own file. It used the image address Spotify returned. Download the latest Mac app to get the new behavior.</p>
+  <p>The Mac asks before Waveline first listens to the computer’s sound. It asks for the microphone only when you pick it or a plugged-in input. The first time you press play, pause, next, previous or jump to a place in a song, the Mac asks if Waveline can control Spotify or Music.</p>
+  <p>It keeps its settings and the list of your songs on the Mac.</p>
+</section>
+<section>
+  <h2>The Linux app</h2>
+  <p>There is no counting in the Linux app and no login. It records nothing, asks nobody for covers, and never looks for a newer Waveline.</p>
+  <p>It keeps its settings and the list of your songs on your computer.</p>
+</section>
+
+== script
+  <script type="module">
+    import { isOut, leave } from './count.js';
+    const button = document.getElementById('switch'), now = document.getElementById('now');
+    const show = () => {
+      const out = isOut();
+      button.hidden = out === 'browser';
+      button.textContent = out ? 'Count me again' : 'Don’t count me';
+      if (out === 'browser') now.textContent = 'Your browser asks not to be tracked, so you are left out.';
+      else now.textContent = out ? 'This browser is left out. Nothing it does here is counted.' : 'If your browser sends “Do Not Track” or “Global Privacy Control”, you are left out by itself. You can also switch it off here, for this browser.';
+    };
+    button.addEventListener('click', () => { leave(!isOut()); show(); });
+    show();
+  </script>

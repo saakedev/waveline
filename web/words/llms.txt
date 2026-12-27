@@ -22,23 +22,10 @@
 
 ## Guides
 
-- [A visualizer for Spotify](https://wavelineapp.com/spotify-visualizer.html): Make the picture follow Spotify alone on Windows, or share the Spotify tab in Chrome or Edge.
-- [Does Spotify have a visualizer?](https://wavelineapp.com/does-spotify-have-a-visualizer.html): No. What Spotify shows instead, what happened to the hidden one, and three ways to get one anyway.
-- [A visualizer for YouTube and YouTube Music](https://wavelineapp.com/youtube-music-visualizer.html): Share the YouTube tab in Chrome or Edge, or let the Windows app listen to your browser.
-- [A music visualizer in your browser](https://wavelineapp.com/visualize-music-online.html): Four ways to give the browser version music, what works in which browser, and what it can’t do.
-- [Free visualizers for a PC, compared](https://wavelineapp.com/music-visualizer-for-pc.html): Waveline next to projectM, MilkDrop 3, Plane9, Kauna and the old Media Player, by somebody who makes one of them.
-- [Free visualizers for a Mac, compared](https://wavelineapp.com/music-visualizer-for-mac.html): The visualizer already in Apple’s Music app, projectM, Afterglow and Waveline, and how to get one for Spotify on a Mac.
-- [Windows Media Player visualizations on Windows 11](https://wavelineapp.com/windows-media-player-visualizations.html): The steps to bring Alchemy, Bars and Battery back, what the old player can’t hear, and what else there is.
-- [A music wallpaper for Windows](https://wavelineapp.com/music-wallpaper-windows.html): Switch on Living wallpaper, what it does while you work, and how to get your desktop back.
-- [A visualizer for a TV or projector](https://wavelineapp.com/music-visualizer-for-tv.html): Connect the PC, open a second window for the TV or give it the whole screen, and read the warning first.
-- [A visualizer for a record player](https://wavelineapp.com/music-visualizer-for-record-player.html): The microphone way with no cables, the plugged-in way on Windows, and what I haven’t tried yet.
-- [All guides](https://wavelineapp.com/guides.html)
-
+{guides}
 ## Blog
 
-- [The Waveline blog](https://wavelineapp.com/blog.html)
-- [The best free music visualizers](https://wavelineapp.com/best-free-music-visualizers.html)
-
+{blog}
 ## Elsewhere
 
 - [Source code and releases](https://github.com/saakedev/waveline)
