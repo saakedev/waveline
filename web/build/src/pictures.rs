@@ -1,0 +1,303 @@
+//! Takes the pictures of the guides, of the README and for sharing again, out of sight, with the planet as it is now:
+//!   cargo run --release -p page -- --pictures            all of them
+//!   cargo run --release -p page -- --pictures spotify    only those that begin so
+//! It needs a graphics card, ffmpeg and Chrome. `FFMPEG` and `CHROME` say where they are. What the planet wears and hears
+//! in each of them stands here, the words that go over it in `web/pictures`, and how heavy each may be in `sizes.txt`.
+//! Every film is watched for flashes before it counts.
+
+use std::error::Error;
+use std::fs::{create_dir_all, metadata, read_to_string, remove_file, write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+type Done = Result<(), Box<dyn Error>>;
+
+/// A planet to look at: its light, its surface and its trail, what it hears and from which second on.
+struct Take {
+    name: &'static str,
+    look: [&'static str; 3],
+    sound: &'static str,
+    from: f64,
+    /// Where it is looked at from, in a wide picture and in a tall one.
+    wide: &'static str,
+    tall: &'static str,
+}
+
+const WIDE: &str = "0,.09,-.86";
+const TALL: &str = "0,.03,-1.38";
+const fn take(name: &'static str, look: [&'static str; 3], sound: &'static str, from: f64) -> Take {
+    Take { name, look, sound, from, wide: WIDE, tall: TALL }
+}
+/// One for every guide, and each in a light of its own.
+const TAKES: [Take; 10] = [
+    take("spotify", ["venom", "clean", "none"], "house", 13.0),
+    take("does-spotify", ["candy", "clean", "none"], "After Hours", 40.0),
+    take("youtube", ["infra", "clean", "melt"], "drum and bass", 12.0),
+    take("online", ["oil", "clean", "ghosts"], "house", 21.0),
+    take("pc", ["heat", "clean", "none"], "techno", 12.0),
+    take("mac", ["silver", "clean", "none"], "Low Tide", 40.0),
+    take("wmp", ["acid", "clean", "rainbow"], "house", 13.0),
+    take("wallpaper", ["deep", "clean", "none"], "Glasshouse", 40.0),
+    take("tv", ["black", "clean", "tunnel"], "techno", 14.0),
+    take("record", ["gold", "clean", "mandala"], "After Hours", 56.0),
+];
+/// How long a film runs before it begins again, and how long its end takes to become its beginning.
+const LONG: f64 = 8.0;
+const SOFT: f64 = 0.6;
+
+pub fn take_all(root: &Path, names: &[String]) -> Done {
+    let studio = Studio::open(root)?;
+    let wanted = |name: &str| names.is_empty() || names.iter().any(|asked| name.starts_with(asked.as_str()));
+    for take in TAKES.iter().filter(|take| wanted(take.name)) {
+        studio.film(take)?;
+        studio.card(take)?;
+    }
+    Ok(())
+}
+
+struct Studio {
+    root: PathBuf,
+    /// Where everything lies that is only on the way.
+    desk: PathBuf,
+    bench: PathBuf,
+    ffmpeg: String,
+    chrome: String,
+    sizes: String,
+}
+
+impl Studio {
+    fn open(root: &Path) -> Result<Self, Box<dyn Error>> {
+        run(Command::new(env!("CARGO")).current_dir(root).args(["build", "--release", "-p", "bench"]))?;
+        let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
+        let desk = target.join("pictures");
+        create_dir_all(&desk)?;
+        Ok(Self {
+            root: root.into(),
+            desk,
+            bench: target.join("release/bench").with_extension(std::env::consts::EXE_EXTENSION),
+            ffmpeg: std::env::var("FFMPEG").unwrap_or_else(|_| "ffmpeg".into()),
+            chrome: std::env::var("CHROME").unwrap_or_else(|_| "google-chrome".into()),
+            sizes: read_to_string(root.join("web/pictures/sizes.txt"))?,
+        })
+    }
+
+    /// How heavy a picture may be. A new one gets as much as others of its kind.
+    fn most(&self, file: &str) -> Result<u64, Box<dyn Error>> {
+        let of = |file: &str| self.sizes.lines().filter_map(|line| line.split_once(' ')).find(|(_, name)| *name == file)?.0.parse().ok();
+        of(file).ok_or_else(|| format!("web/pictures/sizes.txt does not say how heavy {file} may be").into())
+    }
+
+    fn bench(&self, take: &Take, size: &str, from: &str, more: &[&str]) -> Done {
+        let [light, texture, trail] = take.look;
+        let look = ["planet", "--plays", take.sound, "--size", size, "--from", from, "--light", light, "--texture", texture, "--trail", trail];
+        run(Command::new(&self.bench).args(look).args(more).env("FFMPEG", &self.ffmpeg).stdout(Stdio::null()))
+    }
+
+    /// The planet for a guide: a still picture and a film that has no end, each wide and tall, and the card for sharing.
+    fn film(&self, take: &Take) -> Done {
+        for (tail, size, from, still) in [("", "1600x900", take.wide, "1280:720"), ("-tall", "720x900", take.tall, "720:900")] {
+            let raw = self.desk.join(format!("{}{tail}.mp4", take.name));
+            let (begin, end) = (take.from, take.from + LONG + SOFT);
+            self.bench(take, size, from, &["--at", &format!("{begin},{end}"), "--film", text(&raw)?])?;
+            let film = format!("public/guide/{}{tail}.mp4", take.name);
+            self.loops(&raw, &film)?;
+            self.watch(&film)?;
+            // The still picture is the first one of the film, so the film begins without a jump.
+            let first = self.desk.join(format!("{}{tail}.png", take.name));
+            self.ffmpeg(&["-i", text(&self.root.join(&film))?, "-frames:v", "1", "-vf", &format!("scale={still}:flags=lanczos"), text(&first)?])?;
+            self.pack(&first, &format!("public/guide/{}{tail}.webp", take.name))?;
+        }
+        Ok(())
+    }
+
+    /// What is shown where somebody shares a guide: its planet, its headline and where it is.
+    fn card(&self, take: &Take) -> Done {
+        let file = format!("public/guide/{}-share.jpg", take.name);
+        let words = self.root.join("web/words");
+        let mut guides = std::fs::read_dir(&words)?.filter_map(|entry| read_to_string(entry.ok()?.path()).ok()).map(|text| text.replace('\r', ""));
+        let key = format!("\nkey: {}\n", take.name);
+        let Some(guide) = guides.find(|text| text.contains(&key) && text.contains("\nsharealt: ")) else { return Ok(()) };
+        let said = |name: &str| guide.lines().find_map(|line| line.strip_prefix(name)).unwrap_or_default();
+        let (head, now) = (said("head: "), said("now: "));
+        let still = self.desk.join(format!("{}-card.png", take.name));
+        self.bench(take, "1920x1080", take.wide, &["--at", &take.from.to_string(), "--out", text(&self.desk.join(format!("{}-card", take.name)))?])?;
+        std::fs::rename(self.desk.join(format!("{}-card-{}.png", take.name, take.from)), &still)?;
+        let out = self.desk.join("card.png");
+        let size = if head.chars().count() < 30 {
+            "82"
+        } else if head.chars().count() < 40 {
+            "74"
+        } else {
+            "66"
+        };
+        let picture = text(&still)?.replace('\\', "/");
+        let foot = "<b>wavelineapp.com</b> · free, for Windows, Mac, Linux and the browser";
+        self.shoot(
+            "card.html",
+            [1200, 630],
+            &[
+                ("{picture}", &picture),
+                ("{words}", head),
+                ("{now}", now),
+                ("{size}", size),
+                ("{foot}", foot),
+                ("{top}", "-150"),
+                ("{width}", "1240"),
+                ("{bottom}", "84"),
+            ],
+            &out,
+        )?;
+        self.pack(&out, &file)
+    }
+
+    /// Lets the end of a film become its beginning, and makes it as good as its weight allows.
+    fn loops(&self, raw: &Path, file: &str) -> Done {
+        let (out, most) = (self.root.join(file), self.most(file)?);
+        let round = format!(
+            "[0]fps=30,split[a][b];[a]trim=start={SOFT},setpts=PTS-STARTPTS[a];[b]trim=end={SOFT},setpts=PTS-STARTPTS[b];[a][b]xfade=duration={SOFT}:offset={},trim=end={LONG},format=yuv420p",
+            LONG - SOFT
+        );
+        let log = self.desk.join("passes");
+        // The box around the pictures weighs a little as well.
+        let mut rate = (most as f64 * 8.0 / LONG * 0.985) as u64;
+        for _ in 0..4 {
+            let rate_text = rate.to_string();
+            for pass in ["1", "2"] {
+                let to = if pass == "1" {
+                    if cfg!(windows) {
+                        "NUL"
+                    } else {
+                        "/dev/null"
+                    }
+                } else {
+                    text(&out)?
+                };
+                let how = [
+                    "-filter_complex",
+                    &round,
+                    "-an",
+                    "-c:v",
+                    "libx264",
+                    "-preset",
+                    "veryslow",
+                    "-tune",
+                    "grain",
+                    "-b:v",
+                    &rate_text,
+                    "-pass",
+                    pass,
+                    "-passlogfile",
+                    text(&log)?,
+                ];
+                let kind = if pass == "1" { vec!["-f", "null", to] } else { vec!["-movflags", "+faststart", to] };
+                self.ffmpeg(&[&["-i", text(raw)?][..], &how, &kind].concat())?;
+            }
+            let heavy = metadata(&out)?.len();
+            if heavy <= most {
+                println!("{file}: {} KB of {}", heavy / 1024, most / 1024);
+                return Ok(());
+            }
+            rate = (rate as f64 * most as f64 / heavy as f64 * 0.99) as u64;
+        }
+        Err(format!("{file} does not get lighter than {} KB", most / 1024).into())
+    }
+
+    /// Nothing that is shown may flash, whatever was done to it on the way.
+    fn watch(&self, file: &str) -> Done {
+        let raw = self.desk.join("watched.rgb");
+        // Twice round, so that the place where it begins again is seen as well.
+        self.ffmpeg(&[
+            "-stream_loop",
+            "1",
+            "-i",
+            text(&self.root.join(file))?,
+            "-vf",
+            "fps=60,scale=96:54:flags=area",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+            text(&raw)?,
+        ])?;
+        let said = Command::new(&self.bench).args(["planet", "--judge", text(&raw)?]).output()?;
+        let said = String::from_utf8_lossy(&said.stdout).trim().to_string();
+        remove_file(&raw)?;
+        let verdict = said.rsplit("watched.rgb: ").next().unwrap_or_default().to_string();
+        if !verdict.starts_with("passes") {
+            return Err(format!("{file} flashes: {said}").into());
+        }
+        println!("{file}: {verdict}");
+        Ok(())
+    }
+
+    /// A picture as WebP or JPEG, as good as its weight allows.
+    fn pack(&self, from: &Path, file: &str) -> Done {
+        let (out, most) = (self.root.join(file), self.most(file)?);
+        if let Some(folder) = out.parent() {
+            create_dir_all(folder)?;
+        }
+        let web = file.ends_with("webp");
+        let steps: Vec<u32> = if web { (20..=96).rev().step_by(2).collect() } else { (2..=24).collect() };
+        for step in steps {
+            let step = step.to_string();
+            let how: &[&str] = if web {
+                &["-c:v", "libwebp", "-compression_level", "6", "-preset", "picture", "-quality", &step]
+            } else {
+                &["-c:v", "mjpeg", "-pix_fmt", "yuvj444p", "-q:v", &step]
+            };
+            self.ffmpeg(&[&["-i", text(from)?][..], how, &[text(&out)?]].concat())?;
+            let heavy = metadata(&out)?.len();
+            if heavy <= most {
+                println!("{file}: {} KB of {}, quality {step}", heavy / 1024, most / 1024);
+                return Ok(());
+            }
+        }
+        Err(format!("{file} does not get lighter than {} KB", most / 1024).into())
+    }
+
+    fn ffmpeg(&self, words: &[&str]) -> Done {
+        run(Command::new(&self.ffmpeg).args(["-v", "error", "-y"]).args(words).stdin(Stdio::null()))
+    }
+
+    /// What a page of `web/pictures` looks like, with its gaps filled.
+    fn shoot(&self, page: &str, [wide, high]: [u32; 2], gaps: &[(&str, &str)], out: &Path) -> Done {
+        let all = [("{root}", self.root.display().to_string().trim_start_matches(r"\\?\").replace('\\', "/"))];
+        let text = read_to_string(self.root.join("web/pictures").join(page))?;
+        let text = all.iter().map(|(from, to)| (*from, to.as_str())).chain(gaps.iter().copied()).fold(text, |text, (from, to)| text.replace(from, to));
+        let file = self.desk.join(page);
+        write(&file, text)?;
+        let own = self.desk.join("chrome");
+        let address = format!("file:///{}", file.display().to_string().trim_start_matches(r"\\?\").replace('\\', "/"));
+        let _ = remove_file(out);
+        run(Command::new(&self.chrome)
+            .args([
+                "--headless=new",
+                "--mute-audio",
+                "--no-first-run",
+                "--hide-scrollbars",
+                "--allow-file-access-from-files",
+                "--force-device-scale-factor=1",
+                "--virtual-time-budget=4000",
+            ])
+            .args([format!("--user-data-dir={}", own.display()), format!("--window-size={wide},{high}"), format!("--screenshot={}", out.display()), address])
+            .stderr(Stdio::null()))?;
+        if out.exists() {
+            Ok(())
+        } else {
+            Err(format!("Chrome took no picture of {page}").into())
+        }
+    }
+}
+
+fn text(path: &Path) -> Result<&str, Box<dyn Error>> {
+    path.to_str().map(|path| path.trim_start_matches(r"\\?\")).ok_or_else(|| format!("{} is written strangely", path.display()).into())
+}
+
+fn run(command: &mut Command) -> Done {
+    let done = command.status().map_err(|error| format!("{}: {error}", command.get_program().display()))?;
+    if done.success() {
+        Ok(())
+    } else {
+        Err(format!("{} said {done}", command.get_program().display()).into())
+    }
+}
