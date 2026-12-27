@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><style>
+@font-face { font-family: 'Mona Sans'; src: url('file:///{root}/app/fonts/MonaSans.ttf'); font-weight: 200 900; font-stretch: 75% 125%; }
+* { margin: 0; box-sizing: border-box; }
+/* The same for a phone, where it is no larger than a thumb. */
+body { width: 360px; height: 360px; overflow: hidden; background: #000; color: #fff8ee; font-family: 'Mona Sans'; position: relative; }
+.planet { position: absolute; left: 50%; top: -22px; height: 318px; translate: -50% 0; }
+h1 { position: absolute; left: 0; right: 0; bottom: 22px; display: flex; justify-content: center; align-items: center; gap: 15px; font-size: 57px; font-weight: 640; font-stretch: 112%; letter-spacing: -.045em; line-height: 1; }
+h1 img { width: 43px; height: 43px; }
+</style><img class="planet" src="file:///{picture}"><h1><img src="file:///{root}/web/pictures/icons/{icon}.svg">{name}</h1>

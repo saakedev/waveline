@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><style>
+@font-face { font-family: 'Mona Sans'; src: url('file:///{root}/app/fonts/MonaSans.ttf'); font-weight: 200 900; font-stretch: 75% 125%; }
+* { margin: 0; box-sizing: border-box; }
+/* The same moment in every skin, and room for one more at the end. */
+body { width: {wide}px; height: {high}px; overflow: hidden; background: #000; color: #fff8ee; font-family: 'Mona Sans'; display: grid; grid-template-columns: repeat({across}, {cell}px); grid-auto-rows: {cell}px; }
+img { width: 100%; height: 100%; }
+p { display: grid; place-content: center; justify-items: center; gap: .5em; font-size: calc({cell}px * .142); font-weight: 600; font-stretch: 114%; letter-spacing: -.035em; line-height: 1; text-align: center; }
+p img { width: 2.700em; height: 2.700em; }
+</style>{cells}<p><img src="file:///{root}/public/mark.svg">Mix your<br>own</p>
