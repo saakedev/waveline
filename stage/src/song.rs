@@ -177,6 +177,11 @@ impl Lesson {
         }
     }
 
+    /// Whether the build-up has broken. It climbs at its own pace, so that is a little after it was asked to.
+    pub fn fell(&self) -> bool {
+        self.build.fell
+    }
+
     /// `build` is how far the build-up should be, and at 1 it breaks. Nothing means that there is none.
     pub fn lay(&mut self, frame: &mut Frame, now: f64, build: Option<f64>) {
         let dt = ((now - self.last.replace(now).unwrap_or(now)) / 1000.0).clamp(0.0, 0.1);
