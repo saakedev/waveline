@@ -147,11 +147,20 @@ impl Shelf {
     }
 }
 
-/// Writes them all into the folder of the finished page.
-pub fn put(root: &Path, out: &Path, day: Option<&str>) -> Result<(), Box<dyn Error>> {
+/// Writes them all into the folder of the finished page. `planet` makes the program that draws the planet alone and says
+/// where it is; that only happens when there is a page that asks for it, with `{planet}` and `{program}` in its script.
+pub fn put(root: &Path, out: &Path, day: Option<&str>, planet: impl FnOnce() -> Result<[String; 2], Box<dyn Error>>) -> Result<(), Box<dyn Error>> {
     let from = root.join("web/words");
     let day = day.map_or_else(today, String::from);
-    let shelf = Shelf::open(&from, &day)?;
+    let mut shelf = Shelf::open(&from, &day)?;
+    if shelf.pages.iter().any(|page| page.part("script").contains("{planet}")) {
+        let [planet, program] = planet()?;
+        shelf
+            .pages
+            .iter_mut()
+            .filter_map(|page| page.parts.get_mut("script"))
+            .for_each(|script| *script = script.replace("{planet}", &planet).replace("{program}", &program));
+    }
     // In the page itself, so that the first words do not wait for a second answer.
     let style = read_to_string(from.join("read.css"))?.replace('\r', "");
     let script = named(out, "read", "js", &read(from.join("read.js"))?)?;
@@ -290,7 +299,7 @@ fn whole(page: &Page, shelf: &Shelf, style: &str, script: &str) -> Result<String
     // The blog wears the newest story.
     let shown = if page.kind() == "blog" { *stories.first().ok_or("there is no story yet")? } else { page };
     let (kind, now) = (page.kind(), if shown.get("now").is_empty() { "#ffb27a" } else { shown.get("now") });
-    let mut out = head(page, shown, shelf, style)?;
+    let mut out = head(page, shown, shelf, &(style.to_string() + page.part("style")))?;
     writeln!(out, "<body data-kind=\"{kind}\" style=\"--now:{now}\">\n{}", bar(page))?;
     let shows = !shown.get("key").is_empty();
     if shows {
@@ -656,6 +665,8 @@ mod tests {
         let words = root.join("web/words");
         crate::carry(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../words"), &words).unwrap();
         create_dir_all(out.join("assets")).unwrap();
+        // A program that only a later story needs is not made either.
+        let none = || -> Result<[String; 2], Box<dyn Error>> { Err("nothing asks for the planet yet".into()) };
         let story = read_to_string(words.join("best-free-music-visualizers.html")).unwrap().replace('\r', "");
         let (head, body) = story.split_once("\n== ").unwrap();
         let head: Vec<String> = head
@@ -666,21 +677,29 @@ mod tests {
                 _ => line.into(),
             })
             .collect();
-        write(words.join("quokka.html"), format!("{}\n== {body}", head.join("\n"))).unwrap();
+        write(words.join("quokka.html"), format!("{}\n== {body}\n== script\n<script type=\"module\" src=\"{{planet}}\"></script>\n", head.join("\n"))).unwrap();
+        // Only the new one may ask for the planet, or an older one would have it made on every day.
+        for entry in read_dir(&words).unwrap() {
+            let path = entry.unwrap().path();
+            if !path.ends_with("quokka.html") && read_to_string(&path).is_ok_and(|text| text.contains("{planet}")) {
+                remove_file(path).unwrap();
+            }
+        }
         create_dir_all(words.join("quokka")).unwrap();
         write(words.join("quokka/quokka.webp"), "a picture").unwrap();
 
-        put(&root, &out, Some("2031-02-02")).unwrap();
+        put(&root, &out, Some("2031-02-02"), none).unwrap();
         assert!(!all(&out).to_lowercase().contains("quokka"));
-        put(&root, &out, Some("2031-02-03")).unwrap();
+        put(&root, &out, Some("2031-02-03"), || Ok(["./assets/quokka.js".into(), "./assets/quokka.wasm".into()])).unwrap();
         for file in ["quokka.html", "blog.html", "sitemap.xml", "llms.txt"] {
             assert!(read_to_string(out.join(file)).unwrap().to_lowercase().contains("quokka"), "{file}");
         }
         assert!(out.join("guide/quokka.webp").exists());
+        assert!(read_to_string(out.join("quokka.html")).unwrap().contains("./assets/quokka.js"));
         // Built once more into the same folder, for a day before, it is gone again.
-        put(&root, &out, Some("2031-02-02")).unwrap();
+        put(&root, &out, Some("2031-02-02"), none).unwrap();
         assert!(!all(&out).to_lowercase().contains("quokka"));
-        assert!(put(&root, &out, Some("3.2.2031")).is_err());
+        assert!(put(&root, &out, Some("3.2.2031"), none).is_err());
         std::fs::remove_dir_all(desk).unwrap();
     }
 

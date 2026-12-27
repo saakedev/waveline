@@ -30,30 +30,45 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let (quick, names, out) = (asks("--quick"), asks("--quick") || asks("--names"), places.first().map_or_else(|| root.join("dist"), PathBuf::from));
     let day = options.iter().find_map(|word| word.strip_prefix("--day="));
-    if asks("--words") {
-        return words::put(&root, &out, day);
-    }
     // Where it was put together is nobody's business, so the names of folders stay out of it.
     let hide = [(root.clone(), "waveline"), (home("CARGO_HOME", ".cargo"), "cargo"), (home("RUSTUP_HOME", ".rustup"), "rust")];
     let hide: Vec<String> = hide.iter().map(|(from, to)| format!("--remap-path-prefix={}={to}", plain(from))).collect();
-    let mut args = vec!["build", "-p", "web", "-p", "work", "--target", "wasm32-unknown-unknown"];
-    if !quick {
-        args.extend(["--profile", "web"]);
-    }
-    let done = Command::new(env!("CARGO")).current_dir(&root).env("CARGO_ENCODED_RUSTFLAGS", hide.join("\u{1f}")).args(args).status()?;
-    if !done.success() {
-        return Err("the page did not compile".into());
-    }
-
     let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
-    let compiled = target.join("wasm32-unknown-unknown").join(if quick { "debug" } else { "web" });
     let made = target.join("page");
-    let _ = remove_dir_all(&made);
-    for name in ["web", "work"] {
-        let mut bind = Bindgen::new();
-        bind.input_path(compiled.join(name).with_extension("wasm")).web(true)?.typescript(false);
-        bind.remove_name_section(!names).remove_producers_section(true).out_name(name).generate(&made)?;
+    let compile = |programs: &[&str]| -> Result<(), Box<dyn Error>> {
+        let mut args = vec!["build", "--target", "wasm32-unknown-unknown"];
+        programs.iter().for_each(|name| args.extend(["-p", *name]));
+        if !quick {
+            args.extend(["--profile", "web"]);
+        }
+        let done = Command::new(env!("CARGO")).current_dir(&root).env("CARGO_ENCODED_RUSTFLAGS", hide.join("\u{1f}")).args(args).status()?;
+        if !done.success() {
+            return Err("the page did not compile".into());
+        }
+        let compiled = target.join("wasm32-unknown-unknown").join(if quick { "debug" } else { "web" });
+        for name in programs {
+            let mut bind = Bindgen::new();
+            bind.input_path(compiled.join(name).with_extension("wasm")).web(true)?.typescript(false);
+            bind.remove_name_section(!names).remove_producers_section(true).out_name(name).generate(&made)?;
+        }
+        Ok(())
+    };
+    // The two files of a program, and where they are.
+    let program = |name: &str| -> Result<[String; 2], Box<dyn Error>> {
+        let program = named(&out, name, "wasm", &read(made.join(format!("{name}_bg.wasm")))?)?;
+        let glue = read_to_string(made.join(format!("{name}.js")))?.replace(&format!("{name}_bg.wasm"), &program);
+        println!("{program}: {} KB", read(out.join("assets").join(&program))?.len() / 1024);
+        Ok([named(&out, name, "js", glue.as_bytes())?, program])
+    };
+    let planet = || -> Result<[String; 2], Box<dyn Error>> {
+        compile(&["planet"])?;
+        Ok(program("planet")?.map(|file| format!("./assets/{file}")))
+    };
+    if asks("--words") {
+        return words::put(&root, &out, day, planet);
     }
+    let _ = remove_dir_all(&made);
+    compile(&["web", "work"])?;
 
     if out.exists() {
         // Only ever what an earlier run of this left there.
@@ -66,12 +81,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let page = root.join("web/page");
     // Named after what is in them, so that a browser may keep them forever.
     let put = |name: &str, script: &str, work: &str| -> Result<[String; 3], Box<dyn Error>> {
-        let program = named(&out, name, "wasm", &read(made.join(format!("{name}_bg.wasm")))?)?;
-        let glue = read_to_string(made.join(format!("{name}.js")))?.replace(&format!("{name}_bg.wasm"), &program);
-        let glue = named(&out, name, "js", glue.as_bytes())?;
+        let [glue, program] = program(name)?;
         let text = read_to_string(page.join(script))?;
         let text = [("{glue}", &*glue), ("{program}", &program), ("{work}", work)].iter().fold(text, |text, (from, to)| text.replace(from, &format!("./{to}")));
-        println!("{program}: {} KB", read(out.join("assets").join(&program))?.len() / 1024);
         Ok([named(&out, script.trim_end_matches(".js"), "js", text.as_bytes())?, glue, program])
     };
     // The page knows where to find what works beside it.
@@ -94,7 +106,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     for (from, to) in [("public", ""), ("app/fonts", "fonts")] {
         carry(&root.join(from), &out.join(to))?;
     }
-    words::put(&root, &out, day)?;
+    words::put(&root, &out, day, planet)?;
     if asks("--check") {
         serve::check(&out)?;
     }

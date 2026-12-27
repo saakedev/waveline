@@ -8,7 +8,7 @@ if (film && !navigator.connection?.saveData) {
   const near = new Set();
   const go = () => {
     film.playbackRate = calm.matches ? 0.5 : 1;
-    if (near.size && !document.hidden) film.play().catch(() => {});
+    if (near.size && !document.hidden && !document.documentElement.dataset.live) film.play().catch(() => {});
     else film.pause();
   };
   film.addEventListener('playing', () => film.setAttribute('data-on', ''));
@@ -18,7 +18,9 @@ if (film && !navigator.connection?.saveData) {
   });
   document.querySelectorAll('.sky').forEach(sky => seen.observe(sky));
   // The words and the still picture come first; the film is fetched after them.
-  document.readyState === 'complete' ? go() : addEventListener('load', go);
+  // A page that draws the planet itself only wants the film when that fails.
+  const begin = () => (document.readyState === 'complete' ? go() : addEventListener('load', go));
+  document.documentElement.dataset.live ? addEventListener('film', begin) : begin();
   document.addEventListener('visibilitychange', go);
   calm.addEventListener('change', go);
 }

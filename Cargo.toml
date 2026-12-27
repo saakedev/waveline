@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["stage", "studio", "app", "bench", "web", "web/build", "web/work"]
+members = ["stage", "studio", "app", "bench", "web", "web/build", "web/planet", "web/work"]
 
 [workspace.package]
 version = "1.6.0"
