@@ -8,6 +8,7 @@ page.toggleAttribute('data-computers', tabs && is(/Windows|Macintosh|CrOS/));
 page.toggleAttribute('data-windows', is(/Windows/));
 // An iPad calls itself a Mac too. It has a screen to touch, and no Mac has one.
 page.toggleAttribute('data-mac', is(/Macintosh/) && !(navigator.maxTouchPoints > 1));
+page.toggleAttribute('data-linux', is(/Linux/) && !is(/Android|CrOS/));
 
 // Where the planet is goes by what is being read, and its picture is on the page before the program is. Until the
 // program is here to say what is read, this does.
@@ -38,7 +39,8 @@ try {
     ? 'Waveline could not start here. Reload the page, or try another browser.'
     : 'This browser can’t draw Waveline. Switch on hardware acceleration in its settings, or try Chrome or Edge.';
   trouble.hidden = false;
-  document.querySelector('.ways').remove();
+  document.querySelectorAll('[data-do=play], .try').forEach(way => way.remove());
+  page.dataset.broken = '';
 }
 // Opened part-way down, the picture of the planet has stayed away until now.
 page.dataset.read = '';

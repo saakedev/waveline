@@ -15,6 +15,8 @@ pub mod crew;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub mod desk;
 pub mod ear;
+#[cfg(feature = "rehearsal")]
+pub mod faces;
 #[cfg(windows)]
 pub mod install;
 pub mod lamps;

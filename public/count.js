@@ -37,6 +37,7 @@ document.addEventListener('click', event => {
   const to = event.target.closest?.('a[href]'), link = to?.href ?? '', does = event.target.closest?.('[data-do]')?.dataset.do ?? '';
   if (link.endsWith('/Waveline-Setup.exe')) count('Clicked download');
   else if (link.endsWith('/Waveline.dmg')) count('Clicked download for Mac');
+  else if (/\/Waveline-linux-x86_64\.(deb|tar\.gz)$/.test(link)) count('Clicked download for Linux');
   else if (link.includes('github.com/saakedev/waveline/releases')) count('Opened the releases');
   else if (/github\.com\/saakedev\/waveline\/?$/.test(link) && /star/i.test(to.ariaLabel ?? to.textContent)) count('Clicked star');
   else if (link.includes('github.com/saakedev/waveline')) count('Opened GitHub');
