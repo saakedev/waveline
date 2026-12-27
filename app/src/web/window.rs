@@ -401,7 +401,6 @@ impl Shell {
             self.engine.cut();
         }
         super::models::tend(&mut self.engine);
-        self.page.paint(&self.app, &self.stage, self.lit);
         if let Some(clip) = &self.clip {
             let left = clip.left();
             if left == Some(0.0) {

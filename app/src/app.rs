@@ -482,6 +482,15 @@ impl App {
         self.note = Some(Note { text: format!("Removed {title}."), until: Instant::now() + Duration::from_secs(6), offer: Some(Offer::Undo) });
     }
 
+    /// Stands still with this on, for its picture. Nothing is heard and nobody's own apps are looked at.
+    #[cfg(all(feature = "rehearsal", not(target_arch = "wasm32")))]
+    pub fn pose(&mut self, source: Source, song: Option<Song>, players: Vec<Player>, devices: Vec<Device>) {
+        self.ear.pretend(source);
+        self.players.pretend(players, devices);
+        self.song = song;
+        self.live.set(true);
+    }
+
     /// The apps that have a sound open.
     pub fn players(&mut self) -> Vec<Player> {
         self.players.look()

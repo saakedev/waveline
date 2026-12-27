@@ -15,29 +15,17 @@ a { color: inherit; }
 [hidden] { display: none !important; }
 
 canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-#stage { opacity: 0; transition: opacity 1.2s cubic-bezier(.3, 0, .2, 1), transform 1.2s cubic-bezier(.3, 0, .1, 1); }
+#stage { opacity: 0; transition: opacity 1.2s cubic-bezier(.3, 0, .2, 1); }
 [data-lit] #stage { opacity: 1; }
 /* Until the stage has drawn, the planet is a picture of itself. It lies exactly where the stage draws it, which goes by
-   the height of a wide stage and by the width of a tall one, and it leaves once the stage is all there. */
-#still { position: fixed; inset: 0; overflow: hidden; container-type: size; transition: opacity 1.2s cubic-bezier(.3, 0, .2, 1), transform 1.2s cubic-bezier(.3, 0, .1, 1), visibility 1.2s; }
-#still img { position: absolute; left: 0; top: calc(46.5cqh - 100.75cqw); width: 100%; height: auto; }
+   the height of a wide stage and by the width of a tall one, and it leaves once the stage is all there. Where the
+   camera goes meanwhile, it goes too. */
+#still { position: fixed; inset: 0; container-type: size; transform-origin: 0 0; transition: opacity 1.2s cubic-bezier(.3, 0, .2, 1), visibility 1.2s; }
+#still img { position: absolute; left: 0; top: calc(47.5cqh - 102.917cqw); width: 100%; height: auto; }
 @media (min-aspect-ratio: 1/1) { #still img { left: calc(50cqw - 88.889cqh); top: 0; width: auto; height: 100%; } }
 [data-lit] #still { visibility: hidden; }
 /* Opened part-way down, it stays away until the program is there, or it would lie behind the wrong words meanwhile. */
-:root:not([data-read]):has(section:target:not(#hero)) #still { opacity: 0; transition: none; }
-/* The planet makes room for the words, and moves into the app's window while that is read about. */
-[data-part=hero] :is(#stage, #still) { transform: translate(6vw, -5vh) scale(1.12); }
-[data-part=works] :is(#stage, #still), [data-part=looks] :is(#stage, #still) { transform: translate(14vw, 2vh) scale(1.12); }
-[data-part=spooky] :is(#stage, #still) { transform: translate(-14vw, 2vh) scale(1.12); }
-[data-part=open] :is(#stage, #still) { transform: translate(14vw, -3vh) scale(1.12); }
-[data-part=app] :is(#stage, #still) { opacity: 0; transform: scale(.8); }
-/* One shade for the whole start: were it part of the sections, their edges would be seen on the way down. */
-#shade i { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .9s; }
-#shade i:nth-child(1) { background: linear-gradient(to top, #000 4%, rgb(0 0 0 / .7) 26%, transparent 50%); }
-#shade i:nth-child(2) { background: linear-gradient(to right, #000 9%, rgb(0 0 0 / .78) 32%, transparent 60%); }
-#shade i:nth-child(3) { background: linear-gradient(to left, #000 9%, rgb(0 0 0 / .8) 36%, transparent 62%); }
-#shade i:nth-child(4) { background: linear-gradient(to top, #000 8%, transparent 40%); }
-[data-part=hero] #shade i:nth-child(1), [data-part=looks] #shade i:nth-child(2), [data-part=works] #shade i:nth-child(2), [data-part=open] #shade i:nth-child(2), [data-part=spooky] #shade i:nth-child(3), [data-part=open] #shade i:nth-child(4) { opacity: 1; }
+:root:is(:not([data-read]), [data-broken]):not([data-part=hero]) #still { opacity: 0; transition: none; }
 /* The controls are drawn on this one, and take what the pointer does from the page itself. */
 #sheet { pointer-events: none; }
 
@@ -54,20 +42,20 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 }
 @media (hover: hover) { .lit::before { opacity: 1; } }
 
-html:not([data-tabs]) .tabs, html[data-tabs] .alone, html:not([data-computers]) .computers, html:not([data-windows]) .windows, html[data-windows] .elsewhere, html:not([data-mac]) .mac, html[data-mac] :is(.elsewhere, .pc) { display: none !important; }
+html:not([data-tabs]) .tabs, html:not([data-computers]) .computers, html:not([data-windows]) .windows, html:not([data-mac]) .mac, html:not([data-linux]) .linux, html:is([data-windows], [data-mac], [data-linux]) .elsewhere { display: none !important; }
 
-/* The start is one long page over the stage, and the planet behind it changes on the way down. */
+/* The start is one long page over the stage. Every part has a place for the planet, and the camera flies there. */
 /* What leaves goes at once, and what comes back waits half a second first. However fast a panel is opened and closed,
    or a song started and stopped, the white of the start can then brighten twice a second at most. The stage is held to
    three flashes a second, and the page around it has to stay under that as well. */
-#start { position: fixed; inset: 0; overflow: hidden auto; scroll-behavior: smooth; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: none; transition: opacity .5s .5s, visibility .5s .5s; }
+#start { position: fixed; inset: 0; overflow: hidden auto; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: none; transition: opacity .5s .5s, visibility .5s .5s; }
 #start[data-gone] { opacity: 0; visibility: hidden; transition-delay: 0s; }
 #start[data-behind] { pointer-events: none; }
-#start[data-behind] .ways, #start[data-behind] #links { opacity: 0; visibility: hidden; transition: opacity .24s, visibility 0s .24s; }
-#start section { position: relative; min-height: 100dvh; padding: 110px var(--edge) max(48px, env(safe-area-inset-bottom)); display: grid; align-items: center; }
-#start::before { content: ''; position: fixed; z-index: 1; inset: 0 0 auto; height: 112px; pointer-events: none; background: linear-gradient(#000 64%, transparent); opacity: 0; transition: opacity .3s; }
+#start[data-behind] :is(.ways, #links) { opacity: 0; visibility: hidden; transition: opacity .24s, visibility 0s .24s; }
+#start section { position: relative; min-height: 100dvh; padding: 104px var(--edge) max(48px, env(safe-area-inset-bottom)); display: grid; align-items: center; }
+#start::before { content: ''; position: fixed; z-index: 2; inset: 0 0 auto; height: 112px; pointer-events: none; background: linear-gradient(#000 64%, transparent); opacity: 0; transition: opacity .3s; }
 #start[data-down]::before { opacity: 1; }
-#links { position: fixed; z-index: 2; top: 18px; right: calc(var(--edge) + 48px); display: flex; gap: 8px; transition: opacity .24s .5s, visibility 0s .5s; }
+#links { position: fixed; z-index: 3; top: 18px; right: calc(var(--edge) + 48px); display: flex; gap: 8px; transition: opacity .24s .5s, visibility 0s .5s; }
 #links .chip { min-height: 40px; border-radius: 20px; padding: 0 16px; gap: 9px; font-weight: 560; background: rgb(24 22 21 / .82); }
 #links .chip:hover { background: rgb(52 48 45 / .9); }
 #links .get { background: var(--white); color: var(--ink); gap: 0; }
@@ -76,35 +64,32 @@ html:not([data-tabs]) .tabs, html[data-tabs] .alone, html:not([data-computers]) 
 [data-stars] { font-weight: 640; font-variant-numeric: tabular-nums; padding-left: 9px; border-left: 1px solid var(--hair); }
 .big [data-stars] { border-color: rgb(10 8 7 / .25); padding-left: 12px; }
 
-#start .hero { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 40px; align-items: end; padding-bottom: max(56px, env(safe-area-inset-bottom)); }
-.ways { display: grid; gap: 10px; transition: opacity .24s .5s, visibility 0s .5s; }
-h1 { font-size: clamp(46px, 7.4vw, 140px); font-weight: 560; font-stretch: 118%; line-height: .9; letter-spacing: -.055em; max-width: 8.2em; text-wrap: balance; margin-left: -.045em; }
-.pitch p { margin-top: 22px; max-width: 46ch; font-size: 17px; line-height: 1.5; color: var(--soft); text-wrap: pretty; }
-.pitch #trouble { color: var(--white); }
-.way { display: flex; text-decoration: none; align-items: center; gap: 14px; padding: 13px 18px; border-radius: 18px; transition: box-shadow .3s, scale .2s, background .2s; background: rgb(24 22 21 / .82); box-shadow: inset 0 0 0 1px var(--hair); }
+::selection { background: var(--now); color: var(--ink); }
+
+/* ---------- The first screen: the planet, whole, and what it says under it ---------- */
+#start #hero { display: flex; flex-direction: column; justify-content: end; align-items: stretch; gap: 26px; padding-bottom: max(34px, env(safe-area-inset-bottom)); }
+h1 { font-size: min(8.05vw, 19vh); font-weight: 560; font-stretch: 118%; line-height: .86; letter-spacing: -.04em; margin-left: -.04em; }
+.under { display: flex; justify-content: space-between; align-items: center; gap: 18px 48px; }
+.pitch p { font-size: 19px; line-height: 1.45; max-width: 32ch; text-wrap: balance; }
+.ways { display: flex; flex-wrap: wrap; gap: 10px; transition: opacity .24s .5s, visibility 0s .5s; }
+.way { display: flex; align-items: center; gap: 13px; min-height: 68px; padding: 12px 26px 12px 18px; border-radius: 34px; text-decoration: none; transition: box-shadow .3s, scale .2s, background .2s; background: rgb(24 22 21 / .82); box-shadow: inset 0 0 0 1px var(--hair); }
 .way:hover { background: rgb(52 48 45 / .9); }
-.way strong { display: block; font-size: 17px; font-weight: 620; font-stretch: 106%; letter-spacing: -.015em; }
+.way strong { display: block; font-size: 18px; font-weight: 620; font-stretch: 106%; letter-spacing: -.015em; }
 .way small { display: block; font-size: 14px; color: var(--soft); }
-.way.first, .big { box-shadow: 0 0 70px -12px var(--now); }
-.way.first { background: var(--white); color: var(--ink); padding: 19px 18px; }
+.way.first { background: var(--white); color: var(--ink); padding-right: 30px; }
 .way.first span { min-width: 0; }
-.way.first strong { font-size: 23px; font-weight: 700; font-stretch: 110%; letter-spacing: -.025em; line-height: 1.15; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.way.first small { color: inherit; opacity: .74; margin-top: 2px; }
-.way.first .icon { width: 30px; height: 30px; margin-left: -4px; }
-.way.first:hover, .big:hover { box-shadow: 0 0 110px -8px var(--now); scale: 1.012; }
-.way.first:active, .way:active, .big:active, .chip:active, .look:active { scale: .975; }
-.more { display: flex; flex-wrap: wrap; gap: 8px; }
-.more { align-items: center; margin-top: 6px; }
-.more .or { flex-basis: 100%; padding-left: 4px; font-size: 14px; color: var(--soft); }
-.more .chip { flex: 1 1 auto; justify-content: center; min-height: 42px; border-radius: 21px; background: rgb(24 22 21 / .82); box-shadow: inset 0 0 0 1px var(--hair); }
-.more .chip:hover { background: rgb(52 48 45 / .9); }
+.way.first strong { max-width: 15em; font-size: 21px; font-weight: 700; font-stretch: 110%; letter-spacing: -.025em; line-height: 1.15; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.way.first small { color: inherit; opacity: .74; margin-top: 1px; }
+.way.first .icon { width: 28px; height: 28px; }
+:is(.way.first, .big):hover { background: #fff; scale: 1.015; }
+:is(.way, .big, .chip):active { scale: .975; }
 
 /* Each letter stretches up with its own pitch and keeps its place. */
 h1 span { display: inline-block; white-space: nowrap; }
 h1 i { display: inline-block; font-style: normal; transform-origin: 50% 78%; will-change: transform; }
 /* The planet can be played. It says so until somebody does. */
 #start[data-near] { cursor: pointer; }
-#touch { position: absolute; right: var(--edge); top: 38%; display: flex; align-items: center; gap: 11px; padding: 11px 18px 11px 16px; border-radius: 22px; background: rgb(12 11 11 / .78); box-shadow: inset 0 0 0 1px var(--hair); font-size: 15px; font-weight: 560; color: var(--white); pointer-events: none; transition: opacity .6s; }
+#touch { position: absolute; right: 13vw; top: 47%; display: flex; align-items: center; gap: 11px; padding: 11px 18px 11px 16px; border-radius: 22px; background: rgb(12 11 11 / .78); box-shadow: inset 0 0 0 1px var(--hair); font-size: 15px; font-weight: 560; color: var(--white); pointer-events: none; transition: opacity .6s; }
 #touch i { position: relative; width: 11px; height: 11px; border-radius: 50%; background: var(--now); }
 #touch i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--now); animation: calls 2.6s infinite cubic-bezier(.2, .6, .3, 1); }
 @keyframes calls { from { opacity: 1; scale: 1; } 70%, to { opacity: 0; scale: 2.700; } }
@@ -118,120 +103,125 @@ h1 i { display: inline-block; font-style: normal; transform-origin: 50% 78%; wil
 #yours .chip { min-height: 42px; padding: 0 17px; border-radius: 21px; }
 #yours .get { background: var(--white); color: var(--ink); font-weight: 620; }
 
-/* The question, and what can be put at the end of it. */
-#works .part { width: min(760px, 100%); }
-.asks { display: flex; flex-wrap: wrap; gap: 0 .66em; margin-top: 14px; font-size: clamp(27px, 3.1vw, 50px); font-weight: 560; font-stretch: 112%; letter-spacing: -.04em; line-height: 1.12; }
-.asks button { position: relative; padding: .1em 0; color: rgb(255 248 238 / .46); transition: color .2s; }
-.asks button:hover { color: var(--white); }
-.asks button[data-on] { color: var(--now); }
-.answers { display: grid; margin-top: 24px; max-width: 54ch; }
-.answers p { grid-area: 1 / 1; font-size: 18px; line-height: 1.5; color: var(--soft); text-wrap: pretty; opacity: 0; visibility: hidden; transition: opacity .3s; }
-.answers p[data-on] { opacity: 1; visibility: visible; }
-.answers a { color: var(--white); text-underline-offset: 3px; }
-.answers strong { color: var(--white); font-weight: 640; }
-.down { position: absolute; left: 50%; bottom: 10px; width: 44px; height: 44px; margin-left: -22px; display: grid; place-items: center; border-radius: 50%; color: var(--soft); }
-.down:hover { color: var(--white); background: rgb(255 248 238 / .1); }
-
-.part { width: min(500px, 100%); }
-/* On the way from one part to the next, words can lie over the planet itself. */
+/* ---------- The parts ---------- */
 /* The dark behind the large words lies under all of them: letter by letter it would fall on the one before. */
 h1 { position: relative; z-index: 0; }
 h1[aria-label]::before { content: attr(aria-label); will-change: transform; position: absolute; z-index: -1; inset: 0; color: transparent; text-shadow: 0 0 20px rgb(0 0 0 / .85); }
-#start :is(h2, .pitch p, .part > p:not(.row), footer p, .saake-credit) { filter: drop-shadow(0 0 14px rgb(0 0 0 / .85)); }
-.right .part { justify-self: end; }
-.part h2 { font-size: clamp(36px, 4.6vw, 76px); font-weight: 580; font-stretch: 116%; letter-spacing: -.05em; line-height: .95; text-wrap: balance; }
-.part > p { margin-top: 18px; font-size: 17px; line-height: 1.5; color: var(--soft); text-wrap: pretty; max-width: 56ch; }
-.part > .fine { font-size: 13px; color: var(--soft); }
-.part .fine strong { font-weight: 600; color: var(--white); }
-.part .fine a { margin-right: 18px; text-underline-offset: 3px; }
-.part .row { align-items: center; }
-.part .big { text-decoration: none; }
-.looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 26px; }
-.look { display: grid; gap: 7px; padding: 0 0 9px; border-radius: 14px; overflow: hidden; background: rgb(14 13 13 / .9); box-shadow: inset 0 0 0 1px var(--hair); font-size: 14px; font-weight: 540; text-align: center; transition: scale .2s; }
-.look img { width: 100%; height: auto; display: block; }
-.look:hover { scale: 1.03; }
-.look[aria-pressed=true] { outline: 2px solid var(--white); outline-offset: 1px; }
+/* On the way from one part to the next, words can lie over the planet itself. */
+#start :is(h2, .pitch p, .part > p, .answers, .spook, .wear, .take, .reads ul, footer p) { filter: drop-shadow(0 0 14px rgb(0 0 0 / .85)); }
+/* Nothing but room for the planet. */
+.orb { display: block; pointer-events: none; }
+.part { position: relative; width: min(56rem, 100%); }
+#start h2 { font-size: clamp(38px, 5vw, 88px); font-weight: 570; font-stretch: 114%; letter-spacing: -.04em; line-height: .96; text-wrap: balance; }
+.part > p { margin-top: 20px; font-size: clamp(18px, 1.15vw, 23px); line-height: 1.5; color: var(--soft); text-wrap: pretty; max-width: 48ch; }
+.part a:not(.big) { color: var(--white); text-underline-offset: 4px; text-decoration-color: rgb(255 248 238 / .4); }
+.part a:not(.big):hover { text-decoration-color: currentColor; }
 
-/* ---------- What the app does, and a desk to show it on ---------- */
-#start #app { padding-top: 96px; }
-.real { display: grid; grid-template-columns: minmax(340px, 25fr) minmax(0, 60fr); gap: clamp(32px, 5vw, 110px); align-items: center; }
-#app h2 { font-size: clamp(36px, 4vw, 72px); }
+/* The ground: the words are the sky over it. */
+#start #ground { align-items: start; }
+#ground .part { width: 62vw; }
+#start #ground h2 { font-size: clamp(42px, 6.6vw, 116px); }
+.try { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+#ground .part > .fine { margin-top: 14px; }
+
+/* The app: its own controls around the planet that is there anyway. The window becomes a small one, or the whole desk. */
+#start #app { --wide: min(57vw, (100dvh - 190px) * 1.548); --high: calc(var(--wide) / 1.548); }
+#app .part { z-index: 1; width: calc(100vw - var(--edge) * 2 - var(--wide) - clamp(32px, 4vw, 90px)); max-width: 36vw; }
+#start #app h2 { font-size: clamp(36px, 4.2vw, 76px); }
+.window { position: absolute; right: var(--edge); top: calc(50% + 24px - var(--high) / 2); width: var(--wide); height: var(--high); border-radius: 14px; overflow: hidden; box-shadow: 0 30px 80px rgb(0 0 0 / .6); transition: right .8s cubic-bezier(.3, 0, .1, 1), top .8s cubic-bezier(.3, 0, .1, 1), width .8s cubic-bezier(.3, 0, .1, 1), height .8s cubic-bezier(.3, 0, .1, 1), border-radius .8s, box-shadow .8s; }
+.window::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 248 238 / .2); }
+[data-show=wallpaper] .window::after { content: none; }
+.window .orb { position: absolute; left: 12%; top: 22%; width: 26%; aspect-ratio: 1; }
+.face { position: absolute; inset: 0; opacity: 0; transition: opacity .45s; }
+.face img { display: block; width: 100%; height: 100%; }
+[data-show=spotify] [data-face=spotify], [data-show=inputs] [data-face=inputs], [data-show=player] [data-face=player], [data-show=save] [data-face=save], [data-show=lights] [data-face=lights] { opacity: 1; }
+[data-show=save] .orb { left: 31%; top: 18%; width: 38%; }
+[data-show=player] .window { right: calc(var(--edge) + 5vw); top: calc(100% - 320px); width: 384px; height: 256px; }
+[data-show=player] .orb { left: 30%; top: 14%; width: 40%; }
+[data-show=wallpaper] .window { right: 0; top: 0; width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
+[data-show=wallpaper] .orb { left: 47%; top: 22%; width: min(34%, 58vh); }
+.things { margin-top: 26px; min-height: 446px; }
 .thing { border-top: 1px solid var(--hair); }
-.thing h3 { font-size: 20px; font-weight: 600; font-stretch: 108%; letter-spacing: -.02em; }
+.thing h3 { font-size: clamp(20px, 1.25vw, 25px); font-weight: 600; font-stretch: 108%; letter-spacing: -.02em; }
 .thing button { width: 100%; padding: 12px 0; color: var(--soft); transition: color .2s; }
 .thing button:hover, .thing[data-on] button { color: var(--white); }
 .says { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows .5s cubic-bezier(.3, 0, .1, 1), opacity .4s, visibility .5s; }
 .thing[data-on] .says { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
-.says > div { overflow: hidden; font-size: 16px; line-height: 1.5; color: var(--soft); text-wrap: pretty; }
-.says .here { margin-top: 6px; padding-bottom: 18px; font-size: 14px; color: var(--faint); }
-.things { min-height: 424px; margin-top: 22px; }
-.ends { display: grid; margin-top: 16px; }
-.shows { width: min(100%, 123dvh); justify-self: end; }
-.shows .fine { margin: 20px 4px 0; max-width: 84ch; color: var(--soft); } .shows strong { font-weight: 600; color: var(--white); }
+.says > div { overflow: hidden; font-size: clamp(16px, 1vw, 20px); line-height: 1.5; color: var(--soft); text-wrap: pretty; }
+.says .where { padding: 6px 0 16px; color: var(--now); }
+.get-all { display: inline-flex; align-items: center; min-height: 44px; font-size: 18px; font-weight: 560; }
 
-.desk { container-type: size; position: relative; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 20px; background: #101113; box-shadow: 0 0 0 1px var(--hair), 0 0 140px -40px var(--now); }
-.desk > * { position: absolute; transition: opacity .45s; }
-#live { inset: auto; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; background: #000; transition: left .8s cubic-bezier(.3, 0, .1, 1), top .8s cubic-bezier(.3, 0, .1, 1), width .8s cubic-bezier(.3, 0, .1, 1), height .8s cubic-bezier(.3, 0, .1, 1), border-radius .8s; }
-:is([data-show=spotify], [data-show=inputs]) #live { left: 30%; top: 8%; width: 65%; height: 72%; border-radius: 1.6cqw; box-shadow: 0 0 0 1px var(--hair), 0 3cqw 6cqw rgb(0 0 0 / .6); }
-[data-show=player] #live { left: 62%; top: 47%; width: 34%; height: 36%; border-radius: 2.4cqw; box-shadow: 0 0 0 1px var(--hair), 0 2cqw 6cqw rgb(0 0 0 / .8); }
-[data-show=save] #live { left: 9%; top: 7%; width: 82%; height: 68%; border-radius: 1.6cqw; }
-.board { inset: 0; background: #26262a; }
-.desk[data-show=lights] { background: radial-gradient(70% 60% at 50% 48%, color-mix(in oklab, var(--now) 26%, #101113), #101113); }
-.board, [data-show=lights] #live { mask: url(./keys.svg) center / contain no-repeat; }
-.paper { inset: 7% 24% 16% 8%; padding: 5cqw 5cqw 0; border-radius: 1.4cqw; background: #1d1e22; }
-.paper b { display: block; height: 1.3cqw; margin-bottom: 2.2cqw; border-radius: 1cqw; background: #3c3e45; }
-.paper b:first-child { width: 46%; height: 2.6cqw; background: #6a6d76; } .paper b:nth-child(4) { width: 82%; } .paper b:nth-child(6) { width: 60%; }
-.icons { left: 3%; top: 6%; display: grid; gap: 3.4cqw; }
-.icons i { width: 5cqw; height: 4.2cqw; border-radius: .8cqw; background: rgb(255 248 238 / .82); }
-.icons i:nth-child(2) { background: #7fb2ff; } .icons i:nth-child(4) { background: #ffd27f; }
-.bar { inset: auto 0 0; height: 9%; display: flex; justify-content: center; align-items: center; gap: 1.6cqw; background: rgb(22 22 25 / .82); }
-.bar i { width: 3cqw; height: 3cqw; border-radius: .8cqw; background: rgb(255 248 238 / .2); }
-.bar i:first-child { background: #7fb2ff; } .bar i:nth-child(3) { background: #1ed760; border-radius: 50%; } .bar i:nth-child(4) { background: var(--now); }
-.picks { left: 4%; top: 17%; width: 31%; padding: 2.2cqw; border-radius: 1.4cqw; background: #17181a; box-shadow: 0 0 0 1px var(--hair), 0 3cqw 6cqw rgb(0 0 0 / .7); }
-.picks h4 { margin-bottom: 1.4cqw; font-size: 2.4cqw; font-weight: 640; }
-.picks p { display: flex; align-items: center; gap: 1.3cqw; padding: 1.25cqw 1.3cqw; border-radius: 1.1cqw; font-size: max(9px, 1.75cqw); font-weight: 560; color: var(--soft); }
-.picks p i { width: 1.6cqw; height: 1.6cqw; border-radius: 50%; border: .28cqw solid currentColor; }
-[data-show=inputs] .picks p { animation: picked 7s infinite; }
-[data-show=inputs] .picks p:nth-of-type(3) { animation-delay: 2.33s; } [data-show=inputs] .picks p:nth-of-type(4) { animation-delay: 4.66s; } [data-show=inputs] .picks p:is(:first-of-type, :last-of-type) { animation: none; }
-@keyframes picked { 0%, 33% { background: var(--white); color: var(--ink); } 33.300%, 100% { background: none; color: var(--soft); } }
-.songs-of { left: 4%; top: 25%; width: 34%; padding: 2.2cqw; border-radius: 1.4cqw; background: #17181a; box-shadow: 0 0 0 1px var(--hair), 0 3cqw 6cqw rgb(0 0 0 / .7); }
-.songs-of h4 { display: flex; align-items: center; gap: 1cqw; margin-bottom: 1.8cqw; font-size: 2.2cqw; font-weight: 640; }
-.songs-of svg { width: 2.8cqw; fill: #1ed760; }
-.songs-of p { display: flex; align-items: center; gap: 1.4cqw; margin-bottom: 1.3cqw; }
-.songs-of p i { width: 3.4cqw; height: 3.4cqw; border-radius: .5cqw; background: #34363b; } .songs-of p b { height: 1.1cqw; border-radius: 1cqw; background: #44474e; }
-.songs-of .on i { background: var(--now); } .songs-of .on b { background: #1ed760; }
-.time { position: relative; height: .7cqw; border-radius: 1cqw; background: rgb(255 248 238 / .18); overflow: hidden; }
-.time::after { content: ''; position: absolute; inset: 0; background: var(--white); transform-origin: 0 50%; animation: runs 24s linear infinite; }
-@keyframes runs { from { transform: scaleX(0); } }
-.keep { inset: auto 9% 6%; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 1.2cqw 2cqw; font-size: max(12px, 2cqw); }
-.keep kbd { grid-row: 1 / span 2; width: 6.6cqw; height: 6.6cqw; display: grid; place-items: center; border-radius: 1.4cqw; background: var(--white); color: var(--ink); font: 680 3cqw 'Mona Sans', sans-serif; }
-.keep .time::after { animation: none; background: var(--now); }
-[data-show=save] .keep kbd { animation: pressed .5s .9s both; }
-[data-show=save] .keep .time::after { animation: runs 1.1s 1.1s both cubic-bezier(.3, 0, .1, 1); }
-[data-show=save] .keep span { animation: said .4s 2.2s both; }
-@keyframes pressed { 50% { scale: .84; background: var(--now); } }
-@keyframes said { from { opacity: 0; } }
-.desk:not([data-show=player]) .paper, .desk:not([data-show=wallpaper]) .icons, .desk:not([data-show=lights]) .board, .desk:not([data-show=spotify]) .songs-of, .desk:not([data-show=inputs]) .picks, .desk:not([data-show=save]) .keep, .desk:is([data-show=save], [data-show=lights]) .bar { opacity: 0; }
+/* All 31 by name, and the planet to try them on beside them. The switch swaps the bright ones for the dark. */
+#start #looks { grid-template-columns: minmax(0, 1fr) minmax(0, 47vw); }
+#looks .orb { width: 21vw; aspect-ratio: 1; margin-left: calc(23vw - var(--edge) - 10.5vw); }
+#looks .part { width: auto; }
+.wear { columns: 3 8.6em; column-gap: 24px; font-size: clamp(19px, 1.2vw, 24px); list-style: none; margin-top: 28px; padding: 0; min-height: 304px; }
+#start .wear li { display: block; break-inside: avoid; } #start .wear li::before { content: none; }
+.look { display: block; width: 100%; padding: 5px 0; font-weight: 540; font-stretch: 106%; letter-spacing: -.015em; color: var(--soft); transition: color .2s; }
+.look:hover { color: var(--white); }
+.look[aria-pressed=true] { color: var(--now); font-weight: 680; }
+#looks:not([data-spooky]) [data-of=dark], #looks[data-spooky] [data-of=light] { display: none; }
+.spook { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--hair); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 28px; align-items: center; }
+.spook button { display: flex; align-items: center; gap: 14px; min-height: 44px; font-size: 20px; font-weight: 620; font-stretch: 108%; letter-spacing: -.02em; white-space: nowrap; }
+.spook i { position: relative; width: 52px; height: 30px; border-radius: 15px; background: rgb(255 248 238 / .16); box-shadow: inset 0 0 0 1px var(--hair); transition: background .25s; }
+.spook i::after { content: ''; position: absolute; left: 4px; top: 4px; width: 22px; height: 22px; border-radius: 50%; background: var(--white); transition: translate .25s cubic-bezier(.3, 0, .1, 1), background .25s; }
+.spook [aria-checked=true] i { background: var(--white); } .spook [aria-checked=true] i::after { translate: 22px 0; background: var(--ink); }
+.spook p { font-size: 16px; line-height: 1.45; color: var(--soft); text-wrap: pretty; }
 
-/* ---------- Who made it ---------- */
-#start #open { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 48px; }
-#open .guides { display: flex; flex-wrap: wrap; align-items: center; gap: 0 17px; margin-top: 8px; }
-#open .guides a { display: inline-flex; align-items: center; min-height: 40px; margin-right: 0; }
-@media (max-width: 425px) {
-  #open .saake-credit { font-size: clamp(20px, 6.2vw, 25px); }
-  #start #open .big { padding-inline: 17px; font-size: 16px; gap: 8px; max-width: 100%; }
-  #open .big [data-stars] { padding-left: 8px; }
-}
-footer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px 40px; padding-top: 26px; border-top: 1px solid var(--hair); }
-footer p { font-size: 16px; color: var(--soft); } footer p a { color: var(--white); text-underline-offset: 3px; }
-.saake-credit { display: inline-flex; align-items: center; gap: .26em; min-height: 44px; font-size: clamp(25px, 4vw, 60px); font-weight: 480; font-stretch: 112%; letter-spacing: -.04em; line-height: 1.1; white-space: nowrap; text-decoration: none; }
+/* The question, and what can be put at the end of it. */
+#start #works { grid-template-columns: minmax(0, 60vw) minmax(0, 1fr); }
+#works .orb { grid-column: 2; grid-row: 1; width: 42vh; aspect-ratio: 1; margin-left: 8vw; }
+#works .part { grid-row: 1; width: auto; }
+.asks { display: flex; flex-wrap: wrap; gap: 0 .6em; margin-top: 14px; font-size: clamp(28px, 3.5vw, 60px); font-weight: 560; font-stretch: 112%; letter-spacing: -.04em; line-height: 1.12; }
+.asks button { padding: .08em 0; color: rgb(255 248 238 / .5); transition: color .2s; }
+.asks button:hover { color: var(--white); }
+.asks button[data-on] { color: var(--now); }
+.answers { display: grid; margin-top: 26px; max-width: 54ch; }
+.answers p { grid-area: 1 / 1; font-size: clamp(19px, 1.2vw, 24px); line-height: 1.5; color: var(--soft); text-wrap: pretty; opacity: 0; visibility: hidden; transition: opacity .3s; }
+.answers p[data-on] { opacity: 1; visibility: visible; }
+.answers strong { color: var(--white); font-weight: 640; }
+
+/* ---------- The way out ---------- */
+#start #open { grid-template-columns: minmax(0, 1fr); align-content: space-between; gap: 40px; }
+#open .orb { position: absolute; right: 15vw; top: 25vh; width: 19vh; aspect-ratio: 1; }
+#open .part { min-height: 34vh; align-content: center; }
+#open .part .big { margin-top: 28px; width: fit-content; }
+#open .big { text-decoration: none; }
+[data-stars] { font-weight: 640; font-variant-numeric: tabular-nums; padding-left: 9px; border-left: 1px solid var(--hair); }
+.big [data-stars] { border-color: rgb(10 8 7 / .25); padding-left: 12px; }
+/* Yours comes first. */
+.takes { display: grid; border-bottom: 1px solid var(--hair); }
+.take { display: grid; grid-template-columns: minmax(0, 23fr) minmax(0, 50fr) minmax(0, 27fr); gap: 12px clamp(24px, 4vw, 72px); align-items: center; padding: 26px 0; border-top: 1px solid var(--hair); }
+html[data-windows] [data-for=windows], html[data-mac] [data-for=mac], html[data-linux] [data-for=linux] { order: -1; }
+.take h3 { font-size: clamp(30px, 3.5vw, 60px); font-weight: 570; font-stretch: 114%; letter-spacing: -.04em; line-height: 1; }
+.take p { font-size: clamp(16px, 1vw, 19px); line-height: 1.5; color: var(--soft); text-wrap: pretty; max-width: 62ch; }
+.take p strong { font-weight: 600; color: var(--white); } .take p a { color: var(--white); text-underline-offset: 3px; }
+.take .big { justify-self: end; background: rgb(255 248 238 / .1); color: var(--white); }
+.take .big:hover { background: rgb(255 248 238 / .18); }
+.take .big small { font-size: 14px; font-weight: 480; opacity: .72; }
+html[data-windows] [data-for=windows] .big, html[data-mac] [data-for=mac] .big, html[data-linux] [data-for=linux] .big { background: var(--white); color: var(--ink); }
+/* The last screen: something to read, the planet once more, and who made it. */
+#start #end { grid-template: minmax(0, 1fr) auto / minmax(0, 55fr) minmax(0, 45fr); gap: 40px; padding-bottom: max(34px, env(safe-area-inset-bottom)); }
+#end .orb { grid-area: 1 / 2; justify-self: center; width: min(20vw, 38vh); aspect-ratio: 1; }
+.reads { grid-area: 1 / 1; }
+.reads ul { columns: 2 13.5em; column-gap: 36px; font-size: clamp(17px, 1.1vw, 22px); list-style: none; margin-top: 26px; padding: 0; }
+#start .big { box-shadow: none; }
+#start :is(.reads, footer) li { display: block; break-inside: avoid; } #start :is(.reads, footer) li::before { content: none; }
+.reads a { display: inline-block; padding: 7px 0; font-size: clamp(17px, 1.1vw, 22px); line-height: 1.35; color: var(--soft); text-decoration: none; }
+.reads p { margin-top: 16px; display: flex; gap: 28px; } .reads p a { font-weight: 600; color: var(--white); }
+:is(.reads, footer) a:not(.saake-credit):hover { color: var(--white); text-decoration: underline; text-underline-offset: 4px; }
+footer { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 48px; align-items: end; padding-top: 30px; border-top: 1px solid var(--hair); }
+footer p { grid-column: 1; font-size: 18px; line-height: 1.5; color: var(--soft); max-width: 44ch; } footer p a { color: var(--white); text-underline-offset: 3px; }
+footer ul { grid-column: 2; grid-row: 1 / span 2; display: grid; grid-template-columns: auto auto; gap: 0 36px; list-style: none; padding: 0; }
+footer li > * { display: inline-flex; align-items: center; min-height: 36px; font-size: 16px; color: var(--soft); text-decoration: none; }
+footer li button:hover { color: var(--white); text-decoration: underline; text-underline-offset: 4px; }
+.saake-credit { display: inline-flex; align-items: center; gap: .26em; min-height: 44px; font-size: clamp(25px, 4.4vw, 60px); font-weight: 480; font-stretch: 112%; letter-spacing: -.04em; line-height: 1.1; white-space: nowrap; text-decoration: none; }
 .saake-credit strong { font-weight: 700; }
 .saake-credit:is(:hover, :focus-visible) strong { text-decoration: underline; text-decoration-thickness: .06em; text-underline-offset: .14em; }
-.saake-credit svg { width: .92em; height: .92em; color: #7c8cff; animation: orbit 12s linear infinite; }
+.saake-credit svg { flex: none; width: .92em; height: .92em; color: #7c8cff; animation: orbit 12s linear infinite; }
 .saake-credit:focus-visible svg { animation-play-state: paused; }
 @keyframes orbit { 0% { translate: 0 0; rotate: 0deg; } 25% { translate: .1em -.08em; } 50% { translate: .2em 0; } 75% { translate: .1em .08em; } 100% { translate: 0 0; rotate: 360deg; } }
-.fine { font-size: 13px; line-height: 1.45; color: var(--faint); text-wrap: pretty; }
-.ways .fine { padding: 2px 4px 0; }
+.fine { font-size: 14px; line-height: 1.45; color: var(--soft); text-wrap: pretty; }
 .icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .icon.solid { fill: currentColor; stroke: none; }
 
@@ -310,45 +300,79 @@ summary { cursor: pointer; color: var(--soft); } details[open] { display: grid; 
 
 .none { position: fixed; inset: 112px 24px auto; text-align: center; color: var(--soft); }
 
-@media (min-width: 761px) { .phones { display: none; } }
-@media (max-width: 760px) {
-  #music { inset: auto 8px 8px !important; width: auto; height: 76dvh; border-radius: 26px; }
-  #start .hero { grid-template-columns: minmax(0, 1fr); gap: 22px; align-content: safe end; }
-  :is([data-part=hero], [data-part=looks], [data-part=works], [data-part=spooky], [data-part=open]) :is(#stage, #still) { transform: translate(0, -19dvh) scale(1.38); }
-  #shade i:nth-child(-n+3) { background: linear-gradient(to top, #000 34%, rgb(0 0 0 / .6) 56%, transparent 78%); }
-  h1 { font-size: clamp(44px, 14.5vw, 84px); }
-  .pitch p { font-size: 16px; margin-top: 14px; }
-  .wide, #links .get, .desks { display: none !important; }
+/* ---------- On a phone, the planet lies over the words ---------- */
+@media (max-width: 820px) {
+  #start section { padding: 88px 20px 44px; }
+  #start h2 { font-size: clamp(36px, 10.6vw, 60px); }
+  #start #hero { gap: 16px; padding-bottom: max(22px, env(safe-area-inset-bottom)); }
+  h1 { font-size: min(16.6vw, 12.5vh); line-height: .88; }
+  .under { flex-direction: column; align-items: stretch; }
+  .pitch p { font-size: 17px; max-width: none; }
+  .way { flex: 1 1 100%; min-height: 62px; padding: 10px 20px 10px 16px; }
+  .wide, #links .get { display: none !important; }
   #touch { display: none; }
+  #start #ground h2 { font-size: clamp(42px, 13vw, 80px); }
+  .try .big { flex: 1 1 auto; justify-content: center; }
+  .part, #ground .part, #app .part { width: 100%; max-width: none; }
+  /* The words, the window, and then what else there is. */
+  #start #app { --wide: min(100vw - 40px, 480px); --high: calc(var(--wide) / 1.0476); align-content: start; }
+  #app .part { display: contents; }
+  .window { order: 1; } :is(.things, .get-all) { order: 2; }
+  #app .part > p { margin-top: 14px; }
+  #start #app h2 { font-size: clamp(36px, 10.6vw, 60px); }
+  .window, [data-show=player] .window, [data-show=wallpaper] .window { position: relative; inset: auto; right: auto; top: auto; width: var(--wide); height: var(--high); margin: 22px auto 0; }
+  .window .orb { left: 34%; top: 4%; width: 32%; }
+  [data-show=save] .orb { left: 34%; top: 23%; width: 32%; }
+  [data-show=player] .window { width: 270px; height: 180px; margin-block: calc(var(--high) - 158px) 0; margin-right: 0; }
+  [data-show=player] .orb { left: 30%; top: 14%; width: 40%; }
+  [data-show=wallpaper] .window { width: 100vw; margin-inline: -20px; }
+  [data-show=wallpaper] .orb { left: 25%; top: 20%; width: 50%; }
+  .things { margin-top: 18px; min-height: 0; }
+  #start #looks, #start #works { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  #looks .orb, #works .orb { grid-area: auto; width: 21vh; margin: 3vh auto 7vh; }
+  #works .part { grid-row: auto; }
+  .wear { columns: 2 7em; column-gap: 16px; margin-top: 18px; min-height: 0; font-size: 18px; }
+  .look { padding: 8px 0; }
+  .spook { grid-template-columns: minmax(0, 1fr); }
+  .asks { font-size: clamp(27px, 8.2vw, 44px); }
+  .asks button { min-height: 44px; }
+  .answers p { font-size: 18px; }
+  #open .orb { position: static; width: 13vh; margin: 7vh auto 3vh; }
+  #start #open { gap: 36px; } #open .part { min-height: 0; }
+  .take { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 24px 0 28px; }
+  .take .big { justify-self: stretch; justify-content: center; }
+  .take h3 { font-size: 38px; }
+  #start #end { grid-template: auto / minmax(0, 1fr); gap: 30px; } :is(#end .orb, .reads) { grid-area: auto; } #end .orb { width: 15vh; margin: 8vh 0 6vh; }
+  .reads ul { columns: 2 15em; margin-top: 16px; }
+  .reads a { padding: 10px 0; font-size: 18px; }
+  footer { grid-template-columns: minmax(0, 1fr); padding-top: 30px; }
+  .saake-credit { font-size: clamp(20px, 6.9vw, 50px); }
+  footer ul { grid-column: 1; grid-row: auto; grid-template-columns: auto auto; justify-content: start; column-gap: 32px; }
+  footer li > * { min-height: 44px; }
   #yours { top: 12px; }
-  #start :is(#looks, #works, #spooky) { padding-top: 46dvh; align-items: end; }
-  .real { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .part:has(.things) { display: contents; }
-  .shows { width: 100%; margin: 24px 0; } .desk { border-radius: 16px; }
-  .real > .shows { order: 0; } .things, .ends { order: 1; margin: 0; }
-  #start #works { padding-top: 34dvh; }
-  #start #open { padding-top: 40dvh; }
-  .right .part { justify-self: start; }
-  .looks { gap: 8px; }
-  .look { font-size: 12px; }
 }
-@media (max-height: 640px) {
-  #start .hero { padding-top: 70px; padding-bottom: 20px; }
-  h1 { font-size: clamp(32px, 11vh, 60px); }
-  .pitch p { margin-top: 10px; font-size: 14px; }
-  .way { padding-block: 8px !important; }
-  .down, #touch, .more .or { display: none; }
+@media (max-width: 760px) { #music { inset: auto 8px 8px !important; width: auto; height: 76dvh; border-radius: 26px; } }
+/* A window that is wide and low. */
+@media (min-width: 821px) and (max-height: 720px) {
+  #start section { padding-top: 84px; } #start::before { height: 84px; }
+  #start #hero { gap: 16px; padding-bottom: 18px; }
+  .way { min-height: 58px; padding-block: 8px; }
+  .things { margin-top: 14px; min-height: 0; } .thing button { padding: 8px 0; font-size: 17px; }
+  .wear { min-height: 0; margin-top: 16px; font-size: 17px; } .look { padding: 3px 0; }
+  #touch { display: none; }
 }
-@media (min-width: 520px) and (max-width: 760px) and (max-height: 480px) {
-  #start .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px; }
-  h1 { font-size: 30px; }
+/* A small phone keeps the planet whole as well. */
+@media (max-height: 700px) and (max-width: 820px) { h1 { font-size: min(14.5vw, 11vh); } .way { min-height: 54px; } .pitch p:not(#trouble) { display: none; } }
+@media (max-width: 359px) {
+  #links .star span { display: none; }
+  #start .big { padding-inline: 18px; font-size: 16px; gap: 9px; white-space: nowrap; }
+  footer ul { column-gap: 18px; } footer li > * { font-size: 15px; }
 }
+[data-broken] .window { background: #000 url(./skins/bare.webp) center / cover; }
 /* What moves with the music is what this is about, so it moves for everybody. Nothing else slides or grows. */
 @media (prefers-reduced-motion: reduce) {
-  #start { scroll-behavior: auto; }
-  #stage { transition-property: opacity; }
-  #still { transition-property: opacity, visibility; }
-  #live, .says, .way, .look, #yours { transition: none; }
+  .window, .says, .way, .big, #yours, .spook i::after { transition: none; }
   #touch i::after { animation: none; }
-  .way:hover, .look:hover, .big:hover { scale: none !important; }
+  .saake-credit svg { animation-duration: 24s; }
+  :is(.way, .big):hover { scale: none !important; }
 }

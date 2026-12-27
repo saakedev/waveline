@@ -4,17 +4,17 @@
 use super::music::Music;
 use super::notes::{self, Notes};
 use super::{js, spotify, store};
-use crate::app::{App, Panel};
+use crate::app::{App, Look, Panel};
 use crate::sound::{Source, Trouble};
 use egui::{Color32, Pos2};
-use stage::lights::Stops;
+use stage::camera;
 use stage::skins::{Skin, SKINS};
 use std::cell::Cell;
 use std::rc::Rc;
 use studio::queue::Kind;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{spawn_local, JsFuture};
-use web_sys::{CanvasRenderingContext2d, Element, FontFaceSetLoadStatus, HtmlCanvasElement, HtmlDialogElement, HtmlElement, HtmlImageElement, Response};
+use web_sys::{Element, FontFaceSetLoadStatus, HtmlCanvasElement, HtmlDialogElement, HtmlElement, MediaQueryList, Response};
 use web_time::{Duration, Instant};
 
 /// Where the code lives says how many people gave it a star.
@@ -22,11 +22,6 @@ const HUB: &str = "https://api.github.com/repos/saakedev/waveline";
 
 /// What the large button says when there is no song of one's own.
 const PLAY: &str = "Play a song";
-
-/// How long the desk shows one thing before it goes on to the next.
-const TURN: Duration = Duration::from_secs(7);
-/// The keyboard and the mouse take their colours from this many parts of the sound.
-const COLUMNS: usize = 24;
 
 /// How long the song that comes with the page plays before it says that anything else could, too.
 const YOURS: Duration = Duration::from_secs(22);
@@ -39,20 +34,52 @@ struct Letters {
     tried: bool,
 }
 
-/// The desk that shows what the app does, with what is on the stage in it.
-struct Desk {
-    place: Element,
-    live: HtmlCanvasElement,
-    brush: CanvasRenderingContext2d,
-    /// The planet as a picture, which is all there is before the stage has drawn.
-    still: Option<HtmlImageElement>,
-    /// What can be shown, each with its name.
-    things: Vec<(Element, String)>,
-    showing: usize,
-    since: Instant,
-    /// Nobody has pressed one yet, so they take turns.
-    turns: bool,
-    seen: bool,
+/// Where the planet is looked at from: right, up and nearer.
+type View = [f64; 3];
+
+/// Where the planet hangs for a part of the start.
+enum Place {
+    /// The same everywhere, for a wide picture and for a tall one.
+    At([View; 2]),
+    /// In the middle of a box that holds nothing else, and as large as fits. So the stylesheet says where.
+    In(Element),
+}
+
+/// A part of the start: what the planet wears for it, and where it hangs.
+struct Part {
+    all: HtmlElement,
+    look: String,
+    place: Place,
+    /// Drums are laid under it, because it is about them.
+    drums: bool,
+}
+
+impl Part {
+    fn new(all: Element) -> Self {
+        let says = |name: &str| all.get_attribute(name).unwrap_or_default();
+        let numbers = |name: &str| -> Option<View> {
+            let mut all = says(name).split(',').map(|number| number.trim().parse().ok()).collect::<Option<Vec<f64>>>()?.into_iter();
+            Some([all.next()?, all.next()?, all.next()?])
+        };
+        let place = match (numbers("data-view"), all.query_selector(".orb").ok().flatten()) {
+            (Some(wide), _) => Place::At([wide, numbers("data-tall").unwrap_or(wide)]),
+            (None, Some(orb)) => Place::In(orb),
+            (None, None) => Place::At([[0.0; 3]; 2]),
+        };
+        Self { look: says("data-look"), place, drums: all.has_attribute("data-drums"), all: all.unchecked_into() }
+    }
+
+    /// Where the planet has to be looked at from right now, in a window of this size.
+    fn view(&self, wide: f64, high: f64) -> View {
+        match &self.place {
+            Place::At(views) => views[usize::from(wide < high)],
+            Place::In(orb) => {
+                let place = orb.get_bounding_client_rect();
+                let at = [(place.left() + place.right()) / wide - 1.0, 1.0 - (place.top() + place.bottom()) / high];
+                camera::fill(at, place.width().min(place.height()) / high, wide, high)
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -71,7 +98,6 @@ enum Ours {
 
 pub struct Page {
     start: Element,
-    desk: Desk,
     guide: HtmlDialogElement,
     last: Element,
     /// How it looked last, so that only what is new is written.
@@ -82,8 +108,8 @@ pub struct Page {
     demo: Option<String>,
     brings: Rc<Cell<Bring>>,
     now: Color32,
-    /// The parts of the start from top to bottom, each with the skin the planet puts on for it.
-    parts: Vec<(Element, String)>,
+    /// The parts of the start from top to bottom.
+    parts: Vec<Part>,
     /// Which of them is being read.
     part: usize,
     /// What the planet wears for the part that is read, and whether somebody chose something themselves.
@@ -93,6 +119,11 @@ pub struct Page {
     music: Music,
     letters: Letters,
     stage: HtmlCanvasElement,
+    /// The planet as a picture, which is all there is before the stage has drawn, and how it was moved last.
+    still: HtmlElement,
+    moved: String,
+    /// Somebody asked their computer for less motion.
+    calm: Option<MediaQueryList>,
     /// What the planet is played on, once somebody does, and the ring that was struck last.
     notes: Option<Notes>,
     struck: Option<usize>,
@@ -126,7 +157,7 @@ fn send() {
     let ask = |to: &JsValue, name: &str, with: &JsValue| -> Option<js_sys::Promise> {
         js::get(to, name).dyn_into::<js_sys::Function>().ok()?.call1(to, with).ok()?.dyn_into().ok()
     };
-    let what = js::object([("title", "Waveline".into()), ("text", "The music visualizer for my PC".into()), ("url", PLACE.into())]);
+    let what = js::object([("title", "Waveline".into()), ("text", "The music visualizer for my computer".into()), ("url", PLACE.into())]);
     let shared = ask(&hands, "share", &what);
     let copied = if shared.is_none() { ask(&js::get(&hands, "clipboard"), "writeText", &PLACE.into()) } else { None };
     spawn_local(async move {
@@ -139,7 +170,7 @@ fn send() {
                 Err(_) => {}
             }
         }
-        let said = if went(copied).await.is_ok() { "Copied. Paste it to yourself." } else { "Open wavelineapp.com on your PC." };
+        let said = if went(copied).await.is_ok() { "Copied. Paste it to yourself." } else { "Open wavelineapp.com on your computer." };
         for place in every("[data-send]") {
             place.set_text_content(Some(said));
         }
@@ -238,82 +269,6 @@ impl Letters {
     }
 }
 
-impl Desk {
-    fn new() -> Self {
-        let live: HtmlCanvasElement = find("#live").unchecked_into();
-        let brush = live.get_context("2d").ok().flatten().expect("a canvas to paint on").unchecked_into();
-        let things = every(".thing").into_iter().filter_map(|thing| {
-            let does = thing.query_selector("button").ok()??.get_attribute("data-do")?;
-            Some((thing, does.strip_prefix("show ")?.to_string()))
-        });
-        let still = js::document().query_selector("#still img").ok().flatten().and_then(|still| still.dyn_into().ok());
-        Self { place: find(".desk"), live, brush, still, things: things.collect(), showing: 0, since: Instant::now(), turns: true, seen: false }
-    }
-
-    fn show(&mut self, at: usize) {
-        (self.showing, self.since) = (at, Instant::now());
-        let _ = self.place.set_attribute("data-show", &self.things[at].1);
-        for (i, (thing, _)) in self.things.iter().enumerate() {
-            mark(thing, "data-on", i == at);
-            if let Ok(Some(button)) = thing.query_selector("button") {
-                let _ = button.set_attribute("aria-expanded", if i == at { "true" } else { "false" });
-            }
-        }
-    }
-
-    /// Whoever points at it or walks through it with the keys is still reading.
-    fn tend(&mut self) {
-        if self.turns
-            && self.seen
-            && self.since.elapsed() > TURN
-            && !self.place.parent_element().is_some_and(|real| real.matches(":hover, :focus-within").unwrap_or(false))
-        {
-            self.show((self.showing + 1) % self.things.len());
-        }
-    }
-
-    fn paint(&self, stage: &HtmlCanvasElement, lit: bool, stops: &Stops, spectrum: &[f32], level: f64) {
-        let [wide, high] = [self.live.width(), self.live.height()].map(f64::from);
-        if self.things[self.showing].1 == "lights" {
-            let light = self.brush.create_linear_gradient(0.0, 0.0, wide, 0.0);
-            for i in 0..COLUMNS {
-                let part = i as f32 / (COLUMNS - 1) as f32;
-                let heard = spectrum.get((part * spectrum.len() as f32 * 0.7) as usize).copied().unwrap_or(0.0);
-                let colour = crate::theme::sample(stops, f64::from(part)).gamma_multiply((0.3 + level as f32 * 0.35 + heard * 0.6).min(1.0));
-                let _ = light.add_color_stop(part, &format!("rgb({} {} {})", colour.r(), colour.g(), colour.b()));
-            }
-            self.brush.set_fill_style_canvas_gradient(&light);
-            return self.brush.fill_rect(0.0, 0.0, wide, high);
-        }
-        // As much of the middle as fits.
-        let from = [stage.width(), stage.height()].map(f64::from);
-        let part = (from[0] / wide).min(from[1] / high);
-        let size = [wide * part, high * part];
-        if !lit {
-            // The picture lies over the stage on the page, and here it lies over the same part of it.
-            let Some(still) = self.still.as_ref().filter(|still| still.complete() && still.natural_width() > 0) else { return };
-            let (all, own) = (stage.get_bounding_client_rect(), still.get_bounding_client_rect());
-            let by = [from[0] / all.width().max(1.0) / part, from[1] / all.height().max(1.0) / part];
-            let at = [(own.left() - all.left()) * by[0] - (from[0] - size[0]) / 2.0 / part, (own.top() - all.top()) * by[1] - (from[1] - size[1]) / 2.0 / part];
-            self.brush.set_fill_style_str("#000");
-            self.brush.fill_rect(0.0, 0.0, wide, high);
-            let _ = self.brush.draw_image_with_html_image_element_and_dw_and_dh(still, at[0], at[1], own.width() * by[0], own.height() * by[1]);
-            return;
-        }
-        let _ = self.brush.draw_image_with_html_canvas_element_and_sw_and_sh_and_dx_and_dy_and_dw_and_dh(
-            stage,
-            (from[0] - size[0]) / 2.0,
-            (from[1] - size[1]) / 2.0,
-            size[0],
-            size[1],
-            0.0,
-            0.0,
-            wide,
-            high,
-        );
-    }
-}
-
 /// Whoever follows a link in Instagram or TikTok gets a small browser of theirs, with no address bar to allow anything in.
 fn inside_an_app() -> bool {
     let name = js::window().navigator().user_agent().unwrap_or_default();
@@ -331,7 +286,6 @@ impl Page {
         });
         Self {
             start: find("#start"),
-            desk: Desk::new(),
             guide: find("#guide").unchecked_into(),
             last: find("#start [data-do=play] strong"),
             shown: None,
@@ -340,7 +294,7 @@ impl Page {
             demo: find("#start [data-do=play]").get_attribute("data-song").filter(|song| !song.is_empty()),
             brings: Rc::new(Cell::new(Bring::No)),
             now: Color32::TRANSPARENT,
-            parts: every("#start [data-look]").into_iter().map(|part| (part.clone(), part.get_attribute("data-look").unwrap_or_default())).collect(),
+            parts: every("#start [data-look]").into_iter().map(Part::new).collect(),
             part: 0,
             wears: &SKINS[0],
             picked: false,
@@ -348,6 +302,9 @@ impl Page {
             music: Music::new(),
             letters: Letters::default(),
             stage: find("#stage").unchecked_into(),
+            still: find("#still").unchecked_into(),
+            moved: String::new(),
+            calm: js::window().match_media("(prefers-reduced-motion: reduce)").ok().flatten(),
             notes: None,
             struck: None,
             yours: find("#yours"),
@@ -478,31 +435,18 @@ impl Page {
     }
 
     /// How high on the planet a place on the screen is, from 0 at the bottom to 1 at the top.
-    fn height(&self, at: Pos2) -> Option<f64> {
+    fn height(&self, app: &App, at: Pos2) -> Option<f64> {
         let place = self.stage.get_bounding_client_rect();
         let (wide, high) = (place.width().max(1.0), place.height().max(1.0));
-        // The same steps as in planet.glsl, the other way round: halves of the height, up being up.
-        let mut x = ((f64::from(at.x) - place.left()) / wide * 2.0 - 1.0) * wide / high;
-        let mut y = 1.0 - (f64::from(at.y) - place.top()) / high * 2.0 - 0.05;
-        if wide < high {
-            let small = wide / high * 1.25;
-            (x, y) = (x / small, y / small);
-        }
-        const ROUND: f64 = 0.54;
-        // What sounds stands up out of it, so a little beside it counts as well.
-        if x.hypot(y) > ROUND * 1.2 {
-            return None;
-        }
-        let lean = 0.44f64;
-        let up = (y * lean.cos() - x * lean.sin()) / ROUND;
-        Some((up * 0.5 + 0.5).clamp(0.0, 0.999))
+        let at = [(f64::from(at.x) - place.left()) / wide * 2.0 - 1.0, 1.0 - (f64::from(at.y) - place.top()) / high * 2.0];
+        camera::pitch(at, wide, high, app.frame.view)
     }
 
     /// The pointer is there, or nowhere. The planet is an instrument while nothing else plays. Says whether a ring was
     /// struck.
     pub fn touch(&mut self, app: &App, at: Option<Pos2>, pressed: bool) -> bool {
-        let plays = self.shown == Some(true) && self.behind == Some(false) && !self.asks() && self.parts[self.part].0.id() != "app";
-        let note = at.filter(|_| plays).and_then(|at| self.height(at)).map(notes::note);
+        let plays = self.shown == Some(true) && self.behind == Some(false) && !self.asks();
+        let note = at.filter(|_| plays).and_then(|at| self.height(app, at)).map(notes::note);
         // Rings rise where the notes are, so what is seen and what is heard are the same.
         let middle = |note: usize| (note as f64 + 0.5) / notes::NOTES as f64;
         app.touch.borrow_mut().point(note.map(middle));
@@ -529,24 +473,21 @@ impl Page {
     /// The page itself knows what is being read, because that decides where the planet is.
     fn tell(&self, shown: bool) {
         let Some(root) = js::document().document_element() else { return };
-        let _ = if shown { root.set_attribute("data-part", &self.parts[self.part].0.id()) } else { root.remove_attribute("data-part") };
+        let _ = if shown { root.set_attribute("data-part", &self.parts[self.part].all.id()) } else { root.remove_attribute("data-part") };
     }
 
-    /// The planet changes with what is being read. What somebody chose themselves stays on, except where it does not belong.
+    /// The planet changes with what is being read. What somebody chose themselves stays on.
     fn read(&mut self, app: &mut App) {
         let (top, high) = (self.start.scroll_top(), self.start.client_height().max(1));
-        let part = self.parts.iter().rposition(|(part, _)| part.unchecked_ref::<HtmlElement>().offset_top() < top + high * 3 / 5).unwrap_or(0);
+        let part = self.parts.iter().rposition(|part| part.all.offset_top() < top + high * 3 / 5).unwrap_or(0);
         if part != self.part {
             self.part = part;
             mark(&self.start, "data-down", part > 0);
             self.tell(true);
-            self.desk.since = Instant::now();
         }
-        let (own, meant) = (app.show.lead(), skin(&self.parts[part].1));
-        self.wears = meant.filter(|meant| !self.picked || meant.spooky && !own.spooky).unwrap_or(own);
-        let place = self.desk.place.get_bounding_client_rect();
-        self.desk.seen = place.top() < f64::from(high) && place.bottom() > 0.0;
-        self.desk.tend();
+        self.fly(app, f64::from(top), f64::from(high));
+        let own = app.show.lead();
+        self.wears = skin(&self.parts[part].look).filter(|_| !self.picked).unwrap_or(own);
         if self.worn != Some(self.wears.id) {
             self.worn = Some(self.wears.id);
             for look in every("#start .look") {
@@ -556,17 +497,47 @@ impl Page {
         }
     }
 
+    /// Sends the camera to where the planet belongs. Where one part fills the window it hangs in its place there, and
+    /// goes along with it. On the way to the next part it is on its way to the next place.
+    fn fly(&mut self, app: &App, top: f64, high: f64) {
+        let wide = f64::from(self.start.client_width().max(1));
+        // From where on a part fills the window, and until when.
+        let fills = |part: &Part| {
+            let from = f64::from(part.all.offset_top());
+            (from, (from + f64::from(part.all.offset_height()) - high).max(from))
+        };
+        let at = self.parts.iter().rposition(|part| fills(part).0 <= top + 0.5).unwrap_or(0);
+        let (here, next) = (&self.parts[at], self.parts.get(at + 1));
+        let mut view = here.view(wide, high);
+        if let Some(next) = next {
+            let (left, comes) = (fills(here).1, fills(next).0);
+            let way = (top - left) / (comes - left).max(1.0);
+            if way > 0.0 {
+                view = camera::between(view, next.view(wide, high), way);
+            }
+        }
+        app.look.set(Look { from: view, drums: self.parts[self.part].drums, at_once: self.calm.as_ref().is_some_and(MediaQueryList::matches) });
+        self.shift(view, wide, high);
+    }
+
+    /// The picture of the planet goes along until the stage is there, and on a browser that never draws the stage by
+    /// itself it is all there is.
+    fn shift(&mut self, view: View, wide: f64, high: f64) {
+        let Place::At(first) = &self.parts[0].place else { return };
+        let ((from, small), (to, large)) = (camera::seen(first[usize::from(wide < high)], wide, high), camera::seen(view, wide, high));
+        let by = large / small;
+        let dots = |at: [f64; 2]| [(at[0] + 1.0) / 2.0 * wide, (1.0 - at[1]) / 2.0 * high];
+        let (from, to) = (dots(from), dots(to));
+        let moved = format!("translate({:.0}px, {:.0}px) scale({by:.3})", to[0] - from[0] * by, to[1] - from[1] * by);
+        if moved != self.moved {
+            let _ = self.still.style().set_property("transform", &moved);
+            self.moved = moved;
+        }
+    }
+
     /// What the planet wears while nothing is on.
     pub fn wears(&self) -> &'static Skin {
         self.wears
-    }
-
-    /// The desk shows what the stage does, or the picture of the planet for as long as the stage is not `lit`. Once a
-    /// picture.
-    pub fn paint(&self, app: &App, stage: &HtmlCanvasElement, lit: bool) {
-        if self.shown == Some(true) && self.desk.seen {
-            self.desk.paint(stage, lit, &app.stops, &app.frame.spectrum, app.frame.level);
-        }
     }
 
     fn trouble(&self, app: &mut App, source: &Source, why: Trouble) {
@@ -619,9 +590,23 @@ impl Page {
             app.show.set_scene("planet");
             return app.show.wear(skin);
         }
-        if let Some(at) = what.strip_prefix("show ").and_then(|id| self.desk.things.iter().position(|(_, name)| name == id)) {
-            self.desk.turns = false;
-            return self.desk.show(at);
+        if let Some(show) = what.strip_prefix("show ") {
+            let _ = find("#app").set_attribute("data-show", show);
+            for thing in every(".thing") {
+                let Ok(Some(button)) = thing.query_selector("button") else { continue };
+                let on = button.get_attribute("data-do").as_deref() == Some(what);
+                mark(&thing, "data-on", on);
+                let _ = button.set_attribute("aria-expanded", if on { "true" } else { "false" });
+            }
+            return;
+        }
+        if what == "spook" {
+            let (looks, switch) = (find("#looks"), find("#looks [role=switch]"));
+            let on = !looks.has_attribute("data-spooky");
+            mark(&looks, "data-spooky", on);
+            let _ = switch.set_attribute("aria-checked", if on { "true" } else { "false" });
+            // The first of the ones that are there now.
+            return self.press(app, if on { "wear haunted" } else { "wear acid" });
         }
         if let Some(about) = what.strip_prefix("ask ") {
             for part in every("#works [data-about]") {

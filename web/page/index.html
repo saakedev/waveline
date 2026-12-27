@@ -29,7 +29,8 @@
       {"@type":"Person","@id":"https://saake.dev/#saake","name":"Saake","url":"https://saake.dev/","sameAs":"https://github.com/saakedev"},
       {"@type":"WebApplication","@id":"https://wavelineapp.com/#browser","name":"Waveline","url":"https://wavelineapp.com/","description":"Visualize a song, a shared browser tab or the microphone on your device.","browserRequirements":"JavaScript and WebGL 2. Sharing a tab needs Chrome or Edge on a computer.","operatingSystem":"Any","applicationCategory":"MultimediaApplication","isAccessibleForFree":true,"offers":{"@type":"Offer","price":0,"priceCurrency":"USD"},"image":"https://wavelineapp.com/share.jpg","sameAs":"https://github.com/saakedev/waveline","author":{"@id":"https://saake.dev/#saake"}},
       {"@type":"SoftwareApplication","@id":"https://wavelineapp.com/#windows","name":"Waveline for Windows","url":"https://wavelineapp.com/#app","applicationCategory":"MultimediaApplication","operatingSystem":"Windows","description":"A free music visualizer with native Spotify support, a living wallpaper and a floating player.","isAccessibleForFree":true,"downloadUrl":"https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe","releaseNotes":"https://github.com/saakedev/waveline/releases/latest","license":"https://github.com/saakedev/waveline/blob/main/LICENSE","image":"https://wavelineapp.com/share.jpg","offers":{"@type":"Offer","price":0,"priceCurrency":"USD"},"author":{"@id":"https://saake.dev/#saake"}},
-      {"@type":"SoftwareApplication","@id":"https://wavelineapp.com/#mac","name":"Waveline for Mac","url":"https://wavelineapp.com/#app","applicationCategory":"MultimediaApplication","operatingSystem":"macOS 14.2","processorRequirements":"Apple silicon, an M1 or newer","description":"A free music visualizer with native Spotify support, a living wallpaper and a floating player.","isAccessibleForFree":true,"downloadUrl":"https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg","releaseNotes":"https://github.com/saakedev/waveline/releases/latest","license":"https://github.com/saakedev/waveline/blob/main/LICENSE","image":"https://wavelineapp.com/share.jpg","offers":{"@type":"Offer","price":0,"priceCurrency":"USD"},"author":{"@id":"https://saake.dev/#saake"}}
+      {"@type":"SoftwareApplication","@id":"https://wavelineapp.com/#mac","name":"Waveline for Mac","url":"https://wavelineapp.com/#app","applicationCategory":"MultimediaApplication","operatingSystem":"macOS 14.2","processorRequirements":"Apple silicon, an M1 or newer","description":"A free music visualizer with native Spotify support, a living wallpaper and a floating player.","isAccessibleForFree":true,"downloadUrl":"https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg","releaseNotes":"https://github.com/saakedev/waveline/releases/latest","license":"https://github.com/saakedev/waveline/blob/main/LICENSE","image":"https://wavelineapp.com/share.jpg","offers":{"@type":"Offer","price":0,"priceCurrency":"USD"},"author":{"@id":"https://saake.dev/#saake"}},
+      {"@type":"SoftwareApplication","@id":"https://wavelineapp.com/#linux","name":"Waveline for Linux","url":"https://wavelineapp.com/#app","applicationCategory":"MultimediaApplication","operatingSystem":"Linux","processorRequirements":"64-bit PC","description":"A free music visualizer that hears everything a Linux computer plays, a microphone or an input.","isAccessibleForFree":true,"downloadUrl":"https://github.com/saakedev/waveline/releases/latest/download/Waveline-linux-x86_64.deb","releaseNotes":"https://github.com/saakedev/waveline/releases/latest","license":"https://github.com/saakedev/waveline/blob/main/LICENSE","image":"https://wavelineapp.com/share.jpg","offers":{"@type":"Offer","price":0,"priceCurrency":"USD"},"author":{"@id":"https://saake.dev/#saake"}}
     ]
   }
   </script>
@@ -46,108 +47,131 @@
   <picture id="still" aria-hidden="true"><source media="(min-aspect-ratio: 1/1)" srcset="{wide} 1706w, {wider} 2560w" sizes="178vh" width="1706" height="960"><img src="{tall}" alt="" width="720" height="1360" fetchpriority="high"></picture>
   <link rel="preload" href="{program}" as="fetch" type="application/wasm" crossorigin>
   <canvas id="stage" aria-hidden="true"></canvas>
-  <div id="shade" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   <main id="start">
     <nav id="links" aria-label="Waveline elsewhere">
       <a class="chip lit star" aria-label="Star Waveline on GitHub" href="https://github.com/saakedev/waveline" target="_blank" rel="noopener"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.160 19.490c.5.090.680-.220.680-.480v-1.700c-2.780.6-3.370-1.340-3.370-1.340-.450-1.160-1.110-1.470-1.110-1.470-.910-.620.070-.610.070-.610 1 .070 1.530 1.030 1.530 1.030.890 1.530 2.340 1.090 2.910.830.090-.650.350-1.090.630-1.340-2.220-.250-4.560-1.110-4.560-4.940 0-1.090.390-1.980 1.030-2.680-.1-.250-.450-1.270.1-2.650 0 0 .840-.270 2.750 1.030a9.600 9.600 0 0 1 5 0c1.910-1.300 2.750-1.030 2.750-1.030.550 1.380.2 2.400.1 2.650.640.7 1.030 1.590 1.030 2.680 0 3.840-2.340 4.690-4.570 4.940.360.310.680.920.680 1.850v2.750c0 .270.180.580.690.480A10 10 0 0 0 12 2z"/></svg><span>Star<span class="wide"> on GitHub</span></span><b data-stars aria-label="stars" hidden></b></a>
       <a class="chip lit get windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe">Download<span class="wide">&nbsp;for Windows</span></a>
       <a class="chip lit get mac" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg">Download<span class="wide">&nbsp;for Mac</span></a>
+      <a class="chip lit get linux" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-linux-x86_64.deb">Download<span class="wide">&nbsp;for Linux</span></a>
     </nav>
-    <section id="hero" class="hero" data-look="">
-      <div class="pitch">
-        <h1>See what you’re hearing.</h1>
-        <p class="desks">Play any song and watch it come alive. Bass shoves, voices ripple, drops burst. Free, and nothing to sign up for.</p>
-        <p class="phones">Touch the planet, then play it a song. Free, and nothing to sign up for.</p>
-        <p id="trouble" role="alert" hidden></p>
-      </div>
-      <div class="ways">
-        <button class="way first lit" type="button" data-do="play" data-song="{song}"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 5.200v13.600c0 .8.900 1.300 1.600.900l10.800-6.800c.6-.4.6-1.300 0-1.700L9.100 4.300c-.7-.4-1.600.1-1.600.9z"/></svg><span><strong dir="auto">Play a song</strong><small>Hear it and see it, right here</small></span></button>
-        <a class="way app lit windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span><strong>Get the Windows app</strong><small>Native Spotify support. Free, 14 MB</small></span></a>
-        <a class="way app lit mac" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span><strong>Get the Mac app</strong><small>Native Spotify support. Free, 14 MB</small></span></a>
-        <button class="way send lit elsewhere alone" type="button" data-do="send"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.500h16v10.500H4zM9 19.500h6M12 13.500v-5M9.500 10.500L12 8l2.500 2.500"/></svg><span><strong>Send it to my PC</strong><small data-send>The full app is free, for Windows</small></span></button>
-        <div class="more">
-          <span class="or">Or with your music</span>
-          <button class="chip lit tabs" type="button" data-do="tab">A tab</button>
-          <button class="chip lit" type="button" data-do="files">A song file</button>
-          <button class="chip lit" type="button" data-do="microphone">Microphone</button>
+    <section id="hero" data-look="" data-view="0,.33,-.55" data-tall="0,.66,-1.45">
+      <h1>See what you’re hearing.</h1>
+      <div class="under">
+        <div class="pitch">
+          <p>Play a song and the planet plays along. Free, and nothing to sign up for.</p>
+          <p id="trouble" role="alert" hidden></p>
         </div>
-        <p class="fine">Nothing is recorded. The sound never leaves your device.</p>
-        <p class="fine mac">Needs an M1 or newer and macOS 14.2 or later. Tested on one M1 and GitHub’s Macs. No real Spotify test yet.</p>
+        <div class="ways">
+          <button class="way first lit" type="button" data-do="play" data-song="{song}"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 5.200v13.600c0 .8.900 1.300 1.600.900l10.800-6.800c.6-.4.6-1.300 0-1.700L9.100 4.300c-.7-.4-1.600.1-1.600.9z"/></svg><span><strong dir="auto">Play a song</strong><small>Hear it and see it, right here</small></span></button>
+          <a class="way app lit windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span><strong>Get the Windows app</strong><small>Free, 14 MB</small></span></a>
+          <a class="way app lit mac" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span><strong>Get the Mac app</strong><small>Free, 14 MB</small></span></a>
+          <a class="way app lit linux" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-linux-x86_64.deb"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span><strong>Get the Linux app</strong><small>Free, 6 MB, and brand new</small></span></a>
+          <button class="way send lit elsewhere" type="button" data-do="send"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.500h16v10.500H4zM9 19.500h6M12 13.500v-5M9.500 10.500L12 8l2.500 2.500"/></svg><span><strong>Send it to my computer</strong><small data-send>For Windows, Mac and Linux</small></span></button>
+        </div>
       </div>
       <p id="touch" aria-hidden="true"><i></i>Touch the planet</p>
-      <a class="down" href="#app" aria-label="What the app does"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.500l6 6 6-6"/></svg></a>
     </section>
-    <section id="app" data-look="">
-      <div class="real">
-        <div class="part">
-        <h2>Way better on Windows.</h2>
-        <p>This page is for a first look. The app is the real thing: it hears your music by itself and lives on your desktop.</p>
-          <div class="things">
-            <div class="thing" data-on>
-              <h3><button type="button" data-do="show spotify" aria-expanded="true">Native Spotify support</button></h3>
-              <div class="says"><div><p>Press play in Spotify and the picture follows it. Only Spotify if you like, so no pings and no game noise get in, and the name of the song comes along.</p><p class="here">This page has to be given a tab, again every time.</p></div></div>
-            </div>
-            <div class="thing">
-              <h3><button type="button" data-do="show inputs" aria-expanded="false">Anything you plug in</button></h3>
-              <div class="says"><div><p>A mixer, a turntable, a guitar, a second pair of speakers. Pick it from the list and it lights up.</p><p class="here">This page only gets your usual microphone.</p></div></div>
-            </div>
-            <div class="thing">
-              <h3><button type="button" data-do="show wallpaper" aria-expanded="false">A wallpaper that dances</button></h3>
-              <div class="says"><div><p>The planet lives behind your icons and moves with whatever is playing.</p><p class="here">This page ends where the browser ends.</p></div></div>
-            </div>
-            <div class="thing">
-              <h3><button type="button" data-do="show player" aria-expanded="false">A small player on top</button></h3>
-              <div class="says"><div><p>Shrink it into a corner and get on with your day. It stays above everything else.</p><p class="here">This page disappears behind the next window.</p></div></div>
-            </div>
-            <div class="thing">
-              <h3><button type="button" data-do="show save" aria-expanded="false">The last 30 seconds, saved</button></h3>
-              <div class="says"><div><p>That drop looked unreal? Press B, and the half minute that just happened is a video with sound. You switch it on once.</p><p class="here">This page can only film what comes next.</p></div></div>
-            </div>
-            <div class="thing">
-              <h3><button type="button" data-do="show lights" aria-expanded="false">Your keyboard joins in</button></h3>
-              <div class="says"><div><p>Keyboard and mouse lights glow in the colours of the song, through Windows, Razer Synapse or OpenRGB.</p><p class="here">This page can’t reach them.</p></div></div>
-            </div>
+    <section id="ground" data-look="" data-view="0,-.60,1.34" data-tall="0,-.80,1.2" data-drums>
+      <div class="part">
+        <h2>A kick runs over the ground.</h2>
+        <p>The bass shoves the whole planet, and voices go round it in rings. It is far better with something you love.</p>
+        <div class="try">
+          <button class="big lit tabs" type="button" data-do="tab">A browser tab</button>
+          <button class="big lit" type="button" data-do="files">A song file</button>
+          <button class="big lit" type="button" data-do="microphone">Your microphone</button>
+        </div>
+        <p class="fine">Nothing is recorded, and the sound never leaves your device.</p>
+      </div>
+    </section>
+    <section id="app" data-look="" data-show="spotify">
+      <div class="part">
+        <h2>Way better as an app.</h2>
+        <p>This page is a first look. The app hears your music by itself and lives on your desktop.</p>
+        <div class="things">
+          <div class="thing" data-on>
+            <h3><button type="button" data-do="show spotify" aria-expanded="true">Native Spotify support</button></h3>
+            <div class="says"><div><p>Press play in Spotify and the picture follows it. Only Spotify if you like, so no pings and no game noise get in, and the name of the song comes along.</p><p class="where">On Windows and Mac. On Linux it hears everything your computer plays.</p></div></div>
           </div>
-          <div class="ends">
-            <a class="big lit windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg>Get the Windows app</a>
-            <a class="big lit mac" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg>Get the Mac app</a>
-            <a class="big lit elsewhere" href="https://github.com/saakedev/waveline/releases/latest" target="_blank" rel="noopener"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg>See the Windows app</a>
+          <div class="thing">
+            <h3><button type="button" data-do="show inputs" aria-expanded="false">Anything you plug in</button></h3>
+            <div class="says"><div><p>A mixer, a turntable, a guitar. Pick it from the list and it lights up.</p><p class="where">On Windows, Mac and Linux.</p></div></div>
+          </div>
+          <div class="thing">
+            <h3><button type="button" data-do="show wallpaper" aria-expanded="false">A wallpaper that dances</button></h3>
+            <div class="says"><div><p>The planet lives behind your icons and moves with whatever is playing.</p><p class="where">On Windows and Mac.</p></div></div>
+          </div>
+          <div class="thing">
+            <h3><button type="button" data-do="show player" aria-expanded="false">A small player on top</button></h3>
+            <div class="says"><div><p>Shrink it into a corner and get on with your day. It stays above everything else.</p><p class="where">On Windows and Mac.</p></div></div>
+          </div>
+          <div class="thing">
+            <h3><button type="button" data-do="show save" aria-expanded="false">The last 30 seconds, saved</button></h3>
+            <div class="says"><div><p>That drop looked unreal? Press B, and the half minute that just happened is a video with sound. You switch it on once.</p><p class="where">On Windows.</p></div></div>
+          </div>
+          <div class="thing">
+            <h3><button type="button" data-do="show lights" aria-expanded="false">Your keyboard joins in</button></h3>
+            <div class="says"><div><p>Keyboard and mouse lights glow in the colours of the song, through Windows, Razer Synapse or OpenRGB.</p><p class="where">On Windows.</p></div></div>
           </div>
         </div>
-        <div class="shows">
-          <div class="desk" data-show="spotify" aria-hidden="true">
-            <div class="paper"><b></b><b></b><b></b><b></b><b></b><b></b></div>
-                        <div class="board"></div>
-            <canvas id="live" width="1120" height="700"></canvas>
-            <div class="icons"><i></i><i></i><i></i><i></i></div>
-            <div class="songs-of"><h4><svg viewBox="0 0 24 24"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.660 0 12 0zm5.521 17.340c-.240.359-.660.480-1.021.240-2.820-1.740-6.360-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.120-.421.180-.780.540-.9 4.560-1.021 8.520-.6 11.640 1.320.420.180.479.659.301 1.020zm1.440-3.300c-.301.420-.841.6-1.262.3-3.239-1.980-8.159-2.580-11.939-1.380-.479.120-1.020-.120-1.140-.6-.120-.480.120-1.021.6-1.141C9.6 9.9 15 10.561 18.720 12.840c.361.181.540.780.241 1.200zm.120-3.360C15.240 8.4 8.820 8.160 5.160 9.301c-.6.179-1.2-.181-1.380-.721-.180-.601.180-1.2.720-1.381 4.260-1.260 11.280-1.020 15.721 1.621.539.3.719 1.020.419 1.560-.299.421-1.020.599-1.559.300z"/></svg>Spotify</h4><p><i></i><b style="width:58%"></b></p><p class=on><i></i><b style="width:74%"></b></p><p><i></i><b style="width:46%"></b></p><p><i></i><b style="width:66%"></b></p><p><i></i><b style="width:52%"></b></p><div class="time"></div></div>
-            <div class="picks"><h4>Listen to</h4><p><i></i>Everything</p><p><i></i>Mixer</p><p><i></i>Record player</p><p><i></i>Guitar</p><p><i></i>Microphone</p></div>
-            <div class="keep"><kbd>B</kbd><div class="time"></div><span>The last 30 seconds are in your videos.</span></div>
-            <div class="bar"><i></i><i></i><i></i><i></i><i></i></div>
-          </div>
-            <p class="fine pc">Free, 14 MB, no account. It keeps itself up to date, never during a song. Windows may warn you, because the app is new and not signed yet: press <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
-            <p class="fine mac">Brand new: it has run on one M1 and on GitHub’s Macs, not yet with a real Spotify. Free, no account, for a Mac with Apple silicon (an M1 or newer) and macOS 14.2 or newer. It is not signed with Apple yet, so the Mac refuses to open it the first time: open <strong>System Settings</strong>, <strong>Privacy &amp; Security</strong>, scroll down and press <strong>Open Anyway</strong>. Saving clips and keyboard lights are not in it yet, and a new version is a new download.</p>
-        </div>
+        <a class="get-all" href="#open">Get it for Windows, Mac or Linux</a>
+      </div>
+      <div class="window" aria-hidden="true">
+        <i class="orb"></i>
+          <picture class="face" data-face="spotify"><source media="(max-width: 820px)" srcset="./app/spotify-tall.webp"><img src="./app/spotify.webp" alt="" width="960" height="640" loading="lazy" decoding="async"></picture>
+          <picture class="face" data-face="inputs"><source media="(max-width: 820px)" srcset="./app/inputs-tall.webp"><img src="./app/inputs.webp" alt="" width="960" height="640" loading="lazy" decoding="async"></picture>
+          <picture class="face" data-face="player"><source media="(max-width: 820px)" srcset="./app/player-tall.webp"><img src="./app/player.webp" alt="" width="960" height="640" loading="lazy" decoding="async"></picture>
+          <picture class="face" data-face="save"><source media="(max-width: 820px)" srcset="./app/save-tall.webp"><img src="./app/save.webp" alt="" width="960" height="640" loading="lazy" decoding="async"></picture>
+          <picture class="face" data-face="lights"><source media="(max-width: 820px)" srcset="./app/lights-tall.webp"><img src="./app/lights.webp" alt="" width="960" height="640" loading="lazy" decoding="async"></picture>
       </div>
     </section>
     <section id="looks" data-look="acid">
+      <i class="orb"></i>
       <div class="part">
         <h2>One planet, 31 skins.</h2>
-        <p>Press one. The planet behind this page puts it on, and keeps it when your music starts.</p>
-        <div class="looks">
-          <button class="look lit" type="button" data-do="wear bare" aria-pressed="false"><img src="./skins/bare.webp" alt="" width="400" height="225" loading="lazy">Bare</button>
-          <button class="look lit" type="button" data-do="wear acid" aria-pressed="false"><img src="./skins/acid.webp" alt="" width="400" height="225" loading="lazy">Acid trip</button>
-          <button class="look lit" type="button" data-do="wear temple" aria-pressed="false"><img src="./skins/temple.webp" alt="" width="400" height="225" loading="lazy">Temple</button>
-          <button class="look lit" type="button" data-do="wear wormhole" aria-pressed="false"><img src="./skins/wormhole.webp" alt="" width="400" height="225" loading="lazy">Wormhole</button>
-          <button class="look lit" type="button" data-do="wear north" aria-pressed="false"><img src="./skins/north.webp" alt="" width="400" height="225" loading="lazy">Northern sky</button>
-          <button class="look lit" type="button" data-do="wear pool" aria-pressed="false"><img src="./skins/pool.webp" alt="" width="400" height="225" loading="lazy">Black pool</button>
-          <button class="look lit" type="button" data-do="wear slick" aria-pressed="false"><img src="./skins/slick.webp" alt="" width="400" height="225" loading="lazy">Oil slick</button>
-          <button class="look lit" type="button" data-do="wear kaleido" aria-pressed="false"><img src="./skins/kaleido.webp" alt="" width="400" height="225" loading="lazy">Kaleidoscope</button>
-          <button class="look lit" type="button" data-do="wear window" aria-pressed="false"><img src="./skins/window.webp" alt="" width="400" height="225" loading="lazy">Rose window</button>
+        <p>Press one and the planet puts it on. It stays on when your music starts.</p>
+        <ul class="wear" data-of="light">
+            <li><button class="look" type="button" data-do="wear bare" aria-pressed="false">Bare</button></li>
+            <li><button class="look" type="button" data-do="wear meltdown" aria-pressed="false">Meltdown</button></li>
+            <li><button class="look" type="button" data-do="wear acid" aria-pressed="false">Acid trip</button></li>
+            <li><button class="look" type="button" data-do="wear temple" aria-pressed="false">Temple</button></li>
+            <li><button class="look" type="button" data-do="wear wormhole" aria-pressed="false">Wormhole</button></li>
+            <li><button class="look" type="button" data-do="wear window" aria-pressed="false">Rose window</button></li>
+            <li><button class="look" type="button" data-do="wear poster" aria-pressed="false">Blacklight poster</button></li>
+            <li><button class="look" type="button" data-do="wear glasshouse" aria-pressed="false">Behind glass</button></li>
+            <li><button class="look" type="button" data-do="wear drain" aria-pressed="false">Down the drain</button></li>
+            <li><button class="look" type="button" data-do="wear north" aria-pressed="false">Northern sky</button></li>
+            <li><button class="look" type="button" data-do="wear reactor" aria-pressed="false">Reactor</button></li>
+            <li><button class="look" type="button" data-do="wear stadium" aria-pressed="false">Stadium</button></li>
+            <li><button class="look" type="button" data-do="wear runes" aria-pressed="false">Runes</button></li>
+            <li><button class="look" type="button" data-do="wear kaleido" aria-pressed="false">Kaleidoscope</button></li>
+            <li><button class="look" type="button" data-do="wear heatcam" aria-pressed="false">Heat camera</button></li>
+            <li><button class="look" type="button" data-do="wear loom" aria-pressed="false">Loom</button></li>
+            <li><button class="look" type="button" data-do="wear prism" aria-pressed="false">Broken prism</button></li>
+            <li><button class="look" type="button" data-do="wear arcade" aria-pressed="false">Arcade</button></li>
+            <li><button class="look" type="button" data-do="wear pelt" aria-pressed="false">Pelt</button></li>
+            <li><button class="look" type="button" data-do="wear pool" aria-pressed="false">Black pool</button></li>
+            <li><button class="look" type="button" data-do="wear copper" aria-pressed="false">Beaten copper</button></li>
+            <li><button class="look" type="button" data-do="wear slick" aria-pressed="false">Oil slick</button></li>
+        </ul>
+        <ul class="wear" data-of="dark" aria-label="Spooky skins">
+            <li><button class="look" type="button" data-do="wear haunted" aria-pressed="false">Haunted</button></li>
+            <li><button class="look" type="button" data-do="wear seance" aria-pressed="false">Séance</button></li>
+            <li><button class="look" type="button" data-do="wear drowned" aria-pressed="false">Drowned</button></li>
+            <li><button class="look" type="button" data-do="wear autopsy" aria-pressed="false">Autopsy</button></li>
+            <li><button class="look" type="button" data-do="wear curse" aria-pressed="false">Cursed tape</button></li>
+            <li><button class="look" type="button" data-do="wear afterlife" aria-pressed="false">Afterlife</button></li>
+            <li><button class="look" type="button" data-do="wear slaughter" aria-pressed="false">Bloodbath</button></li>
+            <li><button class="look" type="button" data-do="wear infested" aria-pressed="false">Infested</button></li>
+            <li><button class="look" type="button" data-do="wear tissue" aria-pressed="false">Living tissue</button></li>
+        </ul>
+        <div class="spook">
+          <button type="button" role="switch" aria-checked="false" aria-describedby="spook-says" data-do="spook"><i></i>Feeling spooky?</button>
+          <p id="spook-says">The colours drain, things start to follow you, and once in a while somebody is standing in the picture.</p>
         </div>
       </div>
     </section>
     <section id="works" data-look="north">
+      <i class="orb"></i>
       <div class="part">
         <h2>Does it work with</h2>
         <div class="asks" role="group" aria-label="Does it work with">
@@ -160,50 +184,77 @@
           <button type="button" data-do="ask voice" data-about="voice" aria-pressed="false">my voice</button>
           <button type="button" data-do="ask games" data-about="games" aria-pressed="false">games</button>
           <button type="button" data-do="ask mac" data-about="mac" aria-pressed="false">a Mac</button>
+          <button type="button" data-do="ask linux" data-about="linux" aria-pressed="false">Linux</button>
           <button type="button" data-do="ask phone" data-about="phone" aria-pressed="false">my phone</button>
         </div>
         <div class="answers" aria-live="polite">
-          <p data-about="spotify" data-on><strong>Yes.</strong> The Windows app hears Spotify by itself, and the name of the song comes along. In the browser, play Spotify in another tab and share that tab.</p>
-          <p data-about="youtube"><strong>Yes.</strong> Share the tab it plays in, right here. The Windows app hears it without being asked.</p>
-          <p data-about="apple-music"><strong>Yes.</strong> The Windows app hears any app that makes a sound. It can listen to just that one, too.</p>
-          <p data-about="rekordbox"><strong>It should,</strong> while rekordbox plays through Windows’ own sound. With ASIO, or a controller that keeps the sound to itself, pick what your mixer sends back in. I haven’t tried it on real decks yet, so <a href="https://github.com/saakedev/waveline/issues/new/choose" target="_blank" rel="noopener">tell me how it goes</a>.</p>
-          <p data-about="vinyl"><strong>Yes.</strong> Plug the record player into your PC and pick that input. Or press Microphone and let it hear the room.</p>
-          <p data-about="guitar"><strong>Yes.</strong> Plug it in, pick the input in the Windows app, and play.</p>
+          <p data-about="spotify" data-on><strong>Yes.</strong> The app hears Spotify by itself, and the name of the song comes along. In the browser, play Spotify in another tab and share that tab.</p>
+          <p data-about="youtube"><strong>Yes.</strong> Share the tab it plays in, right here. The app hears it without sharing anything.</p>
+          <p data-about="apple-music"><strong>Yes.</strong> The app hears whatever makes a sound on your computer. On Windows and Mac it can listen to just that one, too.</p>
+          <p data-about="rekordbox"><strong>It should,</strong> while rekordbox plays through the computer’s own sound. With ASIO, or a controller that keeps the sound to itself, pick what your mixer sends back in. I haven’t tried it on real decks yet, so <a href="https://github.com/saakedev/waveline/issues/new/choose" target="_blank" rel="noopener">tell me how it goes</a>.</p>
+          <p data-about="vinyl"><strong>Yes.</strong> Plug the record player into your computer and pick that input. Or press Microphone and let it hear the room.</p>
+          <p data-about="guitar"><strong>Yes.</strong> Plug it in, pick the input in the app, and play.</p>
           <p data-about="voice"><strong>Yes.</strong> Press Microphone and sing. Nothing is recorded.</p>
-          <p data-about="games"><strong>Yes.</strong> The Windows app sees whatever your PC plays, and can stay on your second screen while you play.</p>
-          <p data-about="mac"><strong>Yes, with the Mac app.</strong> It is brand new and needs a Mac with Apple silicon. In the browser, Chrome can share a tab, and the microphone and your own files work too.</p>
+          <p data-about="games"><strong>Yes.</strong> The app sees whatever your computer plays, and can stay on your second screen while you play.</p>
+          <p data-about="mac"><strong>Yes, with the Mac app.</strong> It is new and needs an M1 or newer. In the browser, Chrome can share a tab, and the microphone and your own files work too.</p>
+          <p data-about="linux"><strong>Yes, and that is brand new.</strong> It hears everything your computer plays, a microphone or an input. The wallpaper, the small player and clips are not in it yet.</p>
           <p data-about="phone"><strong>In the browser.</strong> The microphone hears the room, and your own files play here. Phones don’t let a page hear other apps.</p>
         </div>
       </div>
     </section>
-    <section id="spooky" class="right" data-look="haunted">
+    <section id="open" data-look="bare">
+      <i class="orb"></i>
       <div class="part">
-        <h2>Feeling spooky?</h2>
-        <p>There is a switch for that. The colours drain, things start to follow you, and once in a while somebody is standing in the picture. Leave it off and nobody comes.</p>
-        <div class="looks">
-          <button class="look lit" type="button" data-do="wear haunted" aria-pressed="false"><img src="./skins/haunted.webp" alt="" width="400" height="225" loading="lazy">Haunted</button>
-          <button class="look lit" type="button" data-do="wear slaughter" aria-pressed="false"><img src="./skins/slaughter.webp" alt="" width="400" height="225" loading="lazy">Bloodbath</button>
-          <button class="look lit" type="button" data-do="wear curse" aria-pressed="false"><img src="./skins/curse.webp" alt="" width="400" height="225" loading="lazy">Cursed tape</button>
-          <button class="look lit" type="button" data-do="wear seance" aria-pressed="false"><img src="./skins/seance.webp" alt="" width="400" height="225" loading="lazy">Séance</button>
-          <button class="look lit" type="button" data-do="wear infested" aria-pressed="false"><img src="./skins/infested.webp" alt="" width="400" height="225" loading="lazy">Infested</button>
-          <button class="look lit" type="button" data-do="wear autopsy" aria-pressed="false"><img src="./skins/autopsy.webp" alt="" width="400" height="225" loading="lazy">Autopsy</button>
+        <h2>Free, and open.</h2>
+        <p>Waveline costs nothing, and anybody can read how it is made. A star on GitHub is how other people find it.</p>
+        <a class="big lit" href="https://github.com/saakedev/waveline" target="_blank" rel="noopener"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.200 4.100 1 5.800-5.200-2.700-5.200 2.700 1-5.800-4.200-4.100 5.800-.8z"/></svg>Star Waveline on GitHub<b data-stars aria-label="stars" hidden></b></a>
+      </div>
+      <div class="takes">
+        <div class="take" data-for="windows">
+          <h3>Windows</h3>
+          <p>It keeps itself up to date, never during a song. Windows may warn you, because the app is new and not signed yet: press <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+          <a class="big lit" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span>Get it for Windows</span><small>14 MB</small></a>
+        </div>
+        <div class="take" data-for="mac">
+          <h3>Mac</h3>
+          <p>For an M1 or newer with macOS 14.2 or later. It is not signed with Apple yet, so the first time open <strong>System Settings</strong>, <strong>Privacy &amp; Security</strong>, and press <strong>Open Anyway</strong>. A new version is a new download.</p>
+          <a class="big lit" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span>Get it for Mac</span><small>14 MB</small></a>
+        </div>
+        <div class="take" data-for="linux">
+          <h3>Linux</h3>
+          <p><strong>Brand new.</strong> The .deb is for Ubuntu, Debian and what is made from them, on a 64-bit PC. For others there is a <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-linux-x86_64.tar.gz">.tar.gz</a>. So far it has run on GitHub’s Ubuntu computers, so <a href="https://github.com/saakedev/waveline/issues/new/choose" target="_blank" rel="noopener">tell me how it goes</a> on yours.</p>
+          <a class="big lit" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-linux-x86_64.deb"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span>Get it for Linux</span><small>6 MB</small></a>
         </div>
       </div>
     </section>
-    <section id="open" data-look="temple">
-      <div class="part">
-        <h2>Free, and open.</h2>
-        <p>Waveline is open source and costs nothing. If it made your music look good, a star on GitHub is how other people find it.</p>
-        <p class="row">
-          <a class="big lit" href="https://github.com/saakedev/waveline" target="_blank" rel="noopener"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.200 4.100 1 5.800-5.200-2.700-5.200 2.700 1-5.800-4.200-4.100 5.800-.8z"/></svg>Star Waveline on GitHub<b data-stars aria-label="stars" hidden></b></a>
-          <button class="chip lit" type="button" data-do="top">Back to the top</button>
-        </p>
-        <p class="fine"><a href="https://github.com/saakedev/waveline/blob/main/docs/SCENES.md" target="_blank" rel="noopener">Make a scene</a> <a href="https://github.com/saakedev/waveline/issues/new/choose" target="_blank" rel="noopener">Report a problem</a></p>
-        <p class="fine guides">Guides <a href="./spotify-visualizer.html">Spotify visualizer</a> <a href="./youtube-music-visualizer.html">YouTube Music visualizer</a> <a href="./visualize-music-online.html">Online music visualizer</a> <a href="./music-visualizer-for-pc.html">Visualizers for PC, compared</a> <a href="./windows-media-player-visualizations.html">Media Player visualizations</a> <a href="./music-wallpaper-windows.html">Music wallpaper for Windows</a> <a href="./guides.html">All guides</a> <a href="./privacy.html">What this page counts</a></p>
-      </div>
+    <section id="end" data-look="bare">
+      <i class="orb"></i>
+      <nav class="reads" aria-labelledby="reads-title">
+        <h2 id="reads-title">Something to read</h2>
+        <ul>
+          <li><a href="./spotify-visualizer.html">Spotify visualizer</a></li>
+          <li><a href="./does-spotify-have-a-visualizer.html">Does Spotify have a visualizer?</a></li>
+          <li><a href="./youtube-music-visualizer.html">YouTube Music visualizer</a></li>
+          <li><a href="./visualize-music-online.html">Visualize music online</a></li>
+          <li><a href="./music-visualizer-for-pc.html">Visualizers for PC, compared</a></li>
+          <li><a href="./music-visualizer-for-mac.html">Music visualizer for Mac</a></li>
+          <li><a href="./best-free-music-visualizers.html">The best free music visualizers</a></li>
+          <li><a href="./windows-media-player-visualizations.html">Media Player visualizations</a></li>
+          <li><a href="./music-wallpaper-windows.html">Music wallpaper for Windows</a></li>
+          <li><a href="./music-visualizer-for-tv.html">Music visuals on a TV</a></li>
+          <li><a href="./music-visualizer-for-record-player.html">Visuals for a record player</a></li>
+        </ul>
+        <p><a href="./guides.html">All guides</a><a href="./blog.html">The blog</a></p>
+      </nav>
       <footer>
         <a class="saake-credit" href="https://saake.dev/" target="_blank" rel="noopener">Made with care by <strong>Saake</strong><svg aria-hidden="true" focusable="false" viewBox="0 0 600 600" fill="currentColor"><path transform="translate(0 650) scale(1 -1)" d="M186 90 104 148 151 216Q165 236 185 256Q205 276 226 293Q246 311 262 323L259 329Q239 330 213 332Q186 335 159 340Q132 345 110 353L33 381L67 476L144 448Q167 440 191 426Q215 412 237 396Q260 381 275 368L280 372Q275 392 267 418Q260 445 255 473Q250 502 250 527V610H350V527Q350 502 345 473Q340 445 333 418Q326 392 319 372L324 368Q340 381 362 397Q384 412 408 426Q432 440 455 448L533 476L567 381L489 353Q468 345 441 340Q414 335 388 332Q361 330 341 329L338 322Q354 310 374 293Q395 275 415 255Q435 236 448 216L496 148L414 90L365 159Q352 178 340 204Q328 230 318 255Q309 281 303 300H296Q291 281 281 255Q271 230 259 204Q247 178 233 159Z"/></svg></a>
         <p>I build websites, business apps and things like this one. <a href="https://saake.dev/" target="_blank" rel="noopener">See the rest at saake.dev</a></p>
+        <ul>
+          <li><a href="https://github.com/saakedev/waveline/blob/main/docs/SCENES.md" target="_blank" rel="noopener">Make a scene</a></li>
+          <li><a href="https://github.com/saakedev/waveline/issues/new/choose" target="_blank" rel="noopener">Report a problem</a></li>
+          <li><a href="./privacy.html">What this page counts</a></li>
+          <li><button type="button" data-do="top">Back to the top</button></li>
+        </ul>
       </footer>
     </section>
   </main>
@@ -214,9 +265,10 @@
       <button class="chip lit tabs" type="button" data-do="tab">A tab</button>
       <button class="chip lit" type="button" data-do="files">A song file</button>
       <button class="chip lit" type="button" data-do="microphone">Microphone</button>
-      <button class="chip lit elsewhere alone" type="button" data-do="send" data-send>Send it to my PC</button>
+      <button class="chip lit elsewhere" type="button" data-do="send" data-send>Send it to my computer</button>
       <a class="chip lit get windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe">Get the app</a>
       <a class="chip lit get mac" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg">Get the app</a>
+      <a class="chip lit get linux" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-linux-x86_64.deb">Get the app</a>
     </p>
   </aside>
   <canvas id="sheet" aria-hidden="true" hidden></canvas>

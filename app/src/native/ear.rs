@@ -62,6 +62,13 @@ impl Ear {
         self.source.as_ref()
     }
 
+    /// As if this were listened to, without a sound.
+    #[cfg(feature = "rehearsal")]
+    pub fn pretend(&mut self, source: Source) {
+        *open(&self.state) = State::Hearing;
+        self.source = Some(source);
+    }
+
     /// Samples a second of what is heard.
     pub fn rate(&self) -> f64 {
         platform::rate()
@@ -165,6 +172,13 @@ impl Players {
             });
         }
         self.known()
+    }
+
+    /// As if these had been found, and nothing has to be looked for.
+    #[cfg(feature = "rehearsal")]
+    pub fn pretend(&mut self, players: Vec<Player>, devices: Vec<Device>) {
+        *open(&self.found) = (players, devices);
+        self.looked = Some(Instant::now() + Duration::from_secs(3600));
     }
 
     pub fn known(&self) -> Vec<Player> {
