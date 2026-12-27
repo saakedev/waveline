@@ -21,9 +21,14 @@ use std::process::Command;
 use wasm_bindgen_cli_support::Bindgen;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    // Cargo says which checkout it was started in. What was compiled in can be another one that shares its folder.
-    let here = std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into());
+    // Cargo says which checkout it was started in. Where two of them share a target folder, cargo may start the program of
+    // the other one, and that would put together a page nobody asked for.
+    let made = env!("CARGO_MANIFEST_DIR");
+    let here = std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| made.into());
     let root = Path::new(&here).join("../..").canonicalize()?;
+    if Path::new(made).join("../..").canonicalize().ok().as_ref() != Some(&root) {
+        return Err(format!("this program was built in {made}: give every checkout a CARGO_TARGET_DIR of its own, or run cargo clean -p page").into());
+    }
     let (options, places): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|word| word.starts_with("--"));
     let asks = |name: &str| options.iter().any(|word| word == name);
     if asks("--pictures") {
