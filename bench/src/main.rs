@@ -9,7 +9,7 @@
 //! `--from 0,-0.6,1.3` looks at the planet from somewhere else: so far to the right, up and nearer. With several places,
 //! `--from 0,0,0/0,-0.6,1.3`, the camera flies from one to the next and round again, `--stay 2` seconds after it left for
 //! the last one, or `--at-once` is there without flying, as for whoever asked for less motion. `--drums` lays the drums of
-//! the page over `--greeting`.
+//! the page over `--greeting`, and `--lesson` all that can be pressed and scrolled in the story of how it hears.
 //! `--chapter 3` begins in that part of the song, for what a scene only shows there, and `--spooky` lets its dark side in.
 //! With `--film clip.mp4` it films from the first moment of `--at` to the last, without sound; `FFMPEG` says where ffmpeg is.
 //! With `--switch` it changes scenes and skins as fast as a hand can, and then looks whether anything was left behind.
@@ -87,6 +87,8 @@ struct Ask {
     greets: bool,
     fingers: bool,
     drums: bool,
+    /// Somebody reads the story that tells how it hears, presses all there is to press and has it build up and break.
+    lesson: bool,
     /// Where the planet is looked at from, one after the other, and how many seconds there are for each.
     from: Vec<[f64; 3]>,
     stay: f64,
@@ -177,6 +179,7 @@ impl Ask {
             let (fingers, mut touch, mut struck) = (self.fingers, stage::song::Touch::default(), 0);
             let (places, stay, at_once, mut camera) = (self.from.clone(), self.stay, self.at_once, stage::camera::Camera::default());
             let (beats, mut drums) = (self.drums, stage::song::Drums::default());
+            let (reads, mut lesson, mut pressed) = (self.lesson, stage::song::Lesson::default(), 0);
             let play = move |frame: &mut Frame, now: f64| {
                 frame.view = camera.fly(stage::camera::tour(&places, stay, now), now, at_once);
                 if !greets {
@@ -184,6 +187,17 @@ impl Ask {
                 }
                 let heard = greeting(frame, now);
                 drums.lay(frame, now, beats);
+                if reads {
+                    // Eight keys a second, and eleven seconds for a climb, the break and what comes after it.
+                    let next = (now / 125.0) as i64;
+                    if next != pressed {
+                        pressed = next;
+                        lesson.strike((next * 2 % 3) as usize);
+                    }
+                    frame.ahead = f64::INFINITY;
+                    let read = now / 1000.0 % 11.0;
+                    lesson.lay(frame, now, (read > 1.0).then_some((read - 1.0) / 4.0).map(|climb| climb.min(1.0)));
+                }
                 if fingers {
                     // Up and down in large steps, so that hardly any ring is struck twice in a row.
                     let next = (now / 125.0) as i64;
@@ -441,6 +455,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         keep: Some(flag("--keep", "")).filter(|folder| !folder.is_empty()),
         plays: Some(flag("--plays", "")).filter(|name| !name.is_empty()),
         drums: args.iter().any(|arg| arg == "--drums"),
+        lesson: args.iter().any(|arg| arg == "--lesson"),
         from: flag("--from", "0,0,0").split('/').map(place).collect::<Result<_, _>>()?,
         stay: flag("--stay", "2").parse()?,
         at_once: args.iter().any(|arg| arg == "--at-once"),
