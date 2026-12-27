@@ -1,6 +1,6 @@
 # How Waveline works
 
-One program in Rust, three times: as an app for Windows, as an app for the Mac, and compiled to WebAssembly as a page.
+One program in Rust, four times: as an app for Windows, for the Mac and for Linux, and compiled to WebAssembly as a page.
 
 ```
  the computer · one app · whatever is plugged in · a tab · the microphone · a file · a demo
@@ -36,7 +36,9 @@ One program in Rust, three times: as an app for Windows, as an app for the Mac, 
 - A scene is one file in `stage/src/scenes/` with its shaders in `stage/shaders/`, and never knows what else is drawn. A skin is a set of colours, a texture and a trail that any scene can wear.
 - Shaders compile beside the drawing, and the next scene is prepared while the current one plays, so changing never freezes the picture.
 - Heavy scenes draw fewer pixels when a graphics card cannot keep up (`studio/src/pace.rs`).
-- The page opens with a picture of the planet (`web/page/planet-*.webp`) and the stage fades in over it, starting at the moment the picture was taken, so the change is not seen. Until the program is there, `web/page/start.js` says which part of the page is being read, so the picture lies where the planet will. A browser that draws without a graphics card keeps the picture until somebody presses something, because every picture it draws there holds up the whole page (`app/src/web/window.rs`). When the planet changes its look, take the three again with `bench planet --greeting --at 4` at 720x1560, 1706x960 and 2560x1440, and keep the top 1360 rows of the first.
+- The page opens with a picture of the planet (`web/page/planet-*.webp`) and the stage fades in over it, starting at the moment the picture was taken, so the change is not seen. It is a picture of the first screen, so further down it stays away until the program is there. A browser that draws without a graphics card keeps the picture until somebody presses something, because every picture it draws there holds up the whole page (`app/src/web/window.rs`), and the picture is moved instead of the camera. When the planet or the first place it is looked at from changes, take the three again with `bench planet --greeting --at 4`: `--from 0,.66,-1.45 --size 720x1560`, of which the top 1360 rows are kept, and `--from 0,.33,-.55` at 1706x960 and 2560x1440.
+- On the page the camera flies to where the planet belongs. Every part of the start says where that is: with numbers (`data-view`, and `data-tall` for a tall window), or with an empty box (`.orb`) that the planet fills, so the stylesheet decides. `app/src/web/page.rs` works out the way there from how far somebody has scrolled, and `stage/src/camera.rs` flies it, the same on a fast screen as on a slow one. For whoever asked for less motion the camera is there at once.
+- The window in the part about the app is empty as well: the planet in it is the one of the page. What lies over it are Waveline’s own controls, drawn without a window by `app/src/native/faces.rs`. After a change to them: `WAVELINE_TEST_PROFILE=<empty folder> cargo run -p waveline --features rehearsal --example faces -- <folder>`, once as it is and once with `440 420` for phones, and put them into `public/app/` as WebP.
 - The controls are drawn with [egui](https://github.com/emilk/egui). On the page they have a canvas of their own and are drawn only as often as there is time for. Every button there has an invisible twin in HTML (`web/mirror.rs`), so that Tab and screen readers find it.
 
 ## On a Mac
