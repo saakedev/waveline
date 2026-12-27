@@ -34,7 +34,7 @@ void main() {
   float near;
   vec4 at = seen(p, near);
   float grain = .95 * max(unit, .6) * near * 1.75;
-  soft = abs(p.z + hangs.z - .40) * 5. * unit;
+  soft = abs(p.z + hangs.z - hangs.w - .40) * 5. * unit;
   dot_(at, grain, soft);
   // Dust shines when the light comes through it, and the planet's own shadow lies across it.
   float through = .55 + .45 * pow(clamp(-dot(normalize(p), SUN), 0., 1.), 2.) + .3 * clamp(p.z + .4, 0., 1.);

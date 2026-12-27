@@ -6,6 +6,9 @@
 //! With `--speed` it measures how long the graphics card needs for a picture instead.
 //! `--greeting` plays what the start screen moves to, round and round; with `--fingers` somebody strikes the planet eight
 //! times a second.
+//! `--from 0,-0.6,1.3` looks at the planet from somewhere else: so far to the right, up and nearer. With several places,
+//! `--from 0,0,0/0,-0.6,1.3`, the camera flies from one to the next and round again, `--stay 2` seconds after it left for
+//! the last one. `--drums` lays the drums of the page over `--greeting`.
 //! `--chapter 3` begins in that part of the song, for what a scene only shows there, and `--spooky` lets its dark side in.
 //! With `--film clip.mp4` it films from the first moment of `--at` to the last, without sound; `FFMPEG` says where ffmpeg is.
 //! With `--switch` it changes scenes and skins as fast as a hand can, and then looks whether anything was left behind.
@@ -82,6 +85,10 @@ struct Ask {
     /// What the start screen moves to, instead of the whole song.
     greets: bool,
     fingers: bool,
+    drums: bool,
+    /// Where the planet is looked at from, one after the other, and how many seconds there are for each.
+    from: Vec<[f64; 3]>,
+    stay: f64,
     /// Real sound to hear, instead of the song that is only numbers.
     plays: Option<String>,
     /// A film to make of it instead of pictures.
@@ -166,11 +173,15 @@ impl Ask {
                 }
             };
             let (fingers, mut touch, mut struck) = (self.fingers, stage::song::Touch::default(), 0);
+            let (places, stay, mut camera) = (self.from.clone(), self.stay, stage::camera::Camera::default());
+            let (beats, mut drums) = (self.drums, stage::song::Drums::default());
             let play = move |frame: &mut Frame, now: f64| {
+                frame.view = camera.fly(stage::camera::tour(&places, stay, now), now, false);
                 if !greets {
                     return song(frame, now);
                 }
                 let heard = greeting(frame, now);
+                drums.lay(frame, now, beats);
                 if fingers {
                     // Up and down in large steps, so that hardly any ring is struck twice in a row.
                     let next = (now / 125.0) as i64;
@@ -402,6 +413,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         "torture" => every(TORTURE),
         _ => scene,
     };
+    let place = |place: &str| -> Result<[f64; 3], Box<dyn Error>> {
+        let numbers = place.split(',').map(str::parse).collect::<Result<Vec<f64>, _>>()?;
+        numbers.try_into().map_err(|_| format!("{place} is no place: it takes three numbers").into())
+    };
     let mut ask = Ask {
         light: flag("--light", "heat"),
         trail: flag("--trail", "none"),
@@ -423,6 +438,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         pace: flag("--pace", "60").parse()?,
         keep: Some(flag("--keep", "")).filter(|folder| !folder.is_empty()),
         plays: Some(flag("--plays", "")).filter(|name| !name.is_empty()),
+        drums: args.iter().any(|arg| arg == "--drums"),
+        from: flag("--from", "0,0,0").split('/').map(place).collect::<Result<_, _>>()?,
+        stay: flag("--stay", "2").parse()?,
         fingers: args.iter().any(|arg| arg == "--fingers"),
         spooky: args.iter().any(|arg| arg == "--spooky"),
         chapter: Some(flag("--chapter", "")).filter(|part| !part.is_empty()).map(|part| part.parse()).transpose()?,

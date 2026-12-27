@@ -28,7 +28,7 @@ void main() {
   float near;
   vec4 at = seen(p, near);
   float grain = 1.15 * max(unit, .6) * near * 1.75;
-  soft = abs(p.z + hangs.z - .40) * 6. * unit;
+  soft = abs(p.z + hangs.z - hangs.w - .40) * 6. * unit;
   dot_(at, grain, soft);
   float life = ago / over;
   float lit = hard * (1. - hidden(p) * .98) * smoothstep(0., .04, ago) * (1. - smoothstep(.55, 1., life)) * .55;

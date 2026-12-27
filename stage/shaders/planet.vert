@@ -54,7 +54,7 @@ void main() {
 
   float near;
   vec4 at = seen(p, near);
-  float focus = abs(p.z + hangs.z - .40);
+  float focus = abs(p.z + hangs.z - hangs.w - .40);
   float grain = 1.2 * max(unit, .6) * near * 1.75;
   soft = focus * 4.5 * unit * (1. + loose * 2.);
   dot_(at, grain, soft);
