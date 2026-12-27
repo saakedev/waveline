@@ -1,7 +1,7 @@
 //! Pictures of the controls alone, for the page to lay over its own planet. No window opens and nothing is heard: the
 //! controls are drawn as always, the triangles are filled here, and what lies behind them stays clear.
 
-use crate::app::{App, Offer, Panel};
+use crate::app::{App, Ask, Offer, Panel};
 use crate::playing::Song;
 use crate::sound::{Device, Player, Source, Way};
 use crate::theme;
@@ -22,16 +22,26 @@ const SONG: (&str, &str, f64) = ("After Hours", "Waveline", 214.0);
 
 struct Pose {
     name: &'static str,
+    /// Nothing is on yet, and the start is up.
+    start: bool,
     source: Source,
     panel: Panel,
+    ask: Option<Ask>,
+    /// It is seen on a second screen as well.
+    wall: bool,
     /// How far down the list is read, in points.
     down: f32,
     note: Option<&'static str>,
     small: bool,
 }
 
+fn posed(name: &'static str, source: Source, panel: Panel, down: f32) -> Pose {
+    Pose { name, start: false, source, panel, ask: None, wall: false, down, note: None, small: false }
+}
+
+/// What the start page shows.
 fn poses() -> Vec<Pose> {
-    let pose = |name, panel, down| Pose { name, source: Source::App("spotify.exe".into()), panel, down, note: None, small: false };
+    let pose = |name, panel, down| posed(name, Source::App("spotify.exe".into()), panel, down);
     vec![
         pose("spotify", Panel::Hear, 0.0),
         Pose { source: Source::Device(plugged()[0].clone()), ..pose("inputs", Panel::Hear, 330.0) },
@@ -39,6 +49,21 @@ fn poses() -> Vec<Pose> {
         Pose { note: Some("The last 30 seconds are in your videos."), ..pose("save", Panel::None, 0.0) },
         pose("lights", Panel::Settings, 640.0),
         pose("scenes", Panel::Look, 0.0),
+    ]
+}
+
+/// What the guides show.
+fn guides() -> Vec<Pose> {
+    let pose = |name, panel, down| posed(name, Source::Everything, panel, down);
+    vec![
+        Pose { start: true, ..pose("start", Panel::None, 0.0) },
+        pose("list", Panel::Hear, 0.0),
+        pose("scenes", Panel::Look, 0.0),
+        pose("skins", Panel::Look, 330.0),
+        Pose { source: Source::Device(plugged()[0].clone()), ..pose("inputs", Panel::Hear, 330.0) },
+        pose("switch", Panel::Settings, 190.0),
+        Pose { wall: true, note: Some("Drag that window to your TV, then press F in it to fill the screen."), ..pose("window", Panel::Settings, 9000.0) },
+        Pose { ask: Some(Ask::Dark(None)), ..pose("warning", Panel::None, 0.0) },
     ]
 }
 
@@ -52,14 +77,15 @@ fn players() -> Vec<Player> {
     vec![player("Spotify", "spotify.exe", true), player("Chrome", "chrome.exe", false), player("Discord", "discord.exe", false)]
 }
 
-/// Draws all of them into a folder, for a window of `size` points with `dots` to a point.
-pub fn draw(folder: &Path, size: [f32; 2], small: [f32; 2], dots: f32) -> Result<(), Box<dyn Error>> {
+/// Draws all of them into a folder, for a window of `size` points with `dots` to a point: those of the start page, or those
+/// of the guides.
+pub fn draw(folder: &Path, guide: bool, size: [f32; 2], small: [f32; 2], dots: f32) -> Result<(), Box<dyn Error>> {
     // What somebody chose and plays on this computer is nobody's business.
     if std::env::var_os("WAVELINE_TEST_PROFILE").is_none() {
         return Err("name an empty folder in WAVELINE_TEST_PROFILE first".into());
     }
     std::fs::create_dir_all(folder)?;
-    for pose in poses() {
+    for pose in if guide { guides() } else { poses() } {
         let size = if pose.small { small } else { size };
         let place = folder.join(pose.name).with_extension("png");
         shoot(&pose, size, dots)?.save(&place)?;
@@ -73,8 +99,10 @@ fn shoot(pose: &Pose, [wide, high]: [f32; 2], dots: f32) -> Result<image::RgbaIm
     let (title, artist, seconds) = SONG;
     let mut song = Song::made_up(&format!("{title}/{artist}/{seconds}")).ok_or("no song")?;
     (song.cover, song.position, song.since) = (None, 73.0, Instant::now());
-    app.pose(pose.source.clone(), (!pose.source.comes_in()).then_some(song), players(), plugged());
-    app.panel = pose.panel;
+    if !pose.start {
+        app.pose(pose.source.clone(), (!pose.source.comes_in()).then_some(song), players(), plugged());
+    }
+    (app.panel, app.ask, app.show.wall) = (pose.panel, pose.ask, pose.wall);
     app.home.small = pose.small;
     app.home.keys = [true; 2];
     app.home.lamps = vec!["Keyboard".into(), "Mouse".into()];
@@ -84,7 +112,7 @@ fn shoot(pose: &Pose, [wide, high]: [f32; 2], dots: f32) -> Result<image::RgbaIm
     if let Some(note) = pose.note {
         app.say(note);
         if let Some(note) = &mut app.note {
-            note.offer = Some(Offer::Show("clip.mp4".into()));
+            note.offer = (!pose.wall).then(|| Offer::Show("clip.mp4".into()));
         }
     }
 
