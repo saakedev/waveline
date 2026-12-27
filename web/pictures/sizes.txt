@@ -102,6 +102,7 @@
 19362 public/guide/youtube.webp
 148046 public/share.jpg
 584749 public/guide/mac.mp4
-16228 public/guide/mac.webp
+27564 public/guide/mac.webp
 392332 public/guide/mac-tall.mp4
-16114 public/guide/mac-tall.webp
+30290 public/guide/mac-tall.webp
+66444 public/guide/mac-share.jpg
