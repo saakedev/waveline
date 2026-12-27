@@ -8,16 +8,17 @@
 </a></p>
 
 <p align="center">
-  <a href="https://github.com/saakedev/waveline/releases/latest"><img src="https://img.shields.io/github/v/release/saakedev/waveline?style=for-the-badge&labelColor=000&color=6d28d9&label=release" height="28" alt="Latest release"></a>
-  <a href="https://github.com/saakedev/waveline/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/saakedev/waveline/ci.yml?branch=main&style=for-the-badge&labelColor=000&label=build" height="28" alt="Build status on main"></a>
-  <a href="https://github.com/saakedev/waveline/releases"><img src="https://img.shields.io/github/downloads/saakedev/waveline/total?style=for-the-badge&labelColor=000&color=0369a1&label=downloads" height="28" alt="Downloads of all GitHub release assets, including checksums" title="Counts downloads of all release assets, including checksum files"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/saakedev/waveline?style=for-the-badge&labelColor=000&color=be185d&label=license" height="28" alt="MIT license"></a>
-  <a href="https://github.com/saakedev/waveline"><img src="https://img.shields.io/github/stars/saakedev/waveline?style=for-the-badge&labelColor=000&color=b45309&label=stars&logo=github" height="28" alt="GitHub stars"></a>
+  <a href="https://github.com/saakedev/waveline/releases/latest"><img src="https://raw.githubusercontent.com/saakedev/waveline/badges/release.svg" height="28" alt="Latest release"></a>
+  <a href="https://github.com/saakedev/waveline/actions/workflows/ci.yml"><img src="https://raw.githubusercontent.com/saakedev/waveline/badges/build.svg" height="28" alt="Build status on main"></a>
+  <a href="https://github.com/saakedev/waveline/releases"><img src="https://raw.githubusercontent.com/saakedev/waveline/badges/downloads.svg" height="28" alt="Downloads of all GitHub release assets, including checksums" title="Counts downloads of all release assets, including checksum files"></a>
+  <a href="LICENSE"><img src="docs/images/badges/license.svg" height="28" alt="MIT license"></a>
+  <a href="https://github.com/saakedev/waveline"><img src="https://raw.githubusercontent.com/saakedev/waveline/badges/stars.svg" height="28" alt="GitHub stars"></a>
   <br>
-  <a href="#on-windows"><img src="https://img.shields.io/badge/Windows_11-000?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTEgMy40IDEwLjYgMnY5LjRIMXpNMTEuOCAxLjkgMjMgLjN2MTEuMUgxMS44ek0xIDEyLjZoOS42VjIyTDEgMjAuNnpNMTEuOCAxMi42SDIzdjExLjFMMTEuOCAyMi4xeiIvPjwvc3ZnPg%3D%3D" height="28" alt="Windows 11"></a>
-  <a href="#on-a-mac"><img src="https://img.shields.io/badge/macOS_14.2%2B-000?style=for-the-badge&logo=apple&logoColor=fff" height="28" alt="macOS 14.2 or newer"></a>
-  <a href="#in-a-browser"><img src="https://img.shields.io/badge/In_your_browser-000?style=for-the-badge&logo=googlechrome&logoColor=fff" height="28" alt="In your browser"></a>
-  <a href="#build-it-yourself"><img src="https://img.shields.io/badge/Built_in_Rust-000?style=for-the-badge&logo=rust&logoColor=fff" height="28" alt="Built in Rust"></a>
+  <a href="#on-windows"><img src="docs/images/badges/windows.svg" height="28" alt="Windows 11"></a>
+  <a href="#on-a-mac"><img src="docs/images/badges/mac.svg" height="28" alt="macOS 14.2 or newer"></a>
+  <a href="#on-linux"><img src="docs/images/badges/linux.svg" height="28" alt="Linux"></a>
+  <a href="#in-a-browser"><img src="docs/images/badges/browser.svg" height="28" alt="In your browser"></a>
+  <a href="#build-it-yourself"><img src="docs/images/badges/rust.svg" height="28" alt="Built in Rust"></a>
 </p>
 
 <h3 align="center">Play a song. Watch it come alive.</h3>
@@ -27,9 +28,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><picture><source media="(max-width: 600px)" srcset="docs/images/get-windows-phone.webp"><img src="docs/images/get-windows.webp" width="32%" alt="Download Waveline for Windows"></picture></a>
-  <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg"><picture><source media="(max-width: 600px)" srcset="docs/images/get-mac-phone.webp"><img src="docs/images/get-mac.webp" width="32%" alt="Download Waveline for Mac"></picture></a>
-  <a href="https://wavelineapp.com/"><picture><source media="(max-width: 600px)" srcset="docs/images/get-browser-phone.webp"><img src="docs/images/get-browser.webp" width="32%" alt="Open Waveline in your browser"></picture></a>
+  <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><picture><source media="(max-width: 600px)" srcset="docs/images/get-windows-phone.webp"><img src="docs/images/get-windows.webp" width="49%" alt="Download Waveline for Windows"></picture></a>
+  <a href="https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg"><picture><source media="(max-width: 600px)" srcset="docs/images/get-mac-phone.webp"><img src="docs/images/get-mac.webp" width="49%" alt="Download Waveline for Mac"></picture></a>
+  <a href="#on-linux"><picture><source media="(max-width: 600px)" srcset="docs/images/get-linux-phone.webp"><img src="docs/images/get-linux.webp" width="49%" alt="Download Waveline for Linux"></picture></a>
+  <a href="https://wavelineapp.com/"><picture><source media="(max-width: 600px)" srcset="docs/images/get-browser-phone.webp"><img src="docs/images/get-browser.webp" width="49%" alt="Open Waveline in your browser"></picture></a>
 </p>
 
 > [!WARNING]
@@ -54,7 +56,7 @@ The same song looks completely different in each one. Switch during a chorus and
 
 **Stairs** never reaches the bottom. It only opens when you switch on **Feeling spooky?**
 
-And then there’s **Planet**, the one at the top of this page. Bass shoves its lowest ring out, voices ripple the middle, and the highest notes scatter the grains at the pole.
+And then there’s **Planet**, the one at the top of this page. A kick runs over its ground, bass shoves all of it, voices go round it in rings, and a hi-hat throws up dust.
 
 ## 31 skins
 
@@ -83,7 +85,7 @@ Bare, Meltdown, Haunted, Acid trip, Temple, Wormhole, Séance, Rose window, Blac
 </picture></p>
 
 <p align="center">
-  <img src="public/guide/does-spotify-list.webp" width="49%" alt="The Listen to panel, with Everything, Spotify and Google Chrome to choose from.">
+  <img src="public/guide/does-spotify-list.webp" width="49%" alt="The Listen to panel, with Everything, Spotify and Chrome to choose from.">
   <img src="public/guide/youtube-tab.webp" width="49%" alt="The browser version explaining how to share a tab with its sound.">
 </p>
 
@@ -98,29 +100,29 @@ Bare, Meltdown, Haunted, Acid trip, Temple, Wormhole, Séance, Rose window, Blac
 
 ## Which one should I get?
 
-| | Windows | Mac | Browser |
-| :--- | :---: | :---: | :---: |
-| Hears | PC or app | Mac or app | Tab |
-| Files, mic | ✓ | ✓ | ✓ |
-| Wallpaper | ✓ | ✓ | |
-| Mini player | ✓ | ✓ | |
-| Clips | 15 or 30&nbsp;s | | 15&nbsp;s |
-| RGB lights | ✓ | | |
-| Updates | Automatic | By hand | Always |
+| | Windows | Mac | Linux | Browser |
+| :--- | :---: | :---: | :---: | :---: |
+| Hears | PC or app | Mac or app | PC | Tab |
+| Files, mic | ✓ | ✓ | ✓ | ✓ |
+| Wallpaper | ✓ | ✓ | | |
+| Mini player | ✓ | ✓ | | |
+| Clips | 15 or 30&nbsp;s | | | 15&nbsp;s |
+| RGB lights | ✓ | | | |
+| Updates | Automatic | By hand | By hand | Always |
 
 With RGB lights, supported keyboards and mice glow along. Clips keep the sound of song files you open. Clips of another app or a tab are silent.
 
 ## Before you install
 
 <p>
-  <a href="docs/VERIFY.md"><img src="https://img.shields.io/badge/v1.5.1_SHA--256-published-0369a1?style=for-the-badge&labelColor=000" height="28" alt="v1.5.1 SHA-256 hashes published"></a>
-  <a href="docs/VERIFY.md#how-the-checks-ran"><img src="https://img.shields.io/badge/v1.5.1_Defender_scan-no_threats_reported-0369a1?style=for-the-badge&labelColor=000" height="28" alt="v1.5.1 Microsoft Defender scan, no threats reported"></a>
+  <a href="docs/VERIFY.md"><img src="docs/images/badges/hashes.svg" height="28" alt="v1.6 SHA-256 hashes published"></a>
+  <a href="docs/VERIFY.md#how-the-checks-ran"><img src="docs/images/badges/defender.svg" height="28" alt="v1.6 Microsoft Defender scan, no threats reported"></a>
   <br>
-  <a href="docs/VERIFY.md#windows"><img src="https://img.shields.io/badge/Windows-not_signed_yet-b45309?style=for-the-badge&labelColor=000" height="28" alt="Windows app not signed yet"></a>
-  <a href="docs/VERIFY.md#mac"><img src="https://img.shields.io/badge/Mac-not_notarized_yet-b45309?style=for-the-badge&labelColor=000" height="28" alt="Mac app not notarized yet"></a>
+  <a href="docs/VERIFY.md#windows"><img src="docs/images/badges/windows-signed.svg" height="28" alt="Windows app not signed yet"></a>
+  <a href="docs/VERIFY.md#mac"><img src="docs/images/badges/mac-signed.svg" height="28" alt="Mac app not notarized yet"></a>
 </p>
 
-Microsoft Defender reported no threats in either v1.5.1 download on 26 December 2026 UTC. This was a single-engine scan by the maintainer. The Windows app is unsigned and the Mac app isn’t notarized. [Compare the hash of your file](docs/VERIFY.md) before opening it, or stay in [the browser](https://wavelineapp.com/) and install nothing.
+Microsoft Defender reported no threats in any of the four v1.6 downloads on 27 December 2026 UTC. This was a single-engine scan by the maintainer. The Windows app is unsigned and the Mac app isn’t notarized. [Compare the hash of your file](docs/VERIFY.md) before opening it, or stay in [the browser](https://wavelineapp.com/) and install nothing.
 
 Waveline analyses sound on your device and never uploads it. [Everything that does go online](SECURITY.md#what-connects-to-the-internet) is listed, with the code behind it.
 
@@ -140,6 +142,13 @@ Press <kbd>B</kbd> once and Waveline keeps the last 30 seconds. Press it again w
 4. Choose **Listen to this Mac** and allow system audio. The microphone is asked for separately, only if you pick it.
 
 The Mac app is brand new, so [tell me what breaks](https://github.com/saakedev/waveline/issues/new/choose). For covers it sends the ID of the current track to Spotify, never the sound.
+
+### On Linux
+
+- **Ubuntu, Debian and their relatives** · [Download the package](https://github.com/saakedev/waveline/releases/latest/download/Waveline-linux-x86_64.deb) and open it.
+- **Everything else** · [Download the archive](https://github.com/saakedev/waveline/releases/latest/download/Waveline-linux-x86_64.tar.gz), unpack it and start `waveline`. It needs `pactl` and `parec`, which most have already.
+
+It is for 64-bit PCs. The Linux app is the newest of them all and was only tried on GitHub’s Ubuntu computers, so [tell me what breaks](https://github.com/saakedev/waveline/issues/new/choose).
 
 ### In a browser
 
