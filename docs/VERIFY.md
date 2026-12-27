@@ -1,17 +1,19 @@
 # Check a Waveline download
 
-These results cover the two files on the [v1.5.1 release page](https://github.com/saakedev/waveline/releases/tag/v1.5.1). For another version, compare your file with the digest on its own release page.
+These results cover the four files on the [v1.6 release page](https://github.com/saakedev/waveline/releases/tag/v1.6). For another version, compare your file with the digest on its own release page.
 
-| v1.5.1 file | Bytes | SHA-256 vs. GitHub | Microsoft Defender |
+| v1.6 file | Bytes | SHA-256 vs. GitHub | Microsoft Defender |
 | --- | ---: | --- | --- |
-| [Waveline-Setup.exe](https://github.com/saakedev/waveline/releases/download/v1.5.1/Waveline-Setup.exe) | 14,387,712 | Match | No threats reported |
-| [Waveline.dmg](https://github.com/saakedev/waveline/releases/download/v1.5.1/Waveline.dmg) | 13,576,959 | Match | No threats reported |
+| [Waveline-Setup.exe](https://github.com/saakedev/waveline/releases/download/v1.6/Waveline-Setup.exe) | 14,444,032 | Match | No threats reported |
+| [Waveline.dmg](https://github.com/saakedev/waveline/releases/download/v1.6/Waveline.dmg) | 13,573,837 | Match | No threats reported |
+| [Waveline-linux-x86_64.deb](https://github.com/saakedev/waveline/releases/download/v1.6/Waveline-linux-x86_64.deb) | 6,369,320 | Match | No threats reported |
+| [Waveline-linux-x86_64.tar.gz](https://github.com/saakedev/waveline/releases/download/v1.6/Waveline-linux-x86_64.tar.gz) | 8,777,138 | Match | No threats reported |
 
 **What this proves.** A matching checksum means your copy matches the published file byte for byte. A scan reports what that scanner detected at that time. Neither verifies the publisher’s identity or guarantees the software is safe.
 
-The Windows file has no Authenticode signature. The Mac app has no Apple Developer ID notarization. Your operating system may block the download. If you prefer, [try Waveline in a browser](https://wavelineapp.com/) without installing anything.
+The Windows file has no Authenticode signature. The Mac app has no Apple Developer ID notarization. The Linux files have no signature of their own. Your operating system may block the download. If you prefer, [try Waveline in a browser](https://wavelineapp.com/) without installing anything.
 
-For the previous downloads, see the [v1.5 verification notes](https://github.com/saakedev/waveline/blob/6a967e0103e0b81f68ea3caab5796999d0530cbb/docs/VERIFY.md).
+For the previous downloads, see the [v1.5.1 verification notes](https://github.com/saakedev/waveline/blob/e757339/docs/VERIFY.md).
 
 ## Windows
 
@@ -22,13 +24,13 @@ Get-FileHash -LiteralPath .\Waveline-Setup.exe -Algorithm SHA256
 (Get-AuthenticodeSignature -LiteralPath .\Waveline-Setup.exe).Status
 ```
 
-Expected SHA-256 for `Waveline-Setup.exe` in v1.5.1
+Expected SHA-256 for `Waveline-Setup.exe` in v1.6
 
 ```text
-76bd1b254130bfa74d761549984e603524bad3f565fca30a7f35d49312b6782d
+971f7a6ab5e6c9011d45508d58e603beeab4e28dca186b212d27e285d0acef8b
 ```
 
-Expected signature status for v1.5.1 is `NotSigned`. You can also compare with the [published checksum file](https://github.com/saakedev/waveline/releases/download/v1.5.1/Waveline-Setup.exe.sha256).
+Expected signature status for v1.6 is `NotSigned`. You can also compare with the [published checksum file](https://github.com/saakedev/waveline/releases/download/v1.6/Waveline-Setup.exe.sha256).
 
 ## Mac
 
@@ -38,32 +40,55 @@ In Terminal, go to the folder containing the disk image and run
 shasum -a 256 Waveline.dmg
 ```
 
-Expected SHA-256 for `Waveline.dmg` in v1.5.1
+Expected SHA-256 for `Waveline.dmg` in v1.6
 
 ```text
-c2b40954efa74720478f5ad7e1cd8247c3b66bf97fa2346612cee52d7c79f442
+22a65c898e7ea991a6f637a54a0eec84f03c14602459ce266317772674dd1eb6
 ```
+
+## Linux
+
+In a terminal, go to the folder containing your download and run the line for it
+
+```sh
+sha256sum Waveline-linux-x86_64.deb
+sha256sum Waveline-linux-x86_64.tar.gz
+```
+
+Expected SHA-256 for `Waveline-linux-x86_64.deb` in v1.6
+
+```text
+60beb92c68f7a3c0522f2da3852e2a019384f9b316c78c0a94d7bad7381acea5
+```
+
+Expected SHA-256 for `Waveline-linux-x86_64.tar.gz` in v1.6
+
+```text
+dcc31c16f74ed4ae10dfe0bc163b9e5c5edbe3f577d95d56fe72eaabf5426080
+```
+
+## If the numbers differ
 
 Compare all 64 characters, ignoring letter case. **If the numbers differ, stop before opening the file.** Check the release version, download a fresh copy from GitHub and [report a persistent mismatch privately](../SECURITY.md#report-a-security-issue).
 
 ## How the checks ran
 
-The maintainer downloaded both v1.5.1 assets from GitHub and compared each size and SHA-256 with [GitHub’s release metadata](https://api.github.com/repos/saakedev/waveline/releases/tags/v1.5.1). The Windows checksum file also matched. Both downloads had the same hashes before and after the scan.
+The maintainer downloaded all four v1.6 files from GitHub and compared each size and SHA-256 with [GitHub’s release metadata](https://api.github.com/repos/saakedev/waveline/releases/tags/v1.6). They also match `SHA256SUMS` and the Windows checksum file on the release page. All four had the same hashes before and after the scan.
 
-- **Time** · 26 December 2026, 00:52 UTC (Windows) and 00:54 UTC (Mac)
-- **Scanner** · Microsoft Defender Antivirus 4.18.26110.10, engine 1.1.26110.10, security intelligence 1.467.168.0
-- **Scope** · Two individual custom file scans on Windows. Both returned exit code 0 and explicitly reported no threats. The DMG was scanned as a file. Its contents were never mounted or executed by this check.
+- **Time** · 27 December 2026, 20:35 UTC
+- **Scanner** · Microsoft Defender Antivirus 4.18.26110.10, engine 1.1.26110.10, security intelligence 1.467.203.0
+- **Scope** · Four individual custom file scans on Windows. Each returned exit code 0 and explicitly reported no threats. The Mac and Linux downloads were scanned as files. Nothing was mounted, unpacked by hand or executed for this check.
 - **Limits** · This was a maintainer-run scan with one engine. There is no independent code audit or multi-engine score attached to these results.
 
 <details>
 <summary>Repeat the scan on Windows</summary>
 
-With Microsoft Defender enabled, run the following in PowerShell from the folder containing both downloads. The installed version and results may change.
+With Microsoft Defender enabled, run the following in PowerShell from the folder containing the downloads. The installed version and results may change.
 
 ```powershell
 Get-MpComputerStatus | Select-Object AMEngineVersion, AntivirusSignatureVersion
 $scanner = Join-Path $env:ProgramData 'Microsoft\Windows Defender\Platform\CurrentVersion\MpCmdRun.exe'
-foreach ($name in 'Waveline-Setup.exe', 'Waveline.dmg') {
+foreach ($name in 'Waveline-Setup.exe', 'Waveline.dmg', 'Waveline-linux-x86_64.deb', 'Waveline-linux-x86_64.tar.gz') {
     $file = (Resolve-Path -LiteralPath $name -ErrorAction Stop).Path
     & $scanner -Scan -ScanType 3 -File $file -DisableRemediation -CpuThrottling
     if ($LASTEXITCODE -ne 0) { throw "Check the scan result for $name" }
@@ -76,6 +101,6 @@ Read the result for each file. [Microsoft’s command reference](https://learn.m
 
 ## Follow the build
 
-[Source at v1.5.1](https://github.com/saakedev/waveline/tree/5cd30bfb515a69d2d9c2af3793fed8f239876397) · [CI run](https://github.com/saakedev/waveline/actions/runs/51873100207) · [Release build](https://github.com/saakedev/waveline/actions/runs/51873100132) · [Release workflow](../.github/workflows/release.yml)
+[Source at v1.6](https://github.com/saakedev/waveline/tree/37316f007769d0e8803764bc9d6fdad86a6c0080) · [CI run](https://github.com/saakedev/waveline/actions/runs/52105156692) · [Release build](https://github.com/saakedev/waveline/actions/runs/52105162801) · [Release workflow](../.github/workflows/release.yml)
 
 [Back to Waveline](../README.md) · [Privacy and security](../SECURITY.md)

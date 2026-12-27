@@ -1,0 +1,45 @@
+# Draws the badges of the README that change, once an hour and after every check of main, into a branch of their own.
+# That branch only ever has one commit, so neither it nor main fills up with numbers.
+name: Badges
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: badges
+jobs:
+  draw:
+    name: Draw the badges
+    if: github.repository == 'saakedev/waveline'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Draw them over the last ones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir badges
+          # Without the last ones there is nothing to fall back on, so then it stops here.
+          git fetch --quiet --depth 1 origin badges
+          git archive FETCH_HEAD | tar -x -C badges
+          .github/badges.sh badges || echo "::warning::Not every badge could be drawn, so the last picture of it stays."
+      - name: Show what changed
+        run: |
+          export GIT_INDEX_FILE="$RUNNER_TEMP/index"
+          git --work-tree=badges add --all .
+          tree="$(git write-tree)"
+          if [ "$tree" = "$(git rev-parse --quiet --verify 'FETCH_HEAD^{tree}')" ]; then echo "Nothing changed."; exit; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git push --quiet --force origin "$(git commit-tree "$tree" -m 'The badges of the README'):refs/heads/badges"

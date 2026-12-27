@@ -4,6 +4,8 @@ The app and the page contain the typeface [Mona Sans](app/fonts/LICENSE), under 
 
 The people in the Crowd are built from two bodies of the [Human Base Meshes](https://download.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip) bundle of Blender Studio, version 1.4.1, by Dan Ulrich. The bundle is in the public domain (CC0). Their hair and clothes are made by the scripts in `models/`.
 
+The marks of Apple and Linux on the pictures of the README come from [Simple Icons](https://github.com/simple-icons/simple-icons) 16.42.0, in the public domain (CC0). They belong to their owners and are not part of the app or the page.
+
 | Package | Licence |
 | --- | --- |
 | [accesskit](https://github.com/AccessKit/accesskit) 0.25.2 | MIT OR Apache-2.0 |
