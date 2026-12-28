@@ -71,7 +71,11 @@ impl Desk {
 
 /// Waits for the next look, or for a button. None means the app is closing.
 fn next_order(inbox: &Receiver<Press>) -> Option<Option<Press>> {
-    match inbox.recv_timeout(LOOK) {
+    next_order_within(inbox, LOOK)
+}
+
+fn next_order_within(inbox: &Receiver<Press>, wait: Duration) -> Option<Option<Press>> {
+    match inbox.recv_timeout(wait) {
         Ok(order) => Some(Some(order)),
         Err(RecvTimeoutError::Timeout) => Some(None),
         Err(RecvTimeoutError::Disconnected) => None,
