@@ -594,7 +594,7 @@ fn songs(face: &mut Face, app: &mut App, ui: &Ui, from: Rect, own: bool) -> f32 
     let current = queue.current().map(|track| track.id);
     let upcoming: Vec<u64> = queue.upcoming().into_iter().map(|track| track.id).collect();
     let coming: HashSet<u64> = upcoming.iter().copied().collect();
-    let (shuffle, next) = (queue.shuffle(), app.songs.after().filter(|_| own));
+    let (shuffle, next) = (queue.shuffle(), app.songs.after(&upcoming).filter(|_| own));
     let all: Vec<u64> = queue.tracks().iter().map(|track| track.id).collect();
     // Shuffled songs are listed in the order they will play, so the list never says one thing and does another.
     let order: Vec<u64> = match current.filter(|_| shuffle) {

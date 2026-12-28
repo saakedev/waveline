@@ -101,11 +101,23 @@ impl Queue {
 
     /// What plays after this song, in that order. Repeating one song comes before this list.
     pub fn upcoming(&self) -> Vec<&Track> {
-        let order = self.order();
-        let turn = self.turn(&order);
+        if self.shuffle {
+            let after = self.turn(&self.round).map_or(0, |turn| turn + 1);
+            let left = &self.round[after..];
+            // Near the end of a round, a few direct lookups cost less than
+            // building an index of every song, including those already played.
+            if left.len() <= 32 {
+                return left.iter().filter_map(|id| self.find(*id)).collect();
+            }
+            // A round lists IDs in play order. Resolve them together instead of
+            // walking the whole library for each row in the open queue.
+            let by_id: std::collections::HashMap<_, _> = self.tracks.iter().map(|track| (track.id, track)).collect();
+            return left.iter().filter_map(|id| by_id.get(id).copied()).collect();
+        }
+        let turn = self.tracks.iter().position(|track| Some(track.id) == self.current);
         let after = turn.map_or(0, |turn| turn + 1);
-        let around = if self.repeat == Repeat::All && !self.shuffle { turn.unwrap_or(0) } else { 0 };
-        order[after..].iter().chain(&order[..around]).filter_map(|id| self.find(*id)).collect()
+        let around = if self.repeat == Repeat::All { turn.unwrap_or(0) } else { 0 };
+        self.tracks[after..].iter().chain(&self.tracks[..around]).collect()
     }
 
     /// Whether [`Queue::go_on`] has somewhere to go.
@@ -517,6 +529,47 @@ mod tests {
             queue.go_on(true);
             assert_ne!(now(&queue), last);
         }
+    }
+
+    #[test]
+    fn what_comes_next_wraps_only_in_an_unshuffled_repeat_all() {
+        let mut list = queue(&[]);
+        assert!(list.upcoming().is_empty());
+        list.add(vec![song("a")]);
+        list.repeat = Repeat::All;
+        assert!(list.upcoming().is_empty());
+        list.add(vec![song("b"), song("c"), song("d")]);
+        list.select(3);
+        let ids = |list: &Queue| list.upcoming().into_iter().map(|track| track.id).collect::<Vec<_>>();
+        assert_eq!(ids(&list), [4, 1, 2]);
+        list.repeat = Repeat::One;
+        assert_eq!(ids(&list), [4]);
+        list.shift(4, 0);
+        assert!(list.upcoming().is_empty());
+        list.repeat = Repeat::All;
+        list.set_shuffle(true);
+        let round = list.round.clone();
+        assert_eq!(ids(&list), round[1..]);
+        list.go_on(false);
+        assert_eq!(ids(&list), round[2..]);
+        list.remove(round[2]);
+        assert_eq!(ids(&list), round[3..]);
+        list.restore();
+        assert_eq!(ids(&list), round[2..]);
+        list.go_on(false);
+        list.go_on(false);
+        assert!(list.upcoming().is_empty());
+    }
+
+    #[test]
+    fn a_long_shuffled_queue_keeps_the_order_of_the_round_even_after_a_move() {
+        let mut list = queue(&[]);
+        list.add((0..100).map(|i| song(&i.to_string())).collect());
+        list.set_shuffle(true);
+        list.select(8);
+        list.shift(3, 9);
+        let upcoming: Vec<_> = list.upcoming().into_iter().map(|track| track.id).collect();
+        assert_eq!(upcoming, list.round[2..]);
     }
 
     #[test]
