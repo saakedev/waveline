@@ -356,12 +356,11 @@ impl Songs {
     }
 
     /// What plays after this, or nothing. Repeating one song means the same again.
-    pub fn after(&self) -> Option<u64> {
+    pub fn after(&self, upcoming: &[u64]) -> Option<u64> {
         match self.queue.repeat {
-            Repeat::One => self.queue.current(),
-            _ => self.queue.upcoming().first().copied(),
+            Repeat::One => self.queue.current().map(|track| track.id),
+            _ => upcoming.first().copied(),
         }
-        .map(|track| track.id)
     }
 }
 
