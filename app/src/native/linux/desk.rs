@@ -1,7 +1,7 @@
 //! Which song is on, as the players of a Linux desktop tell each other. `playerctl` asks them and passes the keys on. Where
 //! it is not installed, no song has a name.
 
-use super::next_order;
+use super::next_order_within;
 use crate::playing::{Press, Song};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -22,7 +22,9 @@ struct Missing;
 
 pub fn run(inbox: &Receiver<Press>, tell: impl Fn(Option<&str>, Option<Song>)) {
     let (mut only, mut player, mut due) = (None::<String>, None::<String>, Instant::now());
-    while let Some(order) = next_order(inbox) {
+    // Orders and disconnection wake the receiver immediately, even when
+    // playerctl is missing and the next check is twenty seconds away.
+    while let Some(order) = next_order_within(inbox, due.saturating_duration_since(Instant::now())) {
         match order {
             Some(Press::Only(program)) => {
                 (only, player, due) = (program, None, Instant::now());
@@ -140,6 +142,16 @@ fn song(player: &str, said: &str) -> Option<Song> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_due_check_yields_to_a_key_and_stops_when_the_window_is_gone() {
+        let (keys, inbox) = std::sync::mpsc::channel();
+        keys.send(Press::Next).unwrap();
+        assert_eq!(next_order_within(&inbox, Duration::ZERO), Some(Some(Press::Next)));
+        assert_eq!(next_order_within(&inbox, Duration::ZERO), Some(None));
+        drop(keys);
+        assert_eq!(next_order_within(&inbox, Duration::from_secs(20)), None);
+    }
 
     #[test]
     fn a_song_is_read_as_it_is_written() {
