@@ -17,7 +17,20 @@ Use a Wayland or X11 desktop with OpenGL ES 3 capable graphics. Local audio play
 - Open a local audio file or try the built-in demo. Optional `playerctl` supplies title information and controls for compatible MPRIS players. It does not isolate one app’s audio.
 - Settings use `$XDG_CONFIG_HOME/saake.dev/Waveline`, falling back to `~/.config/saake.dev/Waveline`.
 
-Not on Linux yet: listening to one app alone, the living wallpaper, the icon beside the clock, clips, glowing keyboards, starting with the computer and updating itself. Visual effects can flash. Strobe is off by default.
+Not on Linux yet: listening to one app alone, the living wallpaper, the icon beside the clock, clips, glowing keyboards, and starting with the computer. Visual effects can flash. Strobe is off by default.
+
+## Updates
+
+The package manager owns the `.deb` installation. Install newer packages through it. The original v1.6 downloads require a manual upgrade.
+
+New portable archives include a hidden `.waveline-portable` file. Keep it beside `waveline` in a folder under your home directory that only you can write to. With **Settings → Update by itself** on (the default), Waveline checks GitHub after 20 seconds and every 12 hours while open. **Check now** runs the check immediately. This needs `/usr/bin/curl`.
+
+Waveline checks GitHub’s SHA-256 digests and the release’s `SHA256SUMS`. It replaces only the executable, and only for a newer stable portable release. Music keeps playing. The new version runs the next time you open the app. If the new version fails to start, close Waveline and run these commands in its folder to stop further updates and restore the previous version.
+
+```sh
+mv .waveline-portable .waveline-portable.disabled
+mv -f waveline.previous waveline
+```
 
 ## Build it
 

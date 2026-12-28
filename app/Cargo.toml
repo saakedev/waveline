@@ -58,6 +58,13 @@ web-sys = { version = "0.3", features = [
   "WebGlContextAttributes", "WheelEvent", "Window", "Worker", "WorkerOptions", "WorkerType",
 ] }
 
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
+flate2 = "1"
+rustix = { version = "1", features = ["process"] }
+sha2 = "0.11"
+tar = { version = "0.4", default-features = false }
+tempfile = "3"
+
 [target.'cfg(windows)'.dependencies]
 windows-core = "0.62"
 windows = { version = "0.62", features = [

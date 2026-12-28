@@ -43,6 +43,8 @@ pub struct Around {
     pub backdrop: Option<Backdrop>,
     pub clock: Option<Clock>,
     pub lamps: Option<Lamps>,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    portable: Option<super::super::update::Watch>,
     watch: Option<Watch>,
     newer: Option<Newer>,
     /// The window is closed, and Waveline goes on without it.
@@ -70,6 +72,8 @@ impl Around {
             backdrop: None,
             clock,
             lamps: None,
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            portable: super::super::update::Watch::new(),
             watch: None,
             newer: None,
             closed,
@@ -87,6 +91,10 @@ impl Around {
 
     /// Whether this Waveline can put a newer one in its place.
     pub fn can_renew(&self) -> bool {
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        if self.portable.is_some() {
+            return true;
+        }
         folder().is_some()
     }
 
@@ -337,6 +345,12 @@ impl Open {
     /// Looks for a newer Waveline, says so once when there is one, and lets it move in when nobody would notice.
     fn look_for_newer(&mut self) {
         self.tell_newer();
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        if let Some(watch) = &mut self.around.portable {
+            let home = &mut self.app.home;
+            watch.poll(self.app.show.settings.own.newer, std::mem::take(&mut home.check_now), &mut home.update_status, &mut home.newer);
+            return;
+        }
         if !self.app.show.settings.own.newer {
             if let Some(newer) = self.around.newer.take() {
                 newer.forbid();
