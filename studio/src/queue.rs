@@ -3,7 +3,7 @@
 use serde_json::{json, Value};
 
 /// Where a song comes from.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub enum Kind {
     /// One that Waveline makes itself.
     Demo(String),
@@ -128,14 +128,30 @@ impl Queue {
 
     /// Puts songs at the end. One that is there already stays where it is. Says which is which by their numbers.
     pub fn add(&mut self, new: Vec<Track>) -> Vec<u64> {
-        let (mut ids, mut added) = (vec![], vec![]);
+        // Adding one song needs just one search. For folders, index once
+        // and remember the first ID even when a saved path occurs twice.
+        let mut known = (new.len() >= 128).then(|| {
+            let mut by_kind = std::collections::HashMap::with_capacity(self.tracks.len() + new.len());
+            for track in &self.tracks {
+                by_kind.entry(track.kind.clone()).or_insert(track.id);
+            }
+            by_kind
+        });
+        let (mut ids, mut added) = (Vec::with_capacity(new.len()), vec![]);
         for mut track in new {
-            if let Some(there) = self.tracks.iter().find(|there| there.kind == track.kind) {
-                ids.push(there.id);
+            let there = match &known {
+                Some(by_kind) => by_kind.get(&track.kind).copied(),
+                None => self.tracks.iter().find(|there| there.kind == track.kind).map(|there| there.id),
+            };
+            if let Some(id) = there {
+                ids.push(id);
                 continue;
             }
             self.last_id += 1;
             track.id = self.last_id;
+            if let Some(by_kind) = &mut known {
+                by_kind.insert(track.kind.clone(), track.id);
+            }
             ids.push(track.id);
             added.push(track.id);
             self.tracks.push(track);
@@ -509,6 +525,25 @@ mod tests {
         let mut queue = queue(&["a", "b"]);
         assert_eq!(queue.add(vec![song("b"), song("c")]), [2, 3]);
         assert_eq!(names(&queue), ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn adding_a_folder_gives_the_same_ids_and_turns_as_adding_its_songs_one_at_a_time() {
+        let mut batch = queue(&[]);
+        let mut single = queue(&[]);
+        for list in [&mut batch, &mut single] {
+            list.read(r#"{"tracks":[{"kind":"file","from":"a","id":5},{"kind":"file","from":"a","id":2}]}"#);
+            list.set_shuffle(true);
+        }
+        let mut files = vec![song("a"), Track { kind: Kind::Demo("a".into()), ..song("a") }];
+        files.extend((0..128).map(|i| Track { title: format!("copy {i}"), ..song(&format!("song {}", i % 53)) }));
+        let ids = batch.add(files.clone());
+        let expected: Vec<_> = files.into_iter().map(|file| single.add(vec![file])[0]).collect();
+        assert_eq!(ids, expected);
+        assert_eq!(&ids[..3], [5, 6, 7]);
+        assert_eq!(batch.write(), single.write());
+        assert_eq!(batch.add(vec![song("another")]), single.add(vec![song("another")]));
+        assert_eq!(batch.round, single.round);
     }
 
     #[test]
