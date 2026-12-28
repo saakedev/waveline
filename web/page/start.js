@@ -45,11 +45,27 @@ try {
 // Opened part-way down, the picture of the planet has stayed away until now.
 page.dataset.read = '';
 
-// The controls around the planet are large pictures. They come once the program is here and somebody gets near them, or
-// a slow phone would wait longer for its first planet.
+// Only one set of controls surrounds the planet at a time. Bring the first
+// one as the window approaches, then the others when someone reaches for them.
+const app = document.getElementById('app');
+const faces = new Map([...app.querySelectorAll('[data-face]')].map(face => [face.dataset.face, face]));
+const loadFace = name => {
+  const face = faces.get(name);
+  // The wallpaper has no controls. Already requested pictures stay responsive.
+  if (!face) return;
+  faces.delete(name);
+  for (const part of face.children) for (const attr of ['srcset', 'src']) if (part.dataset[attr]) part[attr] = part.dataset[attr];
+};
 const near = new IntersectionObserver(([{ isIntersecting }]) => {
   if (!isIntersecting) return;
   near.disconnect();
-  for (const part of document.querySelectorAll('.face > *')) for (const name of ['srcset', 'src']) if (part.dataset[name]) part[name] = part.dataset[name];
+  loadFace(app.dataset.show);
 }, { root: main, rootMargin: '100% 0px' });
-near.observe(document.querySelector('.window'));
+near.observe(app.querySelector('.window'));
+for (const button of app.querySelectorAll('[data-do^="show "]')) {
+  const prepare = () => loadFace(button.dataset.do.slice(5));
+  button.addEventListener('pointerenter', prepare, { once: true });
+  button.addEventListener('focus', prepare, { once: true });
+}
+// The app owns the selection, including clicks made while it was loading.
+new MutationObserver(() => loadFace(app.dataset.show)).observe(app, { attributes: true, attributeFilter: ['data-show'] });
