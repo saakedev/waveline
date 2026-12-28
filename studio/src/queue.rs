@@ -363,6 +363,8 @@ impl Queue {
     pub fn read(&mut self, text: &str) {
         let Ok(saved) = serde_json::from_str::<Value>(text) else { return };
         let words = |value: &Value, name: &str| value[name].as_str().unwrap_or_default().to_string();
+        // Keep the first valid track for each ID, including ones already in the queue.
+        let mut ids: std::collections::HashSet<u64> = self.tracks.iter().map(|track| track.id).collect();
         for value in saved["tracks"].as_array().into_iter().flatten() {
             let from = words(value, "from");
             let kind = match value["kind"].as_str() {
@@ -370,27 +372,29 @@ impl Queue {
                 Some("file") if !from.is_empty() => Kind::File(from),
                 _ => continue,
             };
-            let Some(id) = value["id"].as_u64().filter(|id| self.find(*id).is_none()) else { continue };
+            let Some(id) = value["id"].as_u64().filter(|id| ids.insert(*id)) else { continue };
             self.last_id = self.last_id.max(id);
             let seconds = value["seconds"].as_f64().filter(|seconds| *seconds > 0.0).unwrap_or(0.0);
             self.tracks.push(Track { id, kind, title: words(value, "title"), artist: words(value, "artist"), album: words(value, "album"), seconds });
         }
         let first = self.tracks.first().map(|track| track.id);
-        self.current = saved["current"].as_u64().filter(|id| self.find(*id).is_some()).or(first);
+        self.current = saved["current"].as_u64().filter(|id| ids.contains(id)).or(first);
         self.repeat = [Repeat::All, Repeat::One].into_iter().find(|repeat| saved["repeat"] == repeat.name()).unwrap_or_default();
         self.shuffle = saved["shuffle"] == true;
         if self.shuffle {
-            let known: Vec<u64> = saved["round"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
-            for id in known {
-                if self.find(id).is_some() && !self.round.contains(&id) {
+            let mut seen: std::collections::HashSet<u64> = self.round.iter().copied().collect();
+            for id in saved["round"].as_array().into_iter().flatten().filter_map(Value::as_u64) {
+                if ids.contains(&id) && seen.insert(id) {
                     self.round.push(id);
                 }
             }
-            if let Some(current) = self.current.filter(|id| !self.round.contains(id)) {
+            if let Some(current) = self.current.filter(|id| seen.insert(*id)) {
                 self.round.insert(0, current);
             }
-            let all: Vec<u64> = self.tracks.iter().map(|track| track.id).collect();
-            self.join_round(&all);
+            // In a complete round there is nothing left to shuffle. Reinsert
+            // missing tracks in library order so they take the same turns.
+            let missing: Vec<u64> = self.tracks.iter().map(|track| track.id).filter(|id| !seen.contains(id)).collect();
+            self.join_round(&missing);
         }
     }
 }
@@ -633,6 +637,35 @@ mod tests {
         assert_eq!((names(&queue), now(&queue)), (vec!["a", "b", "c"], "c"));
         queue.shift(3, 0);
         assert_eq!(names(&queue), ["c", "a", "b"]);
+    }
+
+    #[test]
+    fn a_partial_saved_round_keeps_the_first_valid_track_and_only_shuffles_missing_ids() {
+        let calls = std::rc::Rc::new(std::cell::Cell::new(0));
+        let counter = calls.clone();
+        let mut list = Queue::new(Box::new(move || {
+            counter.set(counter.get() + 1);
+            0.0
+        }));
+        list.add(vec![song("already here")]);
+        list.read(
+            r#"{"current":9,"shuffle":true,"round":[3,99,3,1],"tracks":[
+            {"kind":"file","from":"","id":9},
+            {"kind":"file","from":"a","id":9,"title":"chosen"},
+            {"kind":"demo","from":"b","id":9,"title":"duplicate"},
+            {"kind":"file","from":"c","id":1},
+            {"kind":"file","from":"a","id":3,"title":"same path"},
+            {"kind":"demo","from":"d","id":7,"title":"missing"}
+        ]}"#,
+        );
+        assert_eq!(names(&list), ["already here", "chosen", "same path", "missing"]);
+        assert_eq!(now(&list), "chosen");
+        assert_eq!(list.round, [9, 7, 3, 1]);
+        assert_eq!(calls.get(), 1);
+        list.read(&list.write());
+        assert_eq!(list.round, [9, 7, 3, 1]);
+        assert_eq!(calls.get(), 1);
+        assert_eq!(list.add(vec![song("next")]), [10]);
     }
 
     #[test]
