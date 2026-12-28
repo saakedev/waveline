@@ -328,7 +328,11 @@ impl Queue {
                 json!({ "id": track.id, "kind": kind, "from": from, "title": track.title, "artist": track.artist, "album": track.album, "seconds": track.seconds })
             })
             .collect();
-        json!({ "tracks": tracks, "current": self.current, "shuffle": self.shuffle, "repeat": self.repeat.name(), "round": self.round }).to_string()
+        // Move the finished track objects into the document. Passing them
+        // through json! again would serialize every object a second time.
+        let mut saved = json!({ "tracks": null, "current": self.current, "shuffle": self.shuffle, "repeat": self.repeat.name(), "round": self.round });
+        saved["tracks"] = Value::Array(tracks);
+        saved.to_string()
     }
 
     /// Reads what [`Queue::write`] wrote. Whatever cannot be understood is left out.
