@@ -119,7 +119,7 @@ pub struct Voices {
     pub tune: fn(&mut Band, f64, f64, f64, f64),
 }
 
-const USUAL: Voices = Voices { kick: Band::thump, snare: Band::rattle, clap: Band::hands, hat: Band::hiss, bass: Band::saw, tune: Band::voice };
+pub const USUAL: Voices = Voices { kick: Band::thump, snare: Band::rattle, clap: Band::hands, hat: Band::hiss, bass: Band::saw, tune: Band::voice };
 
 const KICK: usize = 0;
 const SNARE: usize = 1;
@@ -306,7 +306,7 @@ pub struct Style {
     pub pad: f64,
 }
 
-const STYLES: [Style; 9] = [
+pub const STYLES: [Style; 9] = [
     Style {
         name: "house",
         bpm: 124.0,

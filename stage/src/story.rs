@@ -8,22 +8,80 @@ const GROUPS: usize = 8;
 
 /// A short break can be over before the long-term bass average has fallen.
 /// Listen for the low end returning while the rest of the mix carries on.
-#[derive(Default)]
 struct BassBreak {
+    /// How strong the bass of this song is when it is there. Everything is measured by that: a soft pickup, a pad or
+    /// what a loud master leaves down there is not the bass that was missed.
+    full: f64,
+    /// The highest and the lowest of the note that sounds.
     crest: f64,
+    dip: f64,
+    /// Whether the bass is there right now.
+    there: bool,
     floor: f64,
+    /// How long it has been gone, and for how long something that may be it has been back.
     quiet: f64,
     back: f64,
+    /// And whether that was as strong as the bass that left.
+    reached: bool,
     /// How long there has been bass again without a return that was sure.
     loud: f64,
     /// How long the bass of this song usually rests between two notes. A
     /// pattern that keeps coming round is the groove and no surprise.
     usual: f64,
-    /// How much bass this song is known to have. Slowly forgotten.
-    known: f64,
+    /// The last rest, and how long ago it ended. One rest alone may be a break. Only when the next one follows soon is
+    /// it how the song goes.
+    last: f64,
+    since: f64,
+    /// And how long it was from the end of the one before to the end of that one.
+    turn: f64,
+    /// How long the song has been playing with its bass, and whether it had any yet. Nobody misses what was only there
+    /// for a moment.
+    home: f64,
+    began: bool,
+    /// How long it was gone before the last return, and how long it had been there before that. A single kick may turn
+    /// out to have been none.
+    before: Option<[f64; 2]>,
+    /// How long the bass was gone before it came back just now, and how long ago that was.
+    ended: [f64; 2],
+    /// The last rest was no break.
+    only_rested: bool,
+    /// How loud the loudest pitch above the bass usually is.
+    top: f64,
+    /// How long nothing at all has been playing.
+    hush: f64,
+}
+
+impl Default for BassBreak {
+    fn default() -> Self {
+        Self {
+            full: 0.0,
+            crest: 0.0,
+            dip: 0.0,
+            there: false,
+            floor: 0.0,
+            quiet: 0.0,
+            back: 0.0,
+            reached: false,
+            loud: 0.0,
+            usual: 0.0,
+            last: 0.0,
+            since: 0.0,
+            turn: 0.0,
+            home: f64::INFINITY,
+            began: false,
+            before: None,
+            ended: [0.0; 2],
+            only_rested: false,
+            top: 0.0,
+            hush: 0.0,
+        }
+    }
 }
 
 impl BassBreak {
+    /// No groove rests for longer than this, in seconds: two bars of a slow song.
+    const LONGEST: f64 = 4.5;
+
     /// So long is a beat, in seconds.
     fn beat(frame: &Frame) -> f64 {
         if frame.bpm > 0.0 {
@@ -35,74 +93,167 @@ impl BassBreak {
 
     /// A rest has to be this long before anybody misses the bass.
     fn patience(&self, beat: f64) -> f64 {
-        (1.7 * beat).max(1.6 * self.usual)
+        let again = if self.follows(beat) { self.last } else { 0.0 };
+        (2.1 * beat).max(1.6 * self.usual.max(again))
+    }
+
+    /// The rest that is going on came soon after the last one, or just as long after it as that one after its own.
+    fn follows(&self, beat: f64) -> bool {
+        let soon = (1.5 * self.quiet).max(8.0 * beat - self.quiet);
+        self.since - self.quiet < soon || self.since < 17.0 * beat && (self.since - self.turn).abs() < 0.08 * self.turn
+    }
+
+    /// The bass had hardly begun when it left.
+    fn is_early(&self, beat: f64) -> bool {
+        self.home - self.quiet < 8.0 * beat
     }
 
     /// The rest that is going on is one of those the song is full of.
     fn is_groove(&self, beat: f64) -> bool {
-        self.usual > 1.2 * beat && self.quiet < self.patience(beat)
+        if self.quiet == 0.0 && self.only_rested && self.since < 2.0 * beat {
+            return true;
+        }
+        self.quiet > 0.0 && self.is_early(beat) || self.usual > 1.2 * beat && self.quiet < self.patience(beat)
     }
 
     /// How much is missed, 0 to 1. Whoever never heard any bass waits for none.
     fn owed(&self, beat: f64) -> f64 {
+        if self.is_early(beat) {
+            return 0.0;
+        }
         let over = (self.quiet - self.patience(beat)).max(0.0);
-        (1.0 - (-over / (4.0 * beat)).exp()) * smoothstep(0.24, 0.40, self.known)
+        (1.0 - (-over / (4.0 * beat)).exp()) * smoothstep(0.24, 0.40, self.full)
     }
 
-    fn rested(&mut self, beat: f64) {
-        // A long break must not hide the next one.
-        self.usual = self.usual.max(self.quiet.min(4.0 * beat));
-        (self.quiet, self.loud) = (0.0, 0.0);
+    /// The bass is there again, and it was a break or only a rest.
+    fn rested(&mut self, beat: f64, was_break: bool) {
+        if self.quiet > 1.2 * beat {
+            self.only_rested = !was_break;
+            let rest = if self.quiet < Self::LONGEST { self.quiet } else { 0.0 };
+            if self.follows(beat) {
+                self.usual = self.usual.max(rest.min(self.last));
+            }
+            (self.last, self.turn, self.since) = (rest, self.since, 0.0);
+        }
+        if was_break {
+            self.before = Some([self.quiet, self.home - self.quiet]);
+            self.home = 0.0;
+        }
+        if self.quiet > 0.0 {
+            self.ended = [self.quiet, 0.0];
+        }
+        (self.quiet, self.loud, self.back) = (0.0, 0.0, 0.0);
+    }
+
+    /// Learns how strong the bass of this song is: at once when there is more of it, and note by note when there is
+    /// less, so that a few soft ones are only a pickup and many are how it goes on.
+    fn weigh(&mut self, low: f64, dt: f64) {
+        if low > self.full {
+            self.full += (low - self.full) * ease(dt, 0.12);
+        } else {
+            self.full -= (0.002 * dt).min(self.full);
+        }
+        self.crest = self.crest.max(low);
+        self.dip = self.dip.min(low);
+        if low < self.crest - 0.06 {
+            if self.crest - self.dip > 0.12 && self.crest > 0.255 {
+                self.full += (self.crest - self.full).min(0.0) * 0.04;
+                self.dip = low;
+            }
+            self.crest = low;
+        }
     }
 
     fn read(&mut self, frame: &Frame, dt: f64) -> bool {
         // A thin but clearly audible note can have a low mean across all
         // midrange bands. Keep the break as long as the mix is still there.
         if frame.level < 0.045 || frame.spectrum[14..].iter().all(|band| *band < 0.10) {
-            *self = Self::default();
+            // Silence is no break. A short one changes nothing, and after a long one it is another song.
+            self.hush += dt;
+            self.back = 0.0;
+            if self.hush > 3.0 {
+                *self = Self::default();
+            }
             return false;
         }
+        self.hush = 0.0;
         // The first fourteen bands span roughly 40–145 Hz. A narrow bass
         // note still counts when there is little on either side of it.
         let low = (frame.spectrum[..14].iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / 14.0).sqrt();
-        self.crest = low.max(self.crest * (-dt / 10.0).exp());
-        self.known = low.max(self.known * (-dt / 45.0).exp());
+        let known = self.full;
+        self.weigh(low, dt);
         self.usual *= (-dt / 24.0).exp();
+        self.since += dt;
+        self.home += dt;
         let beat = Self::beat(frame);
-        let patience = self.patience(beat);
-        let quiet = low < (self.crest * 0.60).clamp(0.16, 0.29);
+        let least = (self.full - 0.11).max(0.19);
+        self.there = low > least;
+        // Where everything gets quieter at once, somebody turned it down, stopped it or went to another place.
+        let top = f64::from(frame.spectrum[14..].iter().copied().fold(0.0, f32::max));
+        self.top += (top - self.top) * ease(dt, if top > self.top { 0.05 } else { 3.0 });
+        let carries_on = top > 0.75 * self.top;
         let rise = low - self.floor;
+        // Where only a part of the bass had left, an accent is soon as strong as that. Then all of it has to come back.
+        let whole = self.there && (self.floor < 0.38 || low > known - 0.05);
         // A downbeat can start with a sharp attack and settle below its
         // peak before the next picture. Confirm the body of the note at
         // a lower threshold, on a separate observation.
-        if self.back > 0.0 && rise > 0.08 && low > 0.16 {
-            if self.back >= 0.060 {
-                self.rested(beat);
-                self.back = 0.0;
+        if self.back > 0.0 && rise > 0.08 && low > (least - 0.15).max(0.16) && self.back < 0.25 {
+            self.reached |= whole;
+            if self.back >= 0.060 && self.reached {
+                self.rested(beat, true);
                 return true;
             }
             self.back += dt;
+            self.quiet += dt;
+            self.loud += if self.there { dt } else { 0.0 };
             return false;
         }
         self.back = 0.0;
         let attack = frame.hits.low.max(frame.hits.bass);
-        if self.quiet >= patience && low > 0.255 && rise > 0.14 && (attack > 0.28 || rise > 0.28) {
-            self.back = dt;
-        } else if quiet || self.quiet >= 1.7 * beat && low < 0.255 {
+        // Far more bass than the song ever had needs no long wait.
+        // It may take a few pictures to rise, and the first of them ended the rest already.
+        self.ended[1] += dt;
+        let rest = if self.quiet == 0.0 && self.ended[1] < 0.06 { self.ended[0] } else { self.quiet };
+        let more = low > known + 0.20 && rise > 0.28 && rest >= 1.6 * self.usual.max(0.6);
+        if more {
+            self.quiet = rest;
+        }
+        let missed = self.quiet >= self.patience(beat) && !self.is_early(beat) || more;
+        if self.there && !self.began {
+            self.began = true;
+            if !missed {
+                self.home = 0.0;
+            }
+        }
+        if missed && self.loud <= 0.5 * beat && low > (least - 0.15).max(0.255) && rise > 0.14 && (attack > 0.28 || rise > 0.28) {
+            (self.back, self.reached) = (dt, whole);
+        } else if !self.there {
             // A pickup can lead the bass drum by a fraction of a beat.
             if self.quiet == 0.0 {
                 self.floor = low;
             }
             // The floor is how low the bass was, so it is quick to fall. A soft first note must not lift it: the kick
             // right after it would hardly rise above that, and a slow screen sees that kick only once.
+            let patience = self.patience(beat);
             self.floor += (low - self.floor) * ease(dt, if low > self.floor { patience } else { 0.18 });
-            self.quiet += dt;
+            if carries_on {
+                self.quiet += dt;
+            }
             self.loud = 0.0;
+            // What came back was one kick and nothing more, so the wait goes on.
+            if self.quiet > Self::LONGEST && self.home - self.quiet < beat {
+                if let Some([quiet, home]) = self.before.take() {
+                    self.quiet = quiet + self.home;
+                    self.home = home + self.quiet;
+                    self.since = self.home;
+                }
+            }
         } else {
             // One stray hit does not end a long wait. A groove does.
             self.loud += dt;
-            if self.quiet < patience || self.loud > 0.5 * beat {
-                self.rested(beat);
+            if !missed || self.loud > 0.5 * beat {
+                self.rested(beat, false);
             }
         }
         false
@@ -200,14 +351,17 @@ impl Story {
         // A bass that rests between its notes comes back all the time. Something breaks loose when there is more of it than
         // there was in a while.
         let jump = low - self.floor;
-        self.floor += (low.max(low_before) - self.floor) * ease(dt, if low > self.floor { 0.5 } else { 3.5 });
         let beat = BassBreak::beat(frame);
         let (waited, groove) = (self.bass_break.quiet, self.bass_break.is_groove(beat));
         let returns = self.bass_break.read(frame, dt);
+        // Whoever stops the music takes no bass away from it.
+        if self.bass_break.hush == 0.0 {
+            self.floor += (low.max(low_before) - self.floor) * ease(dt, if low > self.floor { 0.5 } else { 3.5 });
+        }
         let falls = if due {
             self.since_drop > 5.0
         } else {
-            let swell = self.since_drop > 7.0 && jump > 0.16 && low > 0.34 && self.calmed > 0.22 && !groove;
+            let swell = self.since_drop > 7.0 && jump > 0.16 && low > 0.34 && self.calmed > 0.22 && !groove && self.bass_break.there;
             ahead > 5.0 && self.awake > 3.0 && (swell || returns && self.since_drop > 4.0)
         };
         if falls {
@@ -395,6 +549,53 @@ mod tests {
     }
 
     #[test]
+    fn a_rest_that_comes_round_every_two_or_four_bars_is_a_groove() {
+        for fps in [15, 60, 240] {
+            for bpm in [90.0, 105.0, 140.0] {
+                // So many beats with bass, and then so many without. The first rest may surprise, or the first two when
+                // it takes four bars until they come round.
+                for (on, off, most) in [(6.0, 2.0, 1), (5.0, 3.0, 1), (13.0, 3.0, 2)] {
+                    let (mut story, mut drops) = (Story::new(), vec![]);
+                    let mut frame = Frame { signal: true, knows_hits: true, bpm, ..Frame::default() };
+                    for i in 0..fps * 60 {
+                        let at = i as f64 / fps as f64 % ((on + off) * 60.0 / bpm);
+                        let gone = at >= on * 60.0 / bpm;
+                        frame.spectrum.fill(0.34);
+                        frame.level = 0.55;
+                        frame.spectrum[..14].fill(if gone { 0.12 } else { 0.56 });
+                        frame.hits.bass = if at < 0.1 { 0.85 } else { 0.0 };
+                        let before = frame.drop;
+                        story.update(&mut frame, 1.0 / fps as f64);
+                        if frame.drop > before + 0.25 {
+                            drops.push(i as f64 / fps as f64);
+                        }
+                    }
+                    assert!(drops.len() <= most, "{fps} fps, {bpm}, {on} and {off}: {drops:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_accent_is_no_return_where_half_of_the_bass_stayed() {
+        for fps in [24, 60, 144] {
+            let drops = changes(fps, |t, frame| {
+                let kick = (-(t % 0.5) * 9.0).exp();
+                frame.hits.low = kick;
+                let strong = if !(5.0..10.0).contains(&t) {
+                    0.22
+                } else if (8.0..8.5).contains(&t) {
+                    0.14
+                } else {
+                    0.0
+                };
+                0.50 + strong * kick as f32
+            });
+            assert!(drops.len() == 1 && (10.0..10.2).contains(&drops[0]), "{fps} fps: {drops:?}");
+        }
+    }
+
+    #[test]
     fn a_stray_hit_does_not_use_up_a_long_wait() {
         for fps in [24, 60, 144] {
             let drops = changes(fps, |t, frame| {
@@ -407,6 +608,90 @@ mod tests {
                 }
             });
             assert!(drops.len() == 1 && (10.0..10.2).contains(&drops[0]), "{fps} fps: {drops:?}");
+        }
+    }
+
+    #[test]
+    fn a_long_break_does_not_hide_a_shorter_one() {
+        for fps in [15, 24, 60, 120, 180, 240] {
+            let mut story = Story::new();
+            let mut frame = Frame { signal: true, knows_hits: true, bpm: 120.0, ..Frame::default() };
+            let mut drops = vec![];
+            for i in 0..fps * 26 {
+                let t = i as f64 / fps as f64;
+                let gone = (5.0..13.0).contains(&t) || (19.0..20.5).contains(&t);
+                frame.spectrum.fill(0.32);
+                frame.level = 0.5;
+                frame.hits.bass = if gone { 0.0 } else { 0.7 };
+                frame.spectrum[..14].fill(if gone { 0.10 } else { 0.55 });
+                let before = frame.drop;
+                story.update(&mut frame, 1.0 / fps as f64);
+                if frame.drop > before + 0.25 {
+                    drops.push(t);
+                }
+            }
+            assert!(drops.len() == 2 && (13.0..13.2).contains(&drops[0]) && (20.5..20.7).contains(&drops[1]), "{fps} fps: {drops:?}");
+        }
+    }
+
+    #[test]
+    fn a_soft_pickup_or_a_pad_is_not_the_bass_that_was_missed() {
+        for fps in [24, 60, 144] {
+            for soft in [0.40, 0.48] {
+                // Four soft kicks, one on every beat, or one low note that is held: neither is what the song had before.
+                let kicks = changes(fps, |t, frame| {
+                    let kick = (-(t % 0.5) * 9.0).exp();
+                    let (gone, pickup) = ((5.0..10.0).contains(&t), (8.0..10.0).contains(&t));
+                    frame.hits.low = if !gone || pickup { kick } else { 0.0 };
+                    if !gone {
+                        0.52 + 0.18 * kick as f32
+                    } else if pickup {
+                        0.12 + (soft - 0.12) * kick as f32
+                    } else {
+                        0.0
+                    }
+                });
+                let held = changes(fps, |t, frame| {
+                    let kick = (-(t % 0.5) * 9.0).exp();
+                    let gone = (5.0..10.0).contains(&t);
+                    frame.hits.low = if gone { 0.0 } else { kick };
+                    if gone {
+                        soft
+                    } else {
+                        0.52 + 0.18 * kick as f32
+                    }
+                });
+                for drops in [kicks, held] {
+                    assert!(drops.len() == 1 && (10.0..10.2).contains(&drops[0]), "{fps} fps, {soft}: {drops:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_pause_is_no_break_and_a_short_silence_ends_none() {
+        for fps in [24, 60, 144] {
+            for (hush, returns) in [((6.0, 11.0), None), ((6.0, 6.8), None), ((9.5, 10.0), Some(10.0))] {
+                let drops = changes(fps, |t, frame| {
+                    let still = (hush.0..hush.1).contains(&t);
+                    let gone = still || returns.is_some() && (5.0..10.0).contains(&t);
+                    if still {
+                        frame.spectrum.fill(0.0);
+                        frame.level = 0.0;
+                    }
+                    frame.hits.bass = if gone { 0.0 } else { 0.7 };
+                    if gone {
+                        0.0
+                    } else {
+                        0.6
+                    }
+                });
+                let right = match returns {
+                    None => drops.is_empty(),
+                    Some(at) => drops.len() == 1 && (at..at + 0.2).contains(&drops[0]),
+                };
+                assert!(right, "{fps} fps, {hush:?}: {drops:?}");
+            }
         }
     }
 
