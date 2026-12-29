@@ -170,6 +170,10 @@ pub struct Home {
     pub starts: bool,
     /// It is installed, so it can put a newer one in its place.
     pub updates: bool,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub check_now: bool,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub update_status: String,
     /// The version of a newer Waveline that is ready to move in.
     pub newer: Option<String>,
     /// How much of the top of the window, from the left, the buttons of the system take up. Only a Mac has those.

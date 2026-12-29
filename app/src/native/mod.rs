@@ -32,6 +32,9 @@ pub mod player;
 mod rehearsal;
 pub mod store;
 pub mod told;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[path = "linux/update.rs"]
+mod update;
 pub mod window;
 
 /// On a Mac some of it is still to come.
