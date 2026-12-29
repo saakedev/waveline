@@ -19,6 +19,9 @@ folder=$shelf/Waveline
 package=$shelf/package
 mkdir -p "$out" "$folder" "$package"/{DEBIAN,usr/bin,usr/share/{applications,doc/waveline,icons/hicolor/256x256/apps}}
 install -m755 "$program" "$folder/waveline"
+# Only the portable archive opts into self-replacement. Keep this out of the .deb.
+printf '%s\n' "$version" > "$folder/.waveline-portable"
+chmod 600 "$folder/.waveline-portable"
 install -m644 app/icons/icon.png "$folder/waveline.png"
 install -m644 app/linux/Waveline.desktop app/linux/README.md LICENSE THIRD-PARTY.md "$folder"
 install -m644 app/fonts/LICENSE "$folder/Mona-Sans-LICENSE.txt"

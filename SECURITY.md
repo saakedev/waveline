@@ -23,6 +23,7 @@ Clips are saved locally. Only music files you open can supply sound to exported 
 | Feature | Connection |
 | --- | --- |
 | [Windows updates](app/src/native/newer.rs) | By default Waveline checks GitHub Releases twice a day and verifies downloaded updates against the accompanying SHA-256 file. You can disable automatic updates in Settings. |
+| [Linux portable updates](app/src/native/linux/update.rs) | Marked portable builds check GitHub Releases on launch and every 12 hours by default. The updater sends no settings, media or account data. It verifies both GitHub asset digests and the archive checksum in `SHA256SUMS`. These checks trust GitHub and the release publisher. Disable **Update by itself** in Settings to stop checks. Package installs skip the updater. |
 | [Mac cover art](app/src/native/mac/desk.rs) | When a Spotify track or episode plays, the app can send its identifier to Spotify to fetch the cover image. The audio stays on the Mac. |
 | [Optional browser Spotify sign-in](app/src/web/spotify.rs) | Invited accounts can connect to Spotify for playback controls. Sharing tab audio works without connecting a Spotify account to Waveline. |
 | [Website analytics](public/count.js) | The hosted site counts visits and selected interactions using self-hosted Umami. The desktop apps do not run that script. [Details and opt-out](https://wavelineapp.com/privacy.html). |

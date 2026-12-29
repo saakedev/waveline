@@ -108,7 +108,7 @@ Bare, Meltdown, Haunted, Acid trip, Temple, Wormhole, Séance, Rose window, Blac
 | Mini player | ✓ | ✓ | | |
 | Clips | 15 or 30&nbsp;s | | | 15&nbsp;s |
 | RGB lights | ✓ | | | |
-| Updates | Automatic | By hand | By hand | Always |
+| Updates | Automatic | By hand | [Portable builds after 1.6](app/linux/README.md#updates) | Always |
 
 With RGB lights, supported keyboards and mice glow along. Clips keep the sound of song files you open. Clips of another app or a tab are silent.
 

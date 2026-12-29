@@ -422,11 +422,27 @@ fn home(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     }
 
     if app.home.updates {
-        let about = "New versions come from GitHub and move in when you close Waveline, open it, or nobody is there. Never during a song.";
+        let about = if cfg!(target_os = "linux") {
+            "Get stable releases from GitHub in the background. New versions open next time. Playback continues."
+        } else {
+            "New versions come from GitHub and move in when you close Waveline, open it, or nobody is there. Never during a song."
+        };
         let (pressed, mut to) = switch(ui, from, below(end, 24.0), "Update by itself", about, usual, own.newer);
         if let Some(on) = pressed {
             app.show.settings.own.newer = on;
         }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        {
+            if app.show.settings.own.newer && app.home.newer.is_none() {
+                let check = chip(ui, pos2(left, to + 10.0), None, "Check now", false, face.now);
+                app.home.check_now |= check.clicked();
+                to = check.rect.bottom();
+            }
+            if !app.home.update_status.is_empty() {
+                to = text(ui, pos2(left, to + 8.0), from.width(), SMALL, SOFT, &app.home.update_status);
+            }
+        }
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
         if let Some(version) = app.home.newer.clone() {
             let name = format!("Restart as Waveline {version}");
             let (pressed, below) = chips(ui, Rect::from_min_max(pos2(left, to + 10.0), from.max), &[(&name, true)], face.now);
