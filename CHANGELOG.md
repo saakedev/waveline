@@ -2,6 +2,25 @@
 
 Windows and recent portable Linux builds can update themselves. On a Mac, download the new app. On Debian and Ubuntu, install the new package. The website updates separately.
 
+## 1.6.2: Catch the next drop
+
+**The music**
+
+- A long bass break used to hide a shorter one later in the song. Waveline now hears both. It learns how strong the bass usually is, so a soft pickup can lead into the real hit.
+- When the bass rests in the same place every couple of bars, the scene keeps dancing through the pattern. Pausing a song no longer builds up a drop.
+
+**Your songs and controls**
+
+- A broken file or a loop of linked folders no longer gets in the way of adding the other songs. If a saved queue is unreadable, the desktop app keeps a recovery copy beside it. Clearing the queue on purpose still works.
+- In narrow windows, long titles make room for the controls. Questions keep their answers in reach even when the text needs to scroll. On the web you can scroll a panel with a finger.
+
+**Linux**
+
+- Control songs you opened in Waveline with your keyboard or desktop player controls. Open another file from the file manager and it goes to the same window.
+- Drop songs into a Wayland window. The queue keeps moving when the window is out of sight.
+- Waveline remembers the window size and can use the fonts on your computer for song titles. Full screen and a second screen can keep the display awake.
+- Playback and listening reconnect when the sound server restarts. Portable updates also work when your home directory is a symbolic link.
+
 ## 1.6.1: When the bass comes back
 
 **The music**
