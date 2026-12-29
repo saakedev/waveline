@@ -363,13 +363,14 @@ impl Queue {
         saved.to_string()
     }
 
-    /// Reads what [`Queue::write`] wrote. Whatever cannot be understood is left out.
-    pub fn read(&mut self, text: &str) {
-        let Ok(saved) = serde_json::from_str::<Value>(text) else { return };
+    /// A damaged document is different from an empty queue. Keep the usable tracks in a partial list.
+    pub fn read(&mut self, text: &str) -> bool {
+        let Ok(saved) = serde_json::from_str::<Value>(text) else { return false };
+        let Some(tracks) = saved["tracks"].as_array() else { return false };
         let words = |value: &Value, name: &str| value[name].as_str().unwrap_or_default().to_string();
         // Keep the first valid track for each ID, including ones already in the queue.
         let mut ids: std::collections::HashSet<u64> = self.tracks.iter().map(|track| track.id).collect();
-        for value in saved["tracks"].as_array().into_iter().flatten() {
+        for value in tracks {
             let from = words(value, "from");
             let kind = match value["kind"].as_str() {
                 Some("demo") => Kind::Demo(from),
@@ -400,6 +401,7 @@ impl Queue {
             let missing: Vec<u64> = self.tracks.iter().map(|track| track.id).filter(|id| !seen.contains(id)).collect();
             self.join_round(&missing);
         }
+        true
     }
 }
 
@@ -686,7 +688,8 @@ mod tests {
         second.add(vec![song("e")]);
         assert_eq!(second.tracks()[4].id, 5);
         let mut third = queue(&[]);
-        third.read("{\"tracks\": 5, \"current\": 9}");
+        assert!(!third.read(r#"{"tracks": 5, "current": 9}"#));
+        assert!(third.read(r#"{"tracks":[]}"#));
         assert!(third.tracks().is_empty() && third.current().is_none());
     }
 

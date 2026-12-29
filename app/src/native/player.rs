@@ -64,9 +64,11 @@ impl Supply {
                 spawn("unwind", move || mine.unwind(reel));
                 let mine = supply.clone();
                 spawn("survey", move || {
-                    if let Some(reel) = File::open(&path).ok().and_then(|file| Reel::open(file, &path).ok()) {
-                        mine.survey(reel);
-                    }
+                    super::crew::careful(|| {
+                        if let Some(reel) = File::open(&path).ok().and_then(|file| Reel::open(file, &path).ok()) {
+                            mine.survey(reel);
+                        }
+                    });
                 });
                 Ok(supply)
             }
@@ -109,10 +111,14 @@ impl Supply {
                 }
                 ring.jump
             };
-            if let Some(to) = jump {
-                reel.seek(to as f64 / f64::from(self.rate));
-            }
-            let piece = reel.next();
+            // Treat a decoder panic as the end of this track so the queue can advance.
+            let piece = super::crew::careful(|| {
+                if let Some(to) = jump {
+                    reel.seek(to as f64 / f64::from(self.rate));
+                }
+                reel.next()
+            })
+            .flatten();
             let mut ring = open(&self.ring);
             if ring.jump != jump {
                 continue;

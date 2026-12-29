@@ -59,18 +59,15 @@ pub struct Songs {
 }
 
 impl Songs {
-    pub fn new(tail: Arc<Mutex<Tail>>, paper: Paper, chance: Box<dyn FnMut() -> f64>) -> Self {
+    pub fn new(tail: Arc<Mutex<Tail>>, mut paper: Paper, chance: Box<dyn FnMut() -> f64>) -> Self {
         let mut queue = Queue::new(chance);
-        let text = paper.read();
-        if let Some(text) = &text {
-            queue.read(text);
-        }
+        let restored = paper.read(|text| queue.read(text));
         let written = queue.write();
         let (covers, looked) = (HashMap::new(), Instant::now());
         let mut songs =
             Self { queue, player: Player::new(tail), crew: Crew::new(), covers, looking: 0, loaded: None, opening: None, failures: 0, paper, written, looked };
         // The first time, the demos are there to be tried.
-        if text.is_none() {
+        if !restored {
             songs.all_demos();
         }
         songs
