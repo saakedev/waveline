@@ -169,14 +169,17 @@ fn stage(bytes: &[u8], name: &str, out: &File) -> Result<()> {
 
 fn portable(exe: &Path, home: &Path) -> Result<Metadata> {
     let uid = rustix::process::geteuid().as_raw();
-    require(uid != 0 && home.is_absolute() && exe.starts_with(home) && exe.canonicalize()? == exe && exe.ends_with("waveline"))?;
+    require(uid != 0 && home.is_absolute() && exe.ends_with("waveline"))?;
+    // Linux reports the resolved executable path even when HOME is a link.
+    let home = home.canonicalize()?;
+    let folder = exe.parent().unwrap();
+    require(folder.starts_with(&home) && exe.canonicalize()? == exe)?;
     let owned = |path: &Path| -> Result<Metadata> {
         let m = fs::symlink_metadata(path)?;
         require(m.uid() == uid && m.mode() & 0o6022 == 0)?;
         Ok(m)
     };
-    let folder = exe.parent().unwrap();
-    for dir in folder.ancestors().take_while(|dir| dir.starts_with(home)) {
+    for dir in folder.ancestors().take_while(|dir| dir.starts_with(&home)) {
         let m = owned(dir)?;
         require(m.is_dir() && m.mode() & 0o100 != 0)?;
     }
@@ -427,6 +430,36 @@ mod tests {
             assert!(stage(&bytes, "1.10", &tempfile::tempfile().unwrap()).is_err());
         }
         assert!(stage(&archive(None, true), "1.11", &tempfile::tempfile().unwrap()).is_err());
+    }
+
+    #[test]
+    fn a_linked_home_must_still_contain_the_real_portable_install() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("home");
+        let real = root.path().canonicalize().unwrap().join("user");
+        let folder = real.join("player");
+        fs::create_dir_all(&folder).unwrap();
+        fs::set_permissions(&real, Permissions::from_mode(0o700)).unwrap();
+        fs::set_permissions(&folder, Permissions::from_mode(0o700)).unwrap();
+        let exe = folder.join("waveline");
+        fs::write(&exe, b"original").unwrap();
+        fs::set_permissions(&exe, Permissions::from_mode(0o700)).unwrap();
+        fs::write(folder.join(MARKER), b"1.6.1\n").unwrap();
+        fs::set_permissions(folder.join(MARKER), Permissions::from_mode(0o600)).unwrap();
+        symlink(&real, &home).unwrap();
+
+        assert!(portable(&exe, &home).is_ok());
+        assert!(portable(&home.join("player/waveline"), &home).is_err());
+        assert!(portable(&exe, &exe).is_err());
+        fs::set_permissions(&real, Permissions::from_mode(0o777)).unwrap();
+        assert!(portable(&exe, &home).is_err());
+        fs::set_permissions(&real, Permissions::from_mode(0o700)).unwrap();
+        fs::remove_file(&home).unwrap();
+        fs::create_dir(&home).unwrap();
+        assert!(portable(&exe, &home).is_err());
     }
 
     #[test]
