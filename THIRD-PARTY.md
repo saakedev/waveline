@@ -91,6 +91,7 @@ The marks of Apple and Linux on the pictures of the README come from [Simple Ico
 | [regex-lite](https://github.com/rust-lang/regex) 0.1.9 | MIT OR Apache-2.0 |
 | [rfd](https://github.com/PolyMeilex/rfd) 0.18.0 | MIT |
 | [rustfft](https://github.com/ejmahler/RustFFT) 6.4.1 | MIT OR Apache-2.0 |
+| [rustix](https://github.com/bytecodealliance/rustix) 1.1.7 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | [scopeguard](https://github.com/bluss/scopeguard) 1.2.0 | MIT OR Apache-2.0 |
 | [self_cell](https://github.com/Voultapher/self_cell) 1.3.0 | Apache-2.0 OR GPL-2.0-only |
 | [serde_core](https://github.com/serde-rs/serde) 1.0.230 | MIT OR Apache-2.0 |
@@ -143,6 +144,8 @@ The marks of Apple and Linux on the pictures of the README come from [Simple Ico
 | [wasm-bindgen-macro](https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/macro) 0.2.130 | MIT OR Apache-2.0 |
 | [wasm-bindgen-macro-support](https://github.com/wasm-bindgen/wasm-bindgen/tree/main/crates/macro-support) 0.2.130 | MIT OR Apache-2.0 |
 | [wasm-bindgen-shared](https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/shared) 0.2.130 | MIT OR Apache-2.0 |
+| [wayland-client](https://github.com/smithay/wayland-rs) 0.31.15 | MIT |
+| [wayland-protocols](https://github.com/smithay/wayland-rs) 0.32.13 | MIT |
 | [web-sys](https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/web-sys) 0.3.107 | MIT OR Apache-2.0 |
 | [web-time](https://github.com/daxpedda/web-time) 1.1.0 | MIT OR Apache-2.0 |
 | [weezl](https://github.com/image-rs/weezl) 0.1.12 | MIT OR Apache-2.0 |
@@ -164,6 +167,7 @@ The marks of Apple and Linux on the pictures of the README come from [Simple Ico
 | [winit](https://github.com/rust-windowing/winit) 0.30.13 | Apache-2.0 |
 | [yoke](https://github.com/unicode-org/icu4x) 0.8.4 | Unicode-3.0 |
 | [yoke-derive](https://github.com/unicode-org/icu4x) 0.8.4 | Unicode-3.0 |
+| [zbus](https://github.com/z-galaxy/zbus/) 5.19.0 | MIT |
 | [zerocopy](https://github.com/google/zerocopy) 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT |
 | [zerofrom](https://github.com/unicode-org/icu4x) 0.1.8 | Unicode-3.0 |
 | [zerofrom-derive](https://github.com/unicode-org/icu4x) 0.1.8 | Unicode-3.0 |

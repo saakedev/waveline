@@ -143,6 +143,8 @@ impl Open {
         #[cfg(feature = "rehearsal")]
         self.rehearse();
         let calls: Vec<Call> = self.around.clock.as_ref().map(|clock| clock.calls().collect()).unwrap_or_default();
+        #[cfg(target_os = "linux")]
+        let calls = calls.into_iter().chain(super::super::bus::calls());
         for call in calls {
             self.answer(call);
         }
@@ -164,6 +166,9 @@ impl Open {
         }
         self.paper();
         self.empty_room();
+        // Here and not where the window is drawn: a window that is put away while it fills the screen is not drawn again,
+        // and the computer has to be able to sleep then.
+        super::awake((self.app.show.dark && self.in_sight()) || self.wall_in_sight().is_some());
         self.light_up();
         self.look_for_newer();
         self.app.start_front(self.in_sight() && !self.app.home.small, None);
@@ -265,6 +270,8 @@ impl Open {
             }
             Call::Before => self.app.save_before(),
             Call::Quit => self.closing = true,
+            #[cfg(target_os = "linux")]
+            Call::Loud(volume) => self.app.loud(f64::from(volume) / 100.0),
             Call::Given(places) => {
                 self.come_up();
                 self.app.dropped(places.into_iter().filter(|place| place.exists()).collect());
@@ -310,6 +317,8 @@ impl Open {
             self.window.set_visible(true);
         }
         self.window.focus_window();
+        #[cfg(target_os = "linux")]
+        super::super::front::bring(&self.window, &super::super::bus::word());
     }
 
     /// Hangs the wallpaper up, or takes it down.
@@ -556,8 +565,13 @@ impl Open {
             #[cfg(target_os = "macos")]
             super::super::mac::window::floats(window, false);
             window.set_min_inner_size(Some(LEAST));
-            let _ = window.request_inner_size(was.size);
-            window.set_outer_position(was.at);
+            // The screen it was on may be gone by now. It moves first, so that how sharp the other screen is does not
+            // change its size afterwards.
+            let screens: Vec<_> = window.available_monitors().map(|screen| super::extent(&screen)).collect();
+            let old = [was.at.x, was.at.y, was.size.width as i32, was.size.height as i32];
+            let [x, y, wide, high] = super::back(old, &screens, window.current_monitor().map(|screen| super::extent(&screen)));
+            window.set_outer_position(PhysicalPosition::new(x, y));
+            let _ = window.request_inner_size(PhysicalSize::new(wide as u32, high as u32));
             window.set_maximized(was.maximized);
             return;
         }
@@ -590,6 +604,14 @@ impl Open {
     pub fn remember(&mut self) {
         let window = &self.window;
         if !self.shown || !self.in_sight() || self.app.show.dark || window.fullscreen().is_some() || window.is_maximized() {
+            return;
+        }
+        // On Wayland nobody learns where a window is, only how large. There the size is counted in points, because it is
+        // asked for again before anybody knows how sharp the screen is.
+        #[cfg(target_os = "linux")]
+        if window.outer_position().is_err() {
+            let size = window.inner_size().to_logical::<i32>(window.scale_factor());
+            self.app.show.settings.own.window = Some([0, 0, size.width, size.height]);
             return;
         }
         let Ok(at) = window.outer_position() else { return };

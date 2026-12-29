@@ -145,8 +145,15 @@ pub fn tv(app: &mut App, ui: &Ui, screen: Rect, now: Color32) {
         words = format!("{words}     {left} min of the trip left");
     }
     let size = (screen.width() * 0.0135).clamp(15.0, 34.0);
-    put(ui, pos2(screen.left() + edge, y), Align2::LEFT_CENTER, crate::theme::Voice { size, ..BODY }.job(&words, SOFT));
+    let voice = crate::theme::Voice { size, ..BODY };
     let wide = super::parts::size_of(ui, crate::theme::LABEL.job("Leave TV mode", WHITE)).x + 26.0;
+    // Where there is no room beside the way out, the keys stand under it.
+    let left = screen.left() + edge;
+    if super::parts::size_of(ui, voice.job(&words, SOFT)).x + 24.0 <= screen.width() - edge * 2.0 - wide {
+        put(ui, pos2(left, y), Align2::LEFT_CENTER, voice.job(&words, SOFT));
+    } else {
+        put(ui, pos2(left, y + 34.0), Align2::LEFT_TOP, voice.line(1.5).wrapped(&words, SOFT, screen.width() - edge * 2.0));
+    }
     if chip(ui, pos2(screen.right() - edge - wide, y - 18.0), None, "Leave TV mode", false, now).clicked() {
         app.go_light();
         app.wishes.push(Wish::FullScreen(false));

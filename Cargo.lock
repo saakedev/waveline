@@ -3480,12 +3480,15 @@ dependencies = [
  "tempfile",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "wayland-client",
+ "wayland-protocols",
  "web-sys",
  "web-time",
  "windows",
  "windows-core",
  "winit",
  "winresource",
+ "zbus",
 ]
 
 [[package]]

@@ -6,6 +6,9 @@ pub mod away;
 pub mod backdrop;
 #[cfg_attr(not(windows), allow(dead_code, unused_imports))]
 pub mod before;
+#[cfg(target_os = "linux")]
+#[path = "linux/bus.rs"]
+pub mod bus;
 pub mod choose;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub mod clip;
@@ -14,9 +17,15 @@ pub mod clock;
 pub mod crew;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub mod desk;
+#[cfg(target_os = "linux")]
+#[path = "linux/drop.rs"]
+mod drop;
 pub mod ear;
 #[cfg(feature = "rehearsal")]
 pub mod faces;
+#[cfg(target_os = "linux")]
+#[path = "linux/front.rs"]
+mod front;
 #[cfg(windows)]
 pub mod install;
 pub mod lamps;

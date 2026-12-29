@@ -25,9 +25,9 @@ const PA_STREAM_PLAYBACK: c_int = 1;
 /// `pa_error_code_t::PA_ERR_NODATA` (timing info not ready yet right after open/flush).
 const PA_ERR_NODATA: c_int = 16;
 
-/// Maximum consecutive failed attempts before staying silently muted without further retries.
-const MAX_RETRIES: u32 = 3;
-/// A stream must stay healthy this long before resetting the reconnect retry budget.
+/// So many times in a row it asks again soon, and after that less often.
+const SOON: u32 = 5;
+/// A stream that breaks sooner than this never really worked.
 const HEALTHY_AFTER: Duration = Duration::from_secs(1);
 /// If no audio has been written for this long (well past the 60 ms target buffer), treat residual latency as idle.
 const IDLE_CUTOFF: Duration = Duration::from_millis(250);
@@ -129,47 +129,39 @@ fn buffer_attr(rate: u32) -> PaBufferAttr {
     }
 }
 
-pub fn run(desk: &(Mutex<Desk>, Condvar), tail: &Mutex<Tail>) {
-    let lib = load_pulse();
-    let mut failures = 0u32;
-    while let Some(supply) = wanted(desk) {
-        let Some(lib) = lib else {
-            open(&desk.0).mute = true;
-            play(&Silent(Nothing { rate: f64::from(supply.rate), wrote: 0.into(), began: Instant::now() }), desk, tail, &supply);
-            continue;
-        };
-        if failures >= MAX_RETRIES {
-            open(&desk.0).mute = true;
-            play(&Silent(Nothing { rate: f64::from(supply.rate), wrote: 0.into(), began: Instant::now() }), desk, tail, &supply);
-            continue;
-        }
-        let opened_at = Instant::now();
-        let device = Device::open(lib, supply.rate);
-        open(&desk.0).mute = device.is_none();
-        match device {
-            Some(device) => {
-                play(&device, desk, tail, &supply);
-                if device.failed.get() {
-                    failures = if opened_at.elapsed() >= HEALTHY_AFTER { 1 } else { failures.saturating_add(1) };
-                } else if opened_at.elapsed() >= HEALTHY_AFTER {
-                    failures = 0;
-                }
-            }
-            None => {
-                failures = failures.saturating_add(1);
-                let nothing = Nothing { rate: f64::from(supply.rate), wrote: 0.into(), began: Instant::now() };
-                if failures < MAX_RETRIES {
-                    play(&nothing, desk, tail, &supply);
-                } else {
-                    play(&Silent(nothing), desk, tail, &supply);
-                }
-            }
-        }
+/// How long it plays to nobody before it asks for speakers again: soon at first, and never not at all. A sound server that
+/// was started again, or a computer that slept, must not leave Waveline silent until somebody opens it anew.
+fn pause(failures: u32) -> Duration {
+    if failures < SOON {
+        Duration::from_secs(3)
+    } else {
+        Duration::from_secs(10)
     }
 }
 
-/// Silent clock fallback that never asks `run` to retry opening speakers again.
-struct Silent(Nothing);
+pub fn run(desk: &(Mutex<Desk>, Condvar), tail: &Mutex<Tail>) {
+    let lib = load_pulse();
+    let mut failures = 0u32;
+    // Speakers that open and break at once are left alone for a moment as well.
+    let mut rests = false;
+    while let Some(supply) = wanted(desk) {
+        let device = lib.filter(|_| !std::mem::take(&mut rests)).and_then(|lib| Device::open(lib, supply.rate));
+        open(&desk.0).mute = device.is_none();
+        let Some(device) = device else {
+            failures = failures.saturating_add(1);
+            let nothing = Nothing { rate: f64::from(supply.rate), wrote: 0.into(), began: Instant::now() };
+            play(&Silent(nothing, lib.map(|_| pause(failures))), desk, tail, &supply);
+            continue;
+        };
+        let opened_at = Instant::now();
+        play(&device, desk, tail, &supply);
+        rests = device.failed.get() && opened_at.elapsed() < HEALTHY_AFTER;
+        failures = if rests { failures.saturating_add(1) } else { 0 };
+    }
+}
+
+/// Keeps the time without speakers, and says after a while that it is worth asking for some again.
+struct Silent(Nothing, Option<Duration>);
 
 impl Speakers for Silent {
     fn waiting(&self) -> Result<usize, ()> {
@@ -185,7 +177,7 @@ impl Speakers for Silent {
     }
 
     fn moved(&self) -> bool {
-        false
+        self.1.is_some_and(|pause| self.0.began.elapsed() >= pause)
     }
 }
 
@@ -330,6 +322,17 @@ mod tests {
         assert_eq!(attr.prebuf, 0);
         assert_eq!(attr.minreq, u32::MAX);
         assert_eq!(attr.fragsize, u32::MAX);
+    }
+
+    #[test]
+    fn speakers_are_asked_for_again_however_often_that_failed() {
+        let nothing = |ago: u64| Nothing { rate: 48_000.0, wrote: 0.into(), began: Instant::now() - Duration::from_secs(ago) };
+        for failures in [1, 3, 4, 5, 6, 1000, u32::MAX] {
+            assert!(Silent(nothing(11), Some(pause(failures))).moved(), "never again after {failures}");
+            assert!(!Silent(nothing(1), Some(pause(failures))).moved());
+        }
+        // Without the library no asking helps.
+        assert!(!Silent(nothing(1000), None).moved());
     }
 
     #[test]

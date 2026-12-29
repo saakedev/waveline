@@ -31,7 +31,7 @@ use std::error::Error;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use studio::pace::Pace;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -43,6 +43,8 @@ use winit::window::{CursorIcon, Fullscreen, ResizeDirection, Window, WindowId};
 
 /// How close to the edge of the window the pointer takes hold of it, in points.
 const GRIP: f64 = 6.0;
+/// A desktop that has not asked for another picture for so long shows the window nowhere.
+const UNASKED: Duration = Duration::from_millis(250);
 /// The most dots the wallpaper is made of.
 const PAPER: f64 = 1920.0 * 1080.0;
 /// A picture that stands upright.
@@ -76,7 +78,14 @@ pub fn excuse(words: &str) {
 #[cfg(target_os = "macos")]
 pub use super::mac::window::excuse;
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "linux")]
+pub fn excuse(words: &str) {
+    eprintln!("{words}");
+    // Opened from a menu, nobody reads what a program prints.
+    super::bus::excuse(words);
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 pub fn excuse(words: &str) {
     eprintln!("{words}");
 }
@@ -118,6 +127,9 @@ struct Open {
     /// The other window is wanted, or not any more.
     wanted: Option<bool>,
     glow: egui_glow::EguiGlow,
+    /// Files over the window on Wayland, which winit says nothing about.
+    #[cfg(target_os = "linux")]
+    drops: Option<super::drop::Drops>,
     surface: Surface<WindowSurface>,
     context: PossiblyCurrentContext,
     config: Config,
@@ -127,8 +139,14 @@ struct Open {
     pointer: PhysicalPosition<f64>,
     grip: Option<ResizeDirection>,
     shown: bool,
-    /// Something lies over all of it. Only a Mac says so.
+    /// Something lies over all of it. A Mac says so. On Wayland it is minimized, on another desktop or behind a locked
+    /// screen as well, and shows in no picture being asked for.
     covered: bool,
+    /// The desktop says when the next picture is due, as on Wayland. Waiting for the screen would never end there while
+    /// nobody sees the window, and the queue would stand still.
+    asked: bool,
+    /// When the last picture was finished.
+    drawn: Instant,
     closing: bool,
     #[cfg(feature = "rehearsal")]
     script: super::rehearsal::Script,
@@ -177,11 +195,21 @@ impl ApplicationHandler<access::Event> for Shell {
         if let Some(open) = &mut self.open {
             open.build(events);
             open.look_around();
+            open.covered |= unasked(open.asked && open.shown, open.drawn.elapsed());
+            #[cfg(target_os = "linux")]
+            if let Some(places) = open.drops.as_mut().map(|drops| drops.look()).filter(|places| !places.is_empty()) {
+                open.app.dropped(places);
+            }
             // A window nobody can see is never asked to draw.
-            if open.shown && open.in_sight() {
+            let seen = open.shown && open.in_sight();
+            if seen {
                 open.window.request_redraw();
             } else {
                 open.draw();
+            }
+            if open.asked {
+                // Until the picture is due there is nothing to do, except to notice that nobody wants one.
+                events.set_control_flow(if seen { ControlFlow::WaitUntil(open.drawn + UNASKED) } else { ControlFlow::Poll });
             }
         }
         self.end(events);
@@ -234,6 +262,19 @@ impl Open {
         };
         #[cfg(target_os = "macos")]
         let looks = super::mac::window::looks(looks);
+        #[cfg(target_os = "linux")]
+        let looks = {
+            use winit::platform::startup_notify::{reset_activation_token_env, EventLoopExtStartupNotify, WindowAttributesExtStartupNotify};
+            // Whoever started it may have it in front, and stops showing that it is on its way.
+            let token = events.read_token_from_env();
+            reset_activation_token_env();
+            let looks = named(looks);
+            if let Some(token) = token {
+                looks.with_activation_token(token)
+            } else {
+                looks
+            }
+        };
         #[cfg(not(target_os = "macos"))]
         let (window, config) = {
             let template = ConfigTemplateBuilder::new().with_alpha_size(0).with_depth_size(0).with_stencil_size(0);
@@ -247,8 +288,17 @@ impl Open {
         #[cfg(target_os = "macos")]
         super::mac::window::settle(&window);
         let store = Store::new();
+        let kept = store.settings().own.window.filter(|_| asked.is_none());
         // Where it was last time, as long as that place is still there.
-        match store.settings().own.window.filter(|_| asked.is_none()).filter(|[x, y, wide, _]| super::backdrop::room([x + wide / 2, y + 20]).is_some()) {
+        #[cfg(not(target_os = "linux"))]
+        let kept = kept.filter(|[x, y, wide, _]| super::backdrop::room([x + wide / 2, y + 20]).is_some());
+        #[cfg(target_os = "linux")]
+        let kept = kept.filter(|kept| fits(*kept, &window));
+        match kept {
+            #[cfg(target_os = "linux")]
+            Some([_, _, wide, high]) if window.outer_position().is_err() => {
+                let _ = window.request_inner_size(LogicalSize::new(wide, high));
+            }
             Some([x, y, wide, high]) => {
                 window.set_outer_position(PhysicalPosition::new(x, y));
                 let _ = window.request_inner_size(PhysicalSize::new(wide.max(1) as u32, high.max(1) as u32));
@@ -273,8 +323,10 @@ impl Open {
         // SAFETY: the window is kept with the context and the surface, and dropped after both.
         #[cfg(target_os = "macos")]
         let (config, surface, context, load) = unsafe { super::mac::draws::start(events, &window, config)? };
-        let _ = surface.set_swap_interval(&context, SwapInterval::Wait(NonZeroU32::MIN));
+        let told = matches!(window.window_handle()?.as_raw(), winit::raw_window_handle::RawWindowHandle::Wayland(_));
+        let _ = surface.set_swap_interval(&context, if told { SwapInterval::DontWait } else { SwapInterval::Wait(NonZeroU32::MIN) });
         let [stage, controls] = load;
+        old(stage.version().major, stage.version().minor)?;
         // What the Finder opened it with comes another way than what is written behind its name.
         #[cfg(target_os = "macos")]
         let given: Vec<PathBuf> = given.into_iter().chain(super::mac::clock::given()).collect();
@@ -291,6 +343,10 @@ impl Open {
         }
         let test = cfg!(feature = "rehearsal");
         let asks = |name: &str| !test || std::env::var_os(name).is_some();
+        #[cfg(target_os = "linux")]
+        if asks("WAVELINE_TEST_KEYS") {
+            app.told = super::told::Told::new();
+        }
         let clock = if asks("WAVELINE_TEST_CLOCK") { Clock::new(asks("WAVELINE_TEST_KEYS")) } else { None };
         #[cfg(windows)]
         {
@@ -323,6 +379,8 @@ impl Open {
             around,
             wanted: None,
             glow,
+            #[cfg(target_os = "linux")]
+            drops: super::drop::Drops::new(&window),
             surface,
             context,
             config,
@@ -333,6 +391,8 @@ impl Open {
             grip: None,
             shown: false,
             covered: false,
+            asked: told,
+            drawn: now,
             closing: false,
             #[cfg(feature = "rehearsal")]
             script: super::rehearsal::Script::new(),
@@ -341,7 +401,11 @@ impl Open {
 
     fn on(&mut self, event: WindowEvent) {
         match &event {
-            WindowEvent::RedrawRequested => return self.draw(),
+            WindowEvent::RedrawRequested => {
+                // Whoever asks for a picture shows it.
+                self.covered &= !self.asked;
+                return self.draw();
+            }
             WindowEvent::CloseRequested => self.close(),
             WindowEvent::Occluded(covered) => {
                 self.covered = *covered;
@@ -381,9 +445,10 @@ impl Open {
         if self.tall {
             return TALL;
         }
-        let size = self.wall.as_ref().map_or(&self.window, |wall| &wall.window).inner_size();
+        let wall = self.wall_in_sight();
+        let size = wall.map_or(&self.window, |wall| &wall.window).inner_size();
         let mut all = vec![];
-        if self.wall.is_some() || self.in_sight() {
+        if wall.is_some() || self.in_sight() {
             all.push([size.width.max(1), size.height.max(1)].map(f64::from));
         }
         if let Some(backdrop) = self.around.backdrop.as_ref().filter(|backdrop| backdrop.seen() || all.is_empty()) {
@@ -430,7 +495,7 @@ impl Open {
             _ => return,
         }
         // Two windows can't both wait for their screens: the TV sets the pace.
-        let pace = if self.wall.is_some() { SwapInterval::DontWait } else { SwapInterval::Wait(NonZeroU32::MIN) };
+        let pace = if self.wall.is_some() || self.asked { SwapInterval::DontWait } else { SwapInterval::Wait(NonZeroU32::MIN) };
         let _ = self.context.make_current(&self.surface);
         let _ = self.surface.set_swap_interval(&self.context, pace);
         self.app.show.wall = self.wall.is_some();
@@ -448,6 +513,8 @@ impl Open {
             .with_fullscreen(other.map(|monitor| Fullscreen::Borderless(Some(monitor))));
         #[cfg(target_os = "macos")]
         let looks = super::mac::window::looks(looks);
+        #[cfg(target_os = "linux")]
+        let looks = named(looks);
         let window = events.create_window(looks)?;
         // The same colours as in the first window, on a screen that could show stronger ones.
         #[cfg(target_os = "macos")]
@@ -461,7 +528,7 @@ impl Open {
                 .create_window_surface(&self.config, &SurfaceAttributesBuilder::<WindowSurface>::new().build(handle, whole(size.width), whole(size.height)))?
         };
         self.context.make_current(&surface)?;
-        let _ = surface.set_swap_interval(&self.context, SwapInterval::Wait(NonZeroU32::MIN));
+        let _ = surface.set_swap_interval(&self.context, if self.asked { SwapInterval::DontWait } else { SwapInterval::Wait(NonZeroU32::MIN) });
         // SAFETY: the names come from the display the context belongs to.
         let gl = unsafe { glow::Context::from_loader_function_cstr(|name| display.get_proc_address(name)) };
         let glow = egui_glow::EguiGlow::new(events, Arc::new(gl), None, None, true);
@@ -537,8 +604,19 @@ impl Open {
         }
     }
 
+    /// The window on the other screen, unless it is minimized: then it has no size, and no screen to wait for.
+    fn wall_in_sight(&self) -> Option<&Wall> {
+        self.wall.as_ref().filter(|wall| {
+            let size = wall.window.inner_size();
+            size.width > 0 && size.height > 0 && wall.window.is_minimized() != Some(true)
+        })
+    }
+
     /// The same picture in the other window, with the name of a song as it begins.
     fn draw_wall(&mut self) {
+        if self.wall_in_sight().is_none() {
+            return;
+        }
         let Some(wall) = &mut self.wall else { return };
         if self.context.make_current(&wall.surface).is_err() {
             return;
@@ -552,7 +630,7 @@ impl Open {
             #[cfg(target_os = "macos")]
             super::mac::letters::first(ui);
             let screen = ui.max_rect();
-            crate::ui::title(app, ui, screen, true);
+            crate::ui::title(app, ui, screen, true, None);
         });
         wall.glow.paint(&wall.window);
         #[cfg(feature = "rehearsal")]
@@ -593,7 +671,7 @@ impl Open {
         let size = self.window.inner_size();
         let hidden = !self.in_sight();
         // Out of sight there is nothing to draw, and no screen to wait for either.
-        if hidden && self.wall.is_none() && !self.around.behind() {
+        if hidden && self.wall_in_sight().is_none() && !self.around.behind() {
             self.around.breathe(if self.around.lamps.is_some() { 30.0 } else { 20.0 });
             let now = Instant::now();
             let dt = (now - self.last).as_secs_f64().min(0.1);
@@ -652,7 +730,7 @@ impl Open {
         }
         if hidden {
             self.wishes();
-            if self.wall.is_none() {
+            if self.wall_in_sight().is_none() || self.asked {
                 // Without music it only drifts.
                 let calm = !self.app.is_on() || self.app.silent > 10.0;
                 self.around.breathe(if calm || sips() { 30.0 } else { 60.0 });
@@ -677,6 +755,10 @@ impl Open {
         }
         let input = self.glow.egui_winit.egui_input();
         self.app.dropping = !input.hovered_files.is_empty();
+        #[cfg(target_os = "linux")]
+        {
+            self.app.dropping |= self.drops.as_ref().is_some_and(|drops| drops.hovers());
+        }
         let places: Vec<_> = input.dropped_files.iter().map(|file| file.path().to_path_buf()).collect();
         if !places.is_empty() {
             self.app.dropped(places);
@@ -693,7 +775,6 @@ impl Open {
             self.window.set_cursor(CursorIcon::from(grip));
         }
         self.window.set_cursor_visible(!self.face.sleeps());
-        awake(self.app.show.dark || self.app.show.wall);
         #[cfg(feature = "rehearsal")]
         {
             let wrong = unsafe { self.glow.painter.gl().get_error() };
@@ -703,7 +784,15 @@ impl Open {
         if self.wall.is_some() {
             let _ = self.surface.set_swap_interval(&self.context, SwapInterval::DontWait);
         }
+        if self.asked {
+            self.window.pre_present_notify();
+        }
         let _ = self.surface.swap_buffers(&self.context);
+        // With a second window only that one waits for its screen. Minimized it waits for nothing.
+        if self.wall.is_some() && self.wall_in_sight().is_none() && !self.asked {
+            self.around.breathe(60.0);
+        }
+        self.drawn = Instant::now();
         if !self.shown {
             self.shown = true;
             self.window.set_visible(true);
@@ -766,7 +855,14 @@ impl Open {
     fn leave(&mut self) {
         let _ = self.context.make_current(&self.surface);
         (self.around.backdrop, self.around.clock, self.around.lamps) = (None, None, None);
+        #[cfg(target_os = "linux")]
+        super::bus::tidy();
     }
+}
+
+/// Whether a window that is only drawn when the desktop asks for it can't be seen any more.
+fn unasked(waits: bool, since: Duration) -> bool {
+    waits && since >= UNASKED
 }
 
 /// Shows a finished picture in the window that is drawn to.
@@ -867,5 +963,82 @@ fn awake(dark: bool) {
     }
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "linux")]
+use super::bus::awake;
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 fn awake(_: bool) {}
+
+/// The name of the file in the applications menu. By it the desktop finds the icon, and knows whose window this is.
+#[cfg(target_os = "linux")]
+fn named(looks: winit::window::WindowAttributes) -> winit::window::WindowAttributes {
+    // The same call goes to X11 and to Wayland.
+    winit::platform::wayland::WindowAttributesExtWayland::with_name(looks, "dev.saake.Waveline", "waveline")
+}
+
+/// Windows without a driver for its graphics card only has OpenGL 1.1, and gives it without a word. The first thing it
+/// does not know would end the program.
+fn old(major: u32, minor: u32) -> Result<(), String> {
+    if major < 3 {
+        return Err(format!("the graphics driver here only has OpenGL {major}.{minor}, and Waveline needs 3.0"));
+    }
+    Ok(())
+}
+
+/// Where a window goes back to: where it was, or into the middle of the screen it is on now when that one is gone.
+fn back(was: [i32; 4], screens: &[[i32; 4]], here: Option<[i32; 4]>) -> [i32; 4] {
+    let Some([left, top, width, height]) = here.filter(|_| !screens.iter().any(|screen| under(was, *screen))) else { return was };
+    let (wide, high) = (was[2].min(width), was[3].min(height));
+    [left + (width - wide) / 2, top + (height - high) / 2, wide, high]
+}
+
+/// Whether the top of a window is on a screen, both given by their corner and their size.
+fn under([x, y, wide, _]: [i32; 4], [left, top, width, height]: [i32; 4]) -> bool {
+    (left..left + width).contains(&(x + wide / 2)) && (top..top + height).contains(&(y + 20))
+}
+
+fn extent(screen: &winit::monitor::MonitorHandle) -> [i32; 4] {
+    let (at, size) = (screen.position(), screen.size().cast::<i32>());
+    [at.x, at.y, size.width, size.height]
+}
+
+/// Whether the window can be as it was: its top on a screen that is still there, or, where nobody learns where a window
+/// is, no larger than the largest screen.
+#[cfg(target_os = "linux")]
+fn fits([x, y, wide, high]: [i32; 4], window: &Window) -> bool {
+    if wide < around::LEAST.width as i32 || high < around::LEAST.height as i32 {
+        return false;
+    }
+    let places = window.outer_position().is_ok();
+    window.available_monitors().any(|screen| {
+        let screen = extent(&screen);
+        if places {
+            under([x, y, wide, high], screen)
+        } else {
+            wide <= screen[2] && high <= screen[3]
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_driver_that_is_too_old_is_named() {
+        assert!(old(1, 1).is_err_and(|why| why.contains("1.1")) && old(2, 1).is_err());
+        assert!(old(3, 0).is_ok() && old(4, 1).is_ok());
+    }
+
+    #[test]
+    fn a_window_comes_back_to_a_screen_that_is_there() {
+        let (here, beside) = ([0, 0, 1920, 1080], [1920, 0, 2560, 1440]);
+        let was = [2100, 100, 1280, 900];
+        assert_eq!(back(was, &[here, beside], Some(here)), was);
+        // The other screen was pulled out.
+        assert_eq!(back(was, &[here], Some(here)), [320, 90, 1280, 900]);
+        assert_eq!(back([2100, 100, 2400, 1300], &[here], Some(here)), [0, 0, 1920, 1080]);
+        // On Wayland nobody knows where anything is.
+        assert_eq!(back([0, 0, 1280, 900], &[here], None), [0, 0, 1280, 900]);
+    }
+}

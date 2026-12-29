@@ -15,6 +15,9 @@ Use a Wayland or X11 desktop with OpenGL ES 3 capable graphics. Local audio play
 - Choose **Listen to this computer** to show the sound on your default output. This can include notifications and calls.
 - Press **O** for output and input choices. Microphone use is a separate choice. If system sound is unavailable the app does not substitute a microphone.
 - Open a local audio file or try the built-in demo. Optional `playerctl` supplies title information and controls for compatible MPRIS players. It does not isolate one app’s audio.
+- When Waveline plays a local file, use your keyboard’s media keys or your desktop’s player controls (MPRIS). When you listen to another app, it keeps those controls.
+- Open another song from your file manager to play it in the same window. On Wayland you can also drop files on the window.
+- Full screen and a second screen keep the display awake on desktops that support `org.freedesktop.ScreenSaver`.
 - Settings use `$XDG_CONFIG_HOME/saake.dev/Waveline`, falling back to `~/.config/saake.dev/Waveline`.
 
 Not on Linux yet: listening to one app alone, the living wallpaper, the icon beside the clock, clips, glowing keyboards, and starting with the computer. Visual effects can flash. Strobe is off by default.
@@ -38,4 +41,4 @@ With Rust, a C compiler and pkg-config: `cargo run --release -p waveline`. `.git
 
 ## What was tried
 
-It is opened on Ubuntu by GitHub's computers with every change: on a screen and with a sound server made for the test, without a graphics card. It has not been tried with real speakers, a real microphone, Wayland or the many graphics cards there are.
+The Ubuntu checks use X11, a virtual sound server and software rendering. A separate KDE Plasma 6 session on Wayland with PipeWire covered media keys, dropping songs, minimizing the window, opening a second file and restarting the sound server. GNOME, physical microphones and most graphics cards remain untested.

@@ -282,6 +282,21 @@ fn transport(app: &mut App, ui: &Ui, middle: egui::Pos2, on: &On, now: Color32) 
     }
 }
 
+/// The least the volume takes: the sign that silences it, and with the line beside it.
+const SILENCE: f32 = 50.0;
+const SLIDER: f32 = 136.0;
+
+/// Whether what is listened to can be written out in the `room` the signs leave. The volume comes first: the word stays
+/// away where it would take the place of the line, or of the sign when there is no room for the line anyway.
+fn fits(room: f32, word: f32, loud: bool) -> bool {
+    let need = match loud {
+        true if room > SLIDER => SLIDER,
+        true => SILENCE,
+        false => 0.0,
+    };
+    room - word >= need
+}
+
 /// Built from the right, into the room there is.
 fn tools(face: &Face, app: &mut App, ui: &Ui, room: Rect, small: bool) {
     let (mut x, y) = (room.right(), room.top());
@@ -322,7 +337,7 @@ fn tools(face: &Face, app: &mut App, ui: &Ui, room: Rect, small: bool) {
     let first = usize::from(!CAN.clip);
     let buttons = 50.0 * (tools.len() - first) as f32;
     let named = long.iter().skip(usize::from(app.clip.is_none())).sum::<f32>() + buttons + volume < x - room.left();
-    let fits = long[4] + if app.clip.is_some() { long[0] } else { 0.0 } + buttons <= x - room.left();
+    let fits = fits(x - room.left() - buttons - if app.clip.is_some() { long[0] } else { 0.0 }, long[4], loud);
     for (i, (icon, name, open)) in tools.into_iter().enumerate().skip(first) {
         // What is listened to is written out whenever there is room for it.
         // So is how long a clip still takes; what it is called otherwise shows when it is pointed at.
@@ -361,9 +376,9 @@ fn tools(face: &Face, app: &mut App, ui: &Ui, room: Rect, small: bool) {
         }
         x = area.left() - 6.0;
     }
-    if loud && x - room.left() > 50.0 {
+    if loud && x - room.left() >= SILENCE {
         let volume = app.show.settings.volume;
-        if x - room.left() > 144.0 {
+        if x - room.left() > SLIDER {
             let wide = if x - room.left() > 190.0 { 104.0 } else { 84.0 };
             if let Some(volume) = slider(ui, Rect::from_min_size(pos2(x - wide - 4.0, y - 14.0), vec2(wide, 28.0)), "Volume", volume) {
                 app.loud(volume);
@@ -379,5 +394,19 @@ fn tools(face: &Face, app: &mut App, ui: &Ui, room: Rect, small: bool) {
     if let Some(tempo) = app.tempo().filter(|_| x - room.left() > 220.0) {
         let words = put(ui, pos2(x - 8.0, y), Align2::RIGHT_CENTER, BODY.job(&format!("{tempo:.0} BPM"), SOFT));
         ui.painter().circle_filled(pos2(words.left() - 11.0, y), 3.5 * (0.7 + 0.8 * app.frame.kick as f32), face.now);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_volume_comes_before_the_word() {
+        // The least window with four signs, and with five.
+        assert!(!fits(340.0 - 200.0, 45.0, true));
+        assert!(!fits(340.0 - 250.0, 45.0, true));
+        assert!(fits(340.0 - 250.0, 45.0, false));
+        assert!(fits(440.0 - 250.0, 45.0, true));
     }
 }

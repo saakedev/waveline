@@ -699,6 +699,8 @@ impl App {
         let song = if self.is_own() { self.songs.song() } else { None };
         if let Some(told) = &mut self.told {
             told.tell(song.as_ref());
+            #[cfg(target_os = "linux")]
+            told.volume(self.show.settings.volume);
         }
         let rate = self.songs.rate().filter(|_| self.is_own()).unwrap_or_else(|| self.ear.rate());
         if rate != self.rate {

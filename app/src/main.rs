@@ -10,8 +10,11 @@ fn main() {
         Ok(false) => {}
         Err(error) => return window::excuse(&format!("Waveline could not be installed. {}", error.message())),
     }
-    let quiet = std::env::args().any(|word| word == "--quiet");
-    let given: Vec<_> = std::env::args_os().skip(1).map(std::path::PathBuf::from).filter(|place| place.exists()).collect();
+    // Without an icon beside the clock there would be no way to a window that is not shown.
+    let quiet = waveline_app::native::CAN.stays && std::env::args().any(|word| word == "--quiet");
+    let given = std::env::args_os().skip(1).map(std::path::PathBuf::from).filter(|place| place.exists());
+    // The queue is read again from another folder, where `song.mp3` alone says nothing.
+    let given: Vec<_> = given.map(|place| std::path::absolute(&place).unwrap_or(place)).collect();
     // A second one only brings up the first.
     if waveline_app::native::clock::already(&given, quiet) {
         return;

@@ -119,7 +119,26 @@ pub fn dress(context: &egui::Context, own: impl Iterator<Item = (&'static str, F
     context.set_font_providers(vec![crate::native::mac::letters::elsewhere()]);
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Fontconfig knows which font of this computer has a letter. It is asked once for every font that is missing.
+#[cfg(target_os = "linux")]
+fn elsewhere(request: &egui::epaint::text::FallbackRequest<'_>) -> Option<egui::epaint::text::FontInsert> {
+    use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
+    let letter = u32::from(request.cluster.chars().next()?);
+    let said = std::process::Command::new("fc-match").args(["-f", "%{file}|%{index}", &format!("sans-serif:charset={letter:x}")]).output().ok()?;
+    let (file, index) = found(std::str::from_utf8(&said.stdout).ok()?)?;
+    let font = FontData { index, ..FontData::from_owned(std::fs::read(file).ok()?) };
+    let families = vec![InsertFontFamily { family: request.family.clone(), priority: FontPriority::Lowest }];
+    Some(FontInsert::new(&format!("{file} {index}"), font, families))
+}
+
+/// The file fontconfig names, and which of the fonts in it. What it says above that is which weight of a font with many.
+#[cfg(target_os = "linux")]
+fn found(said: &str) -> Option<(&str, u32)> {
+    let (file, index) = said.trim().rsplit_once('|')?;
+    (!file.is_empty()).then_some((file, index.parse::<u32>().ok()? & 0xffff))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn elsewhere(request: &egui::epaint::text::FallbackRequest<'_>) -> Option<egui::epaint::text::FontInsert> {
     use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
     let letter = u32::from(request.cluster.chars().next()?);
@@ -149,4 +168,17 @@ pub fn mix_light(at: f32) -> Color32 {
     let next = STOPS.iter().position(|(stop, _)| *stop >= at).unwrap_or(3).max(1);
     let ((from, a), (to, b)) = (STOPS[next - 1], STOPS[next]);
     a.lerp_to_gamma(b, (at - from) / (to - from))
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fontconfig_is_understood() {
+        assert_eq!(found("/fonts/NotoSansCJK-Regular.ttc|1"), Some(("/fonts/NotoSansCJK-Regular.ttc", 1)));
+        assert_eq!(found("/fonts/Variable.ttf|65536"), Some(("/fonts/Variable.ttf", 0)));
+        assert_eq!(found("|0"), None);
+        assert_eq!(found(""), None);
+    }
 }

@@ -290,8 +290,13 @@ fn mix(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
 /// A page is always the newest one, so only the app has a number.
 const NAME: &str = if WEB { "Waveline" } else { concat!("Waveline ", env!("CARGO_PKG_VERSION")) };
 /// What listening to one pair of speakers means.
-const ONE: &str = "Only what plays there, also when Windows uses another one for the rest.";
-const ONE_ON_A_MAC: &str = "Only what plays there, also when the Mac uses another one for the rest.";
+const ONE: &str = if MAC {
+    "Only what plays there, also when the Mac uses another one for the rest."
+} else if cfg!(target_os = "linux") {
+    "Only what plays there, also when the rest goes to another one."
+} else {
+    "Only what plays there, also when Windows uses another one for the rest."
+};
 
 /// What Waveline does, on the computer it is installed on and on other screens.
 fn settings(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
@@ -534,7 +539,7 @@ fn hear(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     let parts = [
         ("Plugged in", "A mixer, a turntable, a guitar: pick what it comes in on. Its sound goes nowhere but into the picture.", into),
         // With one pair of speakers this says the same as everything.
-        ("One output", if MAC { ONE_ON_A_MAC } else { ONE }, if out.len() > 1 { out } else { vec![] }),
+        ("One output", ONE, if out.len() > 1 { out } else { vec![] }),
     ];
     for (title, about, devices) in parts {
         if devices.is_empty() {
@@ -643,6 +648,8 @@ fn songs(face: &mut Face, app: &mut App, ui: &Ui, from: Rect, own: bool) -> f32 
         }
         None => all,
     };
+    // A finger on a song moves the list. It takes the song along by its cover.
+    let finger = ui.input(|input| input.has_touch_screen());
     let pointer = ui.input(|input| input.pointer.latest_pos());
     let (mut remove, mut pick, mut shift) = (None, None, None);
     if face.songs.covers.len() > COVERS {
@@ -654,8 +661,13 @@ fn songs(face: &mut Face, app: &mut App, ui: &Ui, from: Rect, own: bool) -> f32 
         let place = Rect::from_min_size(from.min + vec2(0.0, at as f32 * STEP), vec2(from.width(), STEP));
         ui.scroll_to_rect_animation(place, None, egui::style::ScrollAnimation::none());
     }
-    let held = face.songs.held.filter(|(id, _)| order.contains(id));
+    // Wherever the button was let go, also outside the list or with the list closed, the song stays where it is.
+    let holds = ui.input(|input| input.pointer.any_down() || input.pointer.any_released());
+    let held = face.songs.held.filter(|(id, _)| holds && order.contains(id));
     face.songs.held = held;
+    if let Some(pointer) = held.and(pointer) {
+        pull(ui, pointer.y, from.top(), from.top() + order.len() as f32 * STEP);
+    }
     let places = order.iter().enumerate().filter(|(_, id)| held.is_none_or(|(held, _)| held != **id));
     let last = order.iter().enumerate().filter(|(_, id)| held.is_some_and(|(held, _)| held == **id));
     for (i, id) in places.chain(last) {
@@ -672,15 +684,20 @@ fn songs(face: &mut Face, app: &mut App, ui: &Ui, from: Rect, own: bool) -> f32 
             }
         }
         let area = Rect::from_min_size(pos2(from.left() - 8.0, top), vec2(from.width() + 16.0, STEP - 4.0));
-        if !ui.is_rect_visible(area.expand(STEP)) {
+        if lifted.is_none() && !ui.is_rect_visible(area.expand(STEP)) {
             continue;
         }
         let Some(track) = app.songs.queue.find(*id).cloned() else { continue };
         let on = own && current == Some(*id);
         let past = own && !on && !coming.contains(id);
         let main = area.with_max_x(area.right() - 40.0);
-        let response = ui.interact(main, ui.scope_id().with(("song", id)), if shuffle { Sense::click() } else { Sense::click_and_drag() });
+        let response = ui.interact(main, ui.scope_id().with(("song", id)), if shuffle || finger { Sense::click() } else { Sense::click_and_drag() });
         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+        let grip = if finger && !shuffle {
+            ui.interact(area.with_max_x(area.left() + 54.0), ui.scope_id().with(("grip", id)), Sense::drag())
+        } else {
+            response.clone()
+        };
         let label = format!("{}, {}", track.title, if track.artist.is_empty() { "Unknown artist" } else { &track.artist });
         response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &label));
         let warm = warmth(ui, &response);
@@ -724,10 +741,10 @@ fn songs(face: &mut Face, app: &mut App, ui: &Ui, from: Rect, own: bool) -> f32 
         if response.clicked() {
             pick = Some(*id);
         }
-        if let (true, Some(pointer)) = (response.drag_started(), pointer) {
+        if let (true, Some(pointer)) = (grip.drag_started(), pointer) {
             face.songs.held = Some((*id, pointer.y - top));
         }
-        if response.drag_stopped() {
+        if grip.drag_stopped() {
             face.songs.held = None;
         }
         if response.has_focus() {
@@ -757,6 +774,17 @@ fn songs(face: &mut Face, app: &mut App, ui: &Ui, from: Rect, own: bool) -> f32 
         app.remove(id);
     }
     from.top() + order.len() as f32 * STEP
+}
+
+/// A song that is held at the edge of the list pulls the rest of it along, faster further out.
+fn pull(ui: &Ui, pointer: f32, first: f32, last: f32) {
+    let seen = ui.clip_rect().y_range().shrink(32.0);
+    let out = pointer - pointer.clamp(seen.min, seen.max.max(seen.min));
+    if (out < 0.0 && first < seen.min) || (out > 0.0 && last > seen.max) {
+        let by = out.clamp(-90.0, 90.0) * 10.0 * ui.input(|input| input.stable_dt).min(0.05);
+        ui.scroll_with_delta_animation(vec2(0.0, -by), egui::style::ScrollAnimation::none());
+        ui.ctx().request_repaint();
+    }
 }
 
 fn shortcuts(ui: &Ui, from: Rect) -> f32 {

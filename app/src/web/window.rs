@@ -14,7 +14,7 @@ use crate::app::{App, Clipping, Look, Panel, Wish};
 use crate::pad::Pads;
 use crate::theme;
 use crate::ui::{self, Face};
-use egui::{pos2, vec2, CursorIcon, Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect, TouchPhase};
+use egui::{pos2, vec2, CursorIcon, Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect, TouchDeviceId, TouchId, TouchPhase};
 use stage::Engine;
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -599,6 +599,13 @@ fn held(ctrl: bool, alt: bool, shift: bool, meta: bool) -> Modifiers {
     Modifiers { alt, ctrl, shift, mac_cmd: meta, command: ctrl || meta }
 }
 
+/// A list only follows a finger once it knows that there is one.
+fn finger(event: &PointerEvent, phase: TouchPhase) -> Option<Event> {
+    let pos = pos2(event.client_x() as f32, event.client_y() as f32);
+    let id = TouchId(event.pointer_id() as u64);
+    (event.pointer_type() == "touch").then_some(Event::Touch { device_id: TouchDeviceId(0), id, phase, pos, force: None })
+}
+
 fn element(event: &web_sys::Event) -> Option<Element> {
     event.target()?.dyn_into().ok()
 }
@@ -636,6 +643,7 @@ fn listen() {
                     shell.asked = ASKED;
                 }
                 let modifiers = held(event.ctrl_key(), event.alt_key(), event.shift_key(), event.meta_key());
+                shell.events.extend(finger(&event, if pressed { TouchPhase::Start } else { TouchPhase::End }));
                 shell.events.extend([Event::PointerMoved(pos), Event::PointerButton { pos, button, pressed, modifiers }]);
                 if !pressed {
                     shell.now();
@@ -648,7 +656,11 @@ fn listen() {
         });
     }
     js::on(&js::document(), "pointerleave", |_: PointerEvent| with(|shell| shell.events.push(Event::PointerGone)));
-    js::on(&window, "pointercancel", |_: PointerEvent| with(|shell| shell.events.push(Event::PointerGone)));
+    // The browser took the finger for itself. What it held is let go, or the next touch would drag it along.
+    js::on(&window, "pointercancel", move |event: PointerEvent| {
+        let gone = Event::PointerButton { pos: place(&event), button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE };
+        with(|shell| shell.events.extend(finger(&event, TouchPhase::Cancel).into_iter().chain([gone, Event::PointerGone])));
+    });
     js::on_active(&window, "wheel", |event: WheelEvent| {
         with(|shell| {
             if shell.page.asks() || shell.page.scrolls() || element(&event).is_some_and(|target| shell.page.has(&target)) {
@@ -688,6 +700,8 @@ fn listen() {
         with(|shell| {
             shell.last = Instant::now();
             shell.app.close_book();
+            // The browser lets the screen go dark again once the page is hidden, and says nothing. It is asked anew after.
+            shell.wake();
             let shown = shell.wall.is_some() || shell.clip.is_some();
             crew::call_every(match (hidden, shown) {
                 (true, true) => 16,
