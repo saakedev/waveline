@@ -1,6 +1,6 @@
 kind: story
 title: How music visualizers work, from sound to light | Waveline
-description: Explore 64 frequency bands, see how a beat moves about 174,000 grains of light and find out why the same song can look different in a file and a live stream.
+description: Explore 64 frequency bands, see how a kick drum moves a planet of light and find out why a song file can give a visualizer a head start on a live stream.
 head: How music visualizers work
 crumb: Sound to light
 lead: A bass note can push a whole planet out of place. A single drum hit can knock dust off it. How does the picture know the difference?
@@ -35,7 +35,7 @@ html:not([data-live]) .gap .hand { display: none; }
 .keys button:is(:hover, [data-hit]) { color: var(--now); }
 .keys button[data-hit] { scale: 1.05; transition: none; }
 .band { display: grid; width: min(760px, 100%); }
-.band output { font-size: clamp(34px, 4.2vw, 80px); font-weight: 570; font-stretch: 112%; letter-spacing: -.04em; line-height: 1.12; font-variant-numeric: tabular-nums; }
+.band output { margin: 5px 0 10px; font-size: clamp(min(34px, 8vw), 4.2vw, 80px); font-weight: 570; font-stretch: 112%; letter-spacing: -.04em; line-height: 1.12; font-variant-numeric: tabular-nums; }
 .band input { appearance: none; width: 100%; height: 44px; margin: 0; background: none; cursor: grab; touch-action: pan-y; }
 .band input:active { cursor: grabbing; }
 .band input::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; background: rgb(255 248 238 / .4); }
@@ -55,21 +55,22 @@ html:not([data-live]) .gap .hand { display: none; }
 <section class="gap" data-hang="pitch"><div class="hand band"><label for="band">Drag it. The planet rises where that pitch lives.</label><output for="band">273 to 300 Hz</output><input id="band" type="range" min="1" max="64" value="22" aria-describedby="band-says"><span id="band-says" hidden>64 bands from 40 to 14,000 Hz</span></div></section>
 <section>
   <h2>Find a pitch in the picture</h2>
-  <p>Waveline groups the spectrum into 64 bands from 40 to 14,000 Hz, and every band is a circle around the planet. Low notes live at the bottom, high ones at the top.</p>
-  <p>A band near the bottom spans just a few hertz. A band near the top can span over a thousand. Each step multiplies the frequency by the same amount. That gives the low end room to move.</p>
-  <p>There’s another small adjustment. The upper bands get a boost of 3.5 decibels per octave. Without it, a bright hi-hat can disappear beside a much louder kick drum.</p>
+  <p>Waveline groups the spectrum into 64 bands from 40 to 14,000 Hz. Each band lifts a strip of the planet’s surface. Low notes live near the bottom, high ones near the top.</p>
+  <p>The first band runs from 40 to 44 Hz. The last stretches from 12,775 to 14,000 Hz. Why give four hertz as much space as a thousand? Doubling a frequency raises the pitch by one octave. Spacing the bands by the same ratio gives every octave the same room on the planet.</p>
+  <p>The visualizer also gives higher frequencies a boost of 3.5 decibels per octave. That helps a bright hi-hat stand out beside a loud kick drum. The adjustment affects the picture alone.</p>
 </section>
-<section class="gap" data-hang="hits"><div class="hand"><p>Press one and look at the ground.</p><div class="keys"><button type="button" data-hits="0">Kick</button><button type="button" data-hits="1">Hi-hat</button><button type="button" data-hits="2">Bass</button></div></div></section>
+<section class="gap" data-hang="hits"><div class="hand"><p>Each button plays a sound. Watch the surface as you press it.</p><div class="keys"><button type="button" data-hits="0">Kick</button><button type="button" data-hits="1">Hi-hat</button><button type="button" data-hits="2">Bass</button></div></div></section>
 <section>
   <h2>A note lasts. A hit starts.</h2>
   <p>Hold a low note and the bass can stay strong for several seconds. It would look odd if the whole scene exploded throughout that note. A useful beat signal needs a beginning and a way to fade.</p>
-  <p>So the planet treats them as different things. A note holds up its circle for as long as it sounds. A kick runs over the ground as a wave, once. A hi-hat throws up a little dust, and a bass note gives the whole planet a push. All of it is made of about 174,000 grains on a large screen.</p>
+  <p>A sustained note keeps its strip of ground raised. A kick sends a wave across the surface. A hi-hat throws up a little dust, and a bass note gives the whole planet a push.</p>
+  <p>At full detail, <a href="https://github.com/saakedev/waveline/blob/main/stage/src/scenes/planet.rs">100,000 grains form the surface</a>. The rings have their own supply. More grains appear on a strong beat and fade as the sound settles.</p>
   <p>Try a song with a long bass line and a short snare. Watch the surface during one pass and the ring during the next. Notice which movement survives between hits.</p>
 </section>
 <section class="gap long" data-hang="fall"><div class="hand"><p aria-live="polite" data-says="That was the drop.">Keep scrolling. It builds up, and then it lets go.</p></div></section>
 <section>
   <h2>Can it see a drop coming?</h2>
-  <p>A microphone gets the present, one moment at a time. A player with a file has a small advantage. Waveline can read ahead through that file while the song plays. It looks for changes that let the stage build up to a drop.</p>
+  <p>A microphone hears the song one moment at a time. With a file, Waveline can <a href="https://github.com/saakedev/waveline/blob/main/studio/src/survey.rs">read ahead</a> while the song plays. It looks for changes that let the stage build up to a drop.</p>
   <p>For a fair comparison, <a href="./#ground">open a song file</a> you own, then play the same recording in a separate tab and share the tab audio. Keep the same scene. Look just before the loudest section, where the two inputs give the visualizer different information.</p>
   <p>For the details, read <a href="https://github.com/saakedev/waveline/blob/main/studio/src/feel/mod.rs">how the sound is heard</a>, <a href="https://github.com/saakedev/waveline/blob/main/stage/src/body.rs">what weight does to the planet</a> and <a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API/Visualizations_with_Web_Audio_API">MDN’s waveform and frequency examples</a>.</p>
 </section>
