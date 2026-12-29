@@ -148,7 +148,7 @@ The Mac app is brand new, so [tell me what breaks](https://github.com/saakedev/w
 - **Ubuntu, Debian and their relatives** · [Download the package](https://github.com/saakedev/waveline/releases/latest/download/Waveline-linux-x86_64.deb) and open it.
 - **Everything else** · [Download the archive](https://github.com/saakedev/waveline/releases/latest/download/Waveline-linux-x86_64.tar.gz), unpack it and start `waveline`. It needs `pactl` and `parec`, which most have already.
 
-It is for 64-bit PCs. The Linux app is the newest of them all and was only tried on GitHub’s Ubuntu computers, so [tell me what breaks](https://github.com/saakedev/waveline/issues/new/choose).
+For portable updates on a 64-bit Linux PC, unpack the whole archive under your home directory. Keep the hidden `.waveline-portable` file beside `waveline`. The original 1.6 archive needs one manual upgrade. [How updates and rollback work](app/linux/README.md#updates).
 
 ### In a browser
 
