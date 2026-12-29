@@ -95,6 +95,73 @@ fn drums() -> Song {
     drums_at(RATE as f64)
 }
 
+#[test]
+fn the_stage_hears_bass_return_in_live_samples_without_a_file_forecast() {
+    // Two steady upper tones carry on across a break in the low tones.
+    // No precomputed drop times, metadata or playback device.
+    for rate in [44_100.0, 48_000.0] {
+        let mut input = Song::at(rate, 7.5);
+        input.add(0.0, 7.5, |t, _| {
+            let low = if (4.4..6.0).contains(&t) { 0.008 } else { 0.24 };
+            let phase = t.rem_euclid(0.5);
+            let kick = if (4.4..6.0).contains(&t) { 0.0 } else { (-phase * 11.0).exp() * 0.18 };
+            let tone = |hz: f64| (t * hz * TAU).sin();
+            0.20 * tone(680.0) + 0.10 * tone(2200.0) + low * (tone(74.0) + 0.5 * tone(117.0)) + kick * (phase * 47.0 * TAU).sin()
+        });
+        let mut sense = stage::sense::Sense::new();
+        let mut picture = Frame { signal: true, ..Frame::default() };
+        let mut returns = vec![];
+        input.seen(60.0, |at, heard| {
+            let last = picture.drop;
+            picture.spectrum = heard.spectrum;
+            picture.hits = heard.hits;
+            picture.knows_hits = heard.knows_hits;
+            picture.level = heard.level;
+            picture.bpm = heard.bpm;
+            sense.read(&mut picture, heard.dt);
+            if picture.drop > last + 0.25 {
+                returns.push(at);
+            }
+        });
+        assert_eq!(returns.len(), 1, "{rate} Hz: {returns:?}");
+        assert!((6.0..6.30).contains(&returns[0]), "{rate} Hz: {returns:?}");
+    }
+}
+
+/// The drops a scene is told of in live sound at 120 beats a minute, where `low` says when there is any bass: when each
+/// comes and how heavy it is.
+fn drops(seconds: f64, low: fn(f64) -> bool) -> Vec<(f64, f64)> {
+    let mut input = Song::new(seconds);
+    input.add(0.0, seconds, |t, _| {
+        let tone = |hertz: f64| (t * hertz * TAU).sin();
+        let bass = if low(t) { 0.26 } else { 0.006 };
+        0.16 * tone(680.0) + 0.10 * tone(2200.0) + bass * (tone(62.0) + 0.6 * tone(93.0)) + 0.08 * tone(4400.0) * (-(t % 0.5) * 20.0).exp()
+    });
+    let (mut sense, mut picture, mut found) = (stage::sense::Sense::new(), Frame { signal: true, ..Frame::default() }, vec![]);
+    input.seen(60.0, |at, heard| {
+        let last = picture.drop;
+        (picture.spectrum, picture.hits, picture.knows_hits) = (heard.spectrum, heard.hits, heard.knows_hits);
+        (picture.level, picture.bass, picture.bpm) = (heard.level, heard.bass, heard.bpm);
+        sense.read(&mut picture, heard.dt);
+        if picture.drop > last + 0.25 {
+            found.push((at, picture.heavy));
+        }
+    });
+    found
+}
+
+#[test]
+fn in_live_samples_a_resting_bass_is_a_groove_and_a_long_break_lands_harder() {
+    // One long note in every bar, over and over.
+    let groove = drops(16.0, |t| t % 2.0 < 0.7);
+    assert!(groove.len() <= 1 && groove.iter().all(|(at, _)| *at < 6.5), "{groove:?}");
+    let short = drops(9.0, |t| !(5.0..6.5).contains(&t));
+    let long = drops(16.0, |t| !(5.0..13.0).contains(&t));
+    assert!(short.len() == 1 && (6.5..6.8).contains(&short[0].0), "{short:?}");
+    assert!(long.len() == 1 && (13.0..13.3).contains(&long[0].0), "{long:?}");
+    assert!(long[0].1 > short[0].1 + 0.15, "{short:?} {long:?}");
+}
+
 fn drums_at(rate: f64) -> Song {
     let mut song = Song::at(rate, 12.0);
     for beat in 0..24 {

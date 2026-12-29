@@ -1,6 +1,7 @@
 //! Stairs: a square stairwell with no bottom. Its steps are the notes, and what was just played runs down them into the
 //! dark. Hooded figures wind down it with lamps. In the build-up they stop and look up at you while the whole well is
-//! wrung like a cloth; on the drop it lets go and you fall. Afterwards they stand on the undersides, head down, watching.
+//! wrung like a cloth, and one flight after another goes dark. On the drop light runs down the well, and you fall after
+//! it: a long way when the song has waited long, and only a floor or two when it has not. Afterwards they stand on the undersides, head down, watching.
 
 use crate::frame::ease;
 use crate::gl::Program;
@@ -15,6 +16,11 @@ struct Stairs {
     fallen: bool,
     fall: f64,
     speed: f64,
+    /// How fast the drop made it, and seconds since then.
+    plunge: f64,
+    dropped: f64,
+    /// How dark the steps are.
+    dusk: f64,
     height: f64,
     march: f64,
     look: f64,
@@ -24,7 +30,7 @@ struct Stairs {
     over: f64,
     open: f64,
     deep: f64,
-    gaze: [f64; 2],
+    chase: f64,
     ahead: V3,
     top: V3,
     at: V3,
@@ -39,6 +45,9 @@ pub fn make(kit: &Kit) -> Box<dyn Scene> {
         fallen: false,
         fall: 0.0,
         speed: 0.0,
+        plunge: 13.0,
+        dropped: 60.0,
+        dusk: 0.0,
         height: 0.0,
         march: 40.0,
         look: 0.0,
@@ -48,11 +57,16 @@ pub fn make(kit: &Kit) -> Box<dyn Scene> {
         over: 1.0,
         open: 0.0,
         deep: 30.0,
-        gaze: [0.0; 2],
+        chase: 0.0,
         ahead: [0.0, -1.0, 0.0],
         top: [0.0, 0.0, 1.0],
         at: [0.4, 0.0, 0.2],
     })
+}
+
+/// The first moment of a fall, while it is still getting faster.
+fn fallen_now(since: f64) -> bool {
+    since < 0.18
 }
 
 impl Scene for Stairs {
@@ -60,25 +74,34 @@ impl Scene for Stairs {
         let frame = &kit.frame;
         let (dt, travel, tension, drop, kick, energy, rest) = (frame.dt, frame.travel, frame.tension, frame.drop, frame.kick, frame.energy, frame.rest);
         let ease = |seconds: f64| ease(dt, seconds);
+        let motion = if kit.reduced_motion { 0.18 } else { 1.0 };
         if drop > self.was_drop + 0.22 {
-            (self.part, self.fallen, self.speed) = (frame.chapters, true, 13.0);
+            (self.part, self.fallen) = (frame.chapters, true);
+            (self.plunge, self.dropped) = (4.0 + 9.0 * frame.heavy, 0.0);
         } else if self.part < 0 || (frame.chapters != self.part && drop < 0.25) {
             (self.part, self.mode, self.fallen) = (frame.chapters, frame.chapters.rem_euclid(4), false);
         }
         self.was_drop = drop;
+        self.dropped = (self.dropped + dt).min(60.0);
+        // A fall begins with a pull and not with a jerk. It is as fast as it gets a tenth of a second after the beat.
+        if fallen_now(self.dropped) {
+            self.speed += (self.plunge - self.speed) * ease(0.045);
+        }
+        let gathers = frame.owed.max(((tension - 0.15) / 0.6).clamp(0.0, 1.0));
+        crate::math::glide(&mut self.dusk, gathers, dt, 0.5, 0.10);
         let (fallen, mode) = (self.fallen, self.mode);
         self.fall += (if fallen { 1.0 } else { 0.0 } - self.fall) * ease(if fallen { 0.12 } else { 0.6 });
         let fall = self.fall;
 
         // The well is wrung in the build-up. Letting go, it swings past straight and back like a spring.
-        let want_wring = tension * 0.55 + (travel * 0.17).sin() * 0.09 + if fallen { (travel * 0.23).sin() * 0.24 } else { 0.09 };
+        let want_wring = (tension * 0.49 + (travel * 0.17).sin() * 0.085 + if fallen { (travel * 0.23).sin() * 0.24 } else { 0.09 }) * motion;
         self.wringing += ((want_wring - self.wring) * 26.0 - self.wringing * 3.4) * dt;
         self.wring = (self.wring + self.wringing * dt).clamp(-0.5, 0.7);
         let hold = ((tension - 0.04) / 0.3).clamp(0.0, 1.0);
         self.look += (hold.max(fall) - self.look) * ease(0.35);
         self.march -= dt * (0.09 + energy * 0.13 + kick * 0.12) * (1.0 - hold) * (1.0 - fall * 0.75) * (1.0 - rest * 0.7);
         // They change feet while you fall and cannot see it.
-        if fallen && self.speed < 11.0 {
+        if fallen && self.dropped > 0.35 {
             self.over = -1.0;
         } else if !fallen && fall < 0.5 {
             self.over = 1.0;
@@ -94,24 +117,22 @@ impl Scene for Stairs {
         } else {
             steady * (0.6 + energy) * (1.0 - hold * 0.9) - if mode == 1 { -1.0 } else { 1.0 } * kick * 0.25
         };
-        if fallen && self.speed > 1.6 {
+        if fallen && self.speed > 1.6 && !fallen_now(self.dropped) {
             self.speed *= (-dt / 1.6).exp();
         }
-        self.height += dt * if fallen && self.speed > 1.6 { -self.speed } else { want_speed };
-        self.spin += dt * ((0.05 + energy * 0.06) * (1.0 - hold * 0.8) + fall * (0.10 + 0.05 * self.speed));
+        self.height += dt * motion * if fallen && self.speed > 1.6 { -self.speed } else { want_speed };
+        self.spin += dt * motion * ((0.05 + energy * 0.06) * (1.0 - hold * 0.8) + fall * (0.10 + 0.05 * self.speed));
 
-        // The eye at the end: a slit while they walk, wide in the build-up, and on the drop you fall at it.
+        // A succession of lit landings keeps going beyond the last floor.
+        // Each beat sends a band of light down the steps towards it.
         let way = if mode == 1 || mode == 3 { mix(1.0, -1.0, fall) } else { -1.0 };
-        let blink = ((travel * 0.47).sin() * (travel * 0.31 + 1.0).sin() * 6.0 - 4.6).max(0.0);
-        let wide = (0.16 + 0.10 * (travel * 0.21).sin() + hold * 0.75 + fall * (0.62 + 0.3 * (travel * 0.33).sin())).clamp(0.03, 1.0);
-        self.open += (wide * (1.0 - blink.min(0.96)) - self.open) * ease(if fallen { 0.25 } else { 0.7 });
+        let rate = if frame.bpm > 30.0 { frame.bpm / 60.0 } else { 1.5 };
+        self.chase += dt * rate;
+        self.chase += ((frame.phase - self.chase + 0.5).rem_euclid(1.0) - 0.5) * frame.sure * ease(0.18);
+        self.open += (0.32 + hold * 0.36 + fall * 0.22 + kick * 0.18 - self.open) * ease(0.16);
         let below = 7.6 + 2.3 * (travel * 0.29 + 2.0).sin() + 1.2 * (travel * 0.17).sin() - kick * 0.9;
         self.deep += (mix(mix(22.0, 13.0, hold), below, fall) - self.deep) * ease(if fallen { 0.6 } else { 1.4 });
         let deep = self.deep;
-        let stray = ((travel * 0.53).sin() * 3.0 - 1.2).clamp(0.0, 1.0);
-        let glance = (travel * 0.6).floor();
-        self.gaze[0] += (0.30 * stray * (glance * 2.4).sin() + 0.04 * (travel * 0.91).sin() - self.gaze[0]) * ease(0.07);
-        self.gaze[1] += (0.22 * stray * (glance * 1.7).cos() + 0.03 * (travel * 0.7).cos() - self.gaze[1]) * ease(0.07);
         let sway = [(travel * 0.11).sin() * 2.2 + (travel * 0.041).sin() * 1.5, (travel * 0.087).cos() * 2.2];
         let bend = deep * deep / (34.0 + 1.6 * deep);
 
@@ -139,6 +160,12 @@ impl Scene for Stairs {
         self.ahead = normal(blend(self.ahead, want_ahead, ease(0.5)));
         self.top = blend(self.top, want_top, ease(0.5));
         self.at = blend(self.at, want_at, ease(0.7));
+        if kit.reduced_motion {
+            self.ahead = normal([0.08, -1.0, 0.12]);
+            self.top = [0.0, 0.0, 1.0];
+            self.at = [0.18, 0.0, 0.15];
+            zoom = 0.92;
+        }
         let right = normal(cross(self.ahead, self.top));
         let up = cross(right, self.ahead);
         if frame.width < frame.height {
@@ -147,8 +174,10 @@ impl Scene for Stairs {
 
         kit.select(&self.prog)
             .v4("orb", [sway[0] * bend - self.at[0], way * deep, sway[1] * bend - self.at[2], 3.0])
+            .f("dusk", self.dusk)
+            .v2("shock", [self.dropped, frame.heavy])
             .f("lid", self.open)
-            .v2("gaze", self.gaze)
+            .f("chase", self.chase.rem_euclid(8.0))
             .v3("eye", [self.at[0], self.height, self.at[2]])
             .v3("ahead_", self.ahead)
             .v3("right", right)
@@ -159,7 +188,7 @@ impl Scene for Stairs {
             .f("march", self.march)
             .f("look", self.look)
             .f("over", self.over)
-            .f("slide", 0.55)
+            .f("slide", (0.30 + 0.31 * frame.bass + 0.17 * kick) * motion)
             .v2("sway", sway);
         kit.solid();
         kit.walk(&self.prog, None, false);

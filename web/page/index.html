@@ -129,9 +129,13 @@
       <i class="orb"></i>
       <div class="part">
         <h2>One planet, 31 skins.</h2>
-        <p>Press one and the planet puts it on. It stays on when your music starts.</p>
+        <p>Pick a skin. Tap it again to take it off.</p>
+        <div class="spook">
+          <button class="look bare" type="button" data-do="wear bare" aria-pressed="false">Bare</button>
+          <button type="button" role="switch" aria-checked="false" aria-describedby="spook-says" data-do="spook"><i></i>Spooky mode</button>
+          <p id="spook-says" hidden>Unlock darker skins and scenes. In Crowd, some dancers turn to watch you.</p>
+        </div>
         <ul class="wear" data-of="light">
-            <li><button class="look" type="button" data-do="wear bare" aria-pressed="false">Bare</button></li>
             <li><button class="look" type="button" data-do="wear meltdown" aria-pressed="false">Meltdown</button></li>
             <li><button class="look" type="button" data-do="wear acid" aria-pressed="false">Acid trip</button></li>
             <li><button class="look" type="button" data-do="wear temple" aria-pressed="false">Temple</button></li>
@@ -165,10 +169,6 @@
             <li><button class="look" type="button" data-do="wear infested" aria-pressed="false">Infested</button></li>
             <li><button class="look" type="button" data-do="wear tissue" aria-pressed="false">Living tissue</button></li>
         </ul>
-        <div class="spook">
-          <button type="button" role="switch" aria-checked="false" aria-describedby="spook-says" data-do="spook"><i></i>Feeling spooky?</button>
-          <p id="spook-says">The colours drain, things start to follow you, and once in a while somebody is standing in the picture.</p>
-        </div>
       </div>
     </section>
     <section id="works" data-look="north">

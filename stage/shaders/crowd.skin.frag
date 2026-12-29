@@ -4,7 +4,7 @@ in vec3 at, facing_, peer; in vec4 own, its; out vec4 color;
 
 //: common
 
-uniform vec3 eye, stage_;
+uniform vec3 eye, stage_; uniform float zoom;
 
 void main() {
   vec3 from = at - eye; float t = length(from);
@@ -12,7 +12,8 @@ void main() {
   // Whose it is, how loud their note is, which part it is (0 cloth, 1 skin, 2 hair) and how the beat is where they
   // stand; how much of it is a hand, how far they have come round to you, how much of it is an arm, and how high
   // on them it is.
-  float id = own.x, loud = own.y, kind = own.z, ring_ = own.w, hand = its.x, mine = its.y, limb = its.z, high = its.w;
+  float watches = step(1.5, its.y);
+  float id = own.x, loud = own.y, kind = own.z, ring_ = own.w, hand = its.x, mine = its.y - 2. * watches, limb = its.z, high = its.w;
   // Nobody has a face, and nothing about them asks to be looked at: they are dark shapes, and only their edges take
   // the light. The inside of a sleeve or a hem takes none: it showed as a broken line along every edge of cloth.
   // Where a joint folds, a patch of them can face the wrong way: it is no edge either, or it shone like an eye.
@@ -46,8 +47,20 @@ void main() {
   col += vec3(1., .9, .7) * hand * smoothstep(.35, .8, rest) * step(.72, fract(id * 91.)) * .9;
   // Whoever has turned round has two faint points of light to look out of, and no mouth.
   vec3 look_ = vec3(.39, .08, .917);
-  float eyes = smoothstep(.075, .03, min(distance(peer, look_), distance(peer, look_ * vec3(-1., 1., 1.)))) * mine;
-  col += vec3(1., .92, .78) * eyes * .5;
+  // How large a pixel is on their face. The eyes of the one who watches are never smaller than one, or they would come
+  // and go in a small picture.
+  float dot_ = t * 20. / (zoom * min(size.x, size.y)), wide = mix(.055, clamp(dot_ * .85, .062, .19), watches);
+  float off_ = min(distance(peer, look_), distance(peer, look_ * vec3(-1., 1., 1.)));
+  float eyes = (1. - smoothstep(wide * .55, wide * 1.36, off_)) * mine;
+  col *= 1. - .72 * mine;
+  vec3 gaze = vec3(1., .48, .27) * (.86 - .30 * smoothstep(1., 4., t));
+  // The one who watches is cold and does not change with the music, which everything round them does. No light of the
+  // stage gets to them: there is one thin line round their head and shoulders, and the eyes.
+  float line = inside ? 0. : pow(1. - abs(dot(n, v)), 2.6) * (.35 + .65 * smoothstep(-.2, .8, n.y)) * smoothstep(.5, 1.35, high);
+  gaze = mix(gaze, vec3(.60, .85, 1.) * 1.35, watches);
+  col *= 1. - .85 * mine * watches;
+  col += vec3(.16, .27, .36) * line * mine * watches;
+  col += gaze * eyes;
   col *= exp(-t * .09) * smoothstep(21., 15., t) * smoothstep(.06, .4, t);
   // How far away it is goes along, for the smoke that is drawn over it.
   color = vec4(max(col, 0.), t);

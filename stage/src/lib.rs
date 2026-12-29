@@ -16,6 +16,7 @@ mod engine;
 pub mod frame;
 pub mod gl;
 mod guest;
+mod haunt;
 pub mod lights;
 mod limit;
 mod math;
@@ -27,6 +28,7 @@ pub mod skins;
 pub mod song;
 mod story;
 pub mod textures;
+mod trace;
 pub mod trails;
 
 pub use engine::{Engine, Kit, Scene};

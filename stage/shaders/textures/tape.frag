@@ -29,7 +29,7 @@ void main() {
   float headSwitch = sstep(.038, 0., uv.y);
 
   // Horizontal line jitter: gentle tape flutter + sharp horizontal tear on hits.
-  float jitterAmp = (hits.x * 14. + kick * 10. + hits.y * 4.) * smoothstep(.22, .95, noise(vec2(lineY * .12, f24 * .7)));
+  float jitterAmp = (hits.x * 6. + kick * 4. + hits.y * 3.) * smoothstep(.22, .95, noise(vec2(lineY * .12, f24 * .7)));
   float flutter = (noise(vec2(lineY * .16, mod(time, 40.) * 9.)) - .5) * 2.4;
   float trackTear = track * (sin(vpx.y * .16 + time * 9.) * 6. + (hash1(lineY + f24 * 1.7) - .5) * 18.);
   float headTear = headSwitch * (1. - uv.y / .038) * (12. + sin(time * 6.) * 6.) * (hash1(lineY * 1.3 + f24 * .9) - .35);
@@ -49,7 +49,7 @@ void main() {
   float wSum = 0.;
   for (int i = 0; i < 6; i++) {
     float fi = float(i);
-    float dx = (-3. - fi * 4.2 - track * 5.) * pxX;
+    float dx = (-1.5 - fi * 2.4 - track * 3.) * pxX;
     float w = exp(-fi * .28);
     vec3 sy = toYIQ(samp(p + vec2(dx, 0.)));
     iq += sy.yz * w;
@@ -73,9 +73,9 @@ void main() {
   // Fine horizontal tape grain & tracking snow strictly where real signal exists (keeps faint bloom clean).
   float sig = smoothstep(.055, .24, max(ySharp, max(c0.r, max(c0.g, c0.b))));
   float tNoise = hash(vec2(mod(floor(vpx.x * .35), 251.), mod(lineY + f24 * 3.7, 197.))) - .5;
-  col += vec3(tNoise * .085) * sig;
+  col += vec3(tNoise * .043) * sig;
   float trackSnow = track * step(.74, hash(vec2(mod(floor(vpx.x / 5.5), 211.), mod(lineY + f24 * 5.3, 173.)))) * sig;
-  col = mix(col, vec3(.88, .90, .94) * (.55 + .45 * hash1(lineY)), trackSnow * .88);
+  col = mix(col, vec3(.88, .90, .94) * (.55 + .45 * hash1(lineY)), trackSnow * .32);
 
   // Brief horizontal oxide dropouts over lit regions.
   float dy = mod(floor(vpx.y / 2.0), 307.);
@@ -83,7 +83,7 @@ void main() {
   float dStart = hash1(dy * 3.7 + f18 * 1.9) * size.x / unit;
   float dLen = 18. + hash1(dy * 5.1 + f18) * 52.;
   float dMask = dHit * step(dStart, vpx.x) * step(vpx.x, dStart + dLen);
-  col = mix(col, vec3(.92, .92, .95) * (.7 + .3 * hash1(mod(floor(vpx.x * .2), 97.) + f18)), dMask * sig * .85);
+  col = mix(col, vec3(.92, .92, .95) * (.7 + .3 * hash1(mod(floor(vpx.x * .2), 97.) + f18)), dMask * sig * .45);
 
   // Subtle faded VHS lift only in strong picture regions; true black & deep fade stay pure black.
   col = col * (1. - .07 * sig) + vec3(.01, .009, .015) * sig;

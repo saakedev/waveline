@@ -43,20 +43,20 @@ The same song looks completely different in each one. Switch during a chorus and
 
 <img src="docs/images/scene-crowd.webp" width="100%" alt="Crowd. Dark figures with raised arms under crossing violet, orange and green stage lights.">
 
-**Crowd** puts you in the middle of it. The drum is in their knees, the snare brings their hands together, and on the drop every arm goes up.
+**Crowd** puts the drum in the dancers’ knees. They jump as the bass returns and the floor rolls up around you. Turn on **Spooky mode** and watch who turns around.
 
 <p align="center">
   <img src="docs/images/scene-strings.webp" width="49%" alt="Strings. Faces and hands pressing through a curtain of glowing threads.">
   <img src="docs/images/scene-melt.webp" width="49%" alt="Melt. A face drawn in flowing purple, pink and green lines.">
 </p>
 
-**Strings** pushes a face through a wall of threads. **Melt** is a face made of moving lines, and it sings along.
+**Strings** draws the stereo wave, pulls the strands together and plucks them apart. **Melt** gathers drops of glass and shakes them loose. In Spooky mode, look for a face caught in the threads or the reflection.
 
 <img src="docs/images/scene-stairs.webp" width="100%" alt="Stairs. A twisting staircase in magenta light that never reaches the bottom.">
 
-**Stairs** never reaches the bottom. It only opens when you switch on **Feeling spooky?**
+**Stairs** lights one landing after another as you fall. It opens in **Spooky mode**.
 
-And then there’s **Planet**, the one at the top of this page. A kick runs over its ground, bass shoves all of it, voices go round it in rings, and a hi-hat throws up dust.
+And then there’s **Planet**, the one at the top of this page. A kick runs over its ground, bass shoves all of it and a hi-hat throws up dust. The rings flare on accents and settle back into a fine line. [How the music moves each scene](docs/MOTION.md).
 
 ## 31 skins
 
@@ -67,7 +67,7 @@ This is one moment of one song, 31 times. Any scene can wear any skin.
   <img src="docs/images/skins.webp" width="100%" alt="The planet at one moment of a song in all 31 skins, from amber rings and blue water to woven thread, green pixels and a golden mandala.">
 </picture></p>
 
-Not enough? Open **Mix** and combine 14 lights, 7 trails and 20 textures yourself. Nine of the skins are dark ones. They wait behind **Feeling spooky?** too, and with that on, somebody may turn up in the picture.
+Press **L** to open Scenes. Select a skin again to take it off, or choose **Bare** to restore the scene’s own lighting. **Spooky mode** opens nine darker skins. **Auto-switch scenes and skins** shows how long each scene can last. Open **Mix** for **Gentle motion**, 14 lights, 7 trails and 20 textures.
 
 <details>
 <summary><strong>All 31 by name</strong></summary>

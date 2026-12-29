@@ -5,7 +5,7 @@ precision highp sampler2D;
 //: common
 //: planet
 
-uniform sampler2D rung; uniform vec4 waves[8]; uniform vec2 force[8]; uniform float grains, rough;
+uniform sampler2D rung; uniform vec4 waves[8]; uniform vec2 force[8]; uniform float grains, rough, owed;
 out vec3 tone; out float soft;
 void main() {
   float i = float(gl_VertexID);
@@ -46,6 +46,8 @@ void main() {
   // Some of the ground is loose and hangs over it as haze.
   float loose = step(.93, seed);
   r += loose * (.02 + .10 * other * other * (.5 + treble));
+  // Bass holds the dust down. Without it some of that drifts off, and falls when it comes back.
+  r += loose * owed * (.05 + .26 * other * other);
   vec3 p = n * r;
   // Flat at the poles, wide in the middle, and as large as before.
   p.y *= 1. - FLAT;
