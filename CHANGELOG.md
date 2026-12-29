@@ -1,12 +1,27 @@
 # What changed
 
-The numbers say how much is new:
+Windows and recent portable Linux builds can update themselves. On a Mac, download the new app. On Debian and Ubuntu, install the new package. The website updates separately.
 
-- **1.2.1**, the last number: something was fixed.
-- **1.3**, the middle number: something new to play with.
-- **2.0**, the first number: a whole new Waveline.
+## 1.6.1: When the bass comes back
 
-The app for Windows updates itself. On a Mac and on Linux a new version is a new download. The page has no number, it is always the newest.
+**The music**
+
+- Waveline listens for how long the bass has been away. A short gap between kicks keeps the groove going. A long break gives the returning bass more weight.
+- Planet keeps dancing. Its rings flare on accents and fade to a thread, even when a note holds.
+- In Crowd, dancers bend their knees, jump and land at different times. A big drop curls the floor around you. Switch on **Spooky mode** and watch who turns around.
+- Strings draws the left and right channels into a ribbon. Melt gathers into a bead of glass and breaks apart. Light runs down the steps in Stairs.
+
+**The controls**
+
+- Press **L** for Scenes. Pick a skin again to take it off, or choose **Bare**. **Auto-switch scenes and skins** shows how long each scene can last.
+- Choose **Gentle motion** in **Mix** for smaller camera movements. The browser also follows your device’s reduced motion setting.
+- Haunted, Séance, Cursed tape and Bloodbath leave more of the planet visible. Autopsy keeps its etched lines with less shimmer on small screens.
+
+**Your library and Linux**
+
+- Large queues open faster, including shuffled queues. Adding a folder and saving the queue take less work.
+- The Linux player wakes up less often when idle. Portable Linux builds can check for updates without interrupting playback. The new version opens next time.
+- If you downloaded the original Linux 1.6 archive, download and unpack 1.6.1 once. Keep the hidden `.waveline-portable` file beside `waveline`. [How Linux updates work](https://github.com/saakedev/waveline/blob/v1.6.1/app/linux/README.md#updates).
 
 ## 1.6: The planet has a body
 
