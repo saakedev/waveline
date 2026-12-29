@@ -60,7 +60,7 @@ pub fn place(app: &App, screen: Rect) -> Rect {
 pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect, aside: f32) {
     let area = place(app, screen).translate(vec2(aside, 0.0));
     ui.interact(area, ui.scope_id().with("panel"), Sense::click_and_drag());
-    ui.painter().rect_filled(area, 24.0, Color32::from_rgba_unmultiplied(14, 13, 13, 247));
+    ui.painter().rect_filled(area, 24.0, Color32::from_rgb(14, 13, 13));
     ui.painter().rect_stroke(area, 24.0, Stroke::new(1.0, film(0.15)), StrokeKind::Inside);
     let inside = area.shrink(22.0);
     let top = match app.panel {
@@ -74,15 +74,28 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect, aside: f3
     }
     let mut foot = area.bottom() - 10.0;
     if matches!(app.panel, Panel::Look | Panel::Mix) {
-        foot -= 50.0;
+        // Bare stays beside the tabs, even when the dark skins fill the list.
+        let bare = app.show.skin().is_some_and(|skin| skin.id == "bare");
+        let x = area.right() - 60.0 - size_of(ui, LABEL.job("Bare", WHITE)).x - 26.0;
+        if x > inside.left() + 162.0 && chip(ui, pos2(x, area.top() + 16.0), None, "Bare", bare, face.now).clicked() {
+            app.show.wear(&SKINS[0]);
+        }
+        foot -= 74.0;
         ui.painter().hline(inside.x_range(), foot, Stroke::new(1.0, film(0.15)));
         let auto = app.show.settings.auto;
         let mut all = vec![("Off", auto.is_none())];
         all.extend(Pace::ALL.map(|(pace, name)| (name, auto == Some(pace))));
-        let (picked, left) = choice(ui, pos2(inside.right(), foot + 28.0), "Change by itself", &all);
-        let long = ["Change by itself", "By itself"].map(|words| LABEL.job(words, WHITE));
-        if let Some(words) = long.into_iter().find(|words| super::parts::size_of(ui, words.clone()).x + 10.0 < left - inside.left()) {
-            put(ui, pos2(inside.left(), foot + 28.0), Align2::LEFT_CENTER, words);
+        let label = "Auto-switch scenes and skins";
+        put(ui, pos2(inside.left(), foot + 10.0), Align2::LEFT_TOP, LABEL.job(label, WHITE));
+        let (picked, left) = choice(ui, pos2(inside.right(), foot + 52.0), label, &all);
+        let hint = auto.map(|pace| {
+            let (min, max) = pace.bounds();
+            let suffix = if left - inside.left() > 120.0 { " per scene" } else { "" };
+            format!("{min}–{max}s{suffix}")
+        });
+        let hint = SMALL.job(hint.as_deref().unwrap_or("You choose"), SOFT);
+        if left - inside.left() > size_of(ui, hint.clone()).x + 10.0 {
+            put(ui, pos2(inside.left(), foot + 52.0), Align2::LEFT_CENTER, hint);
         }
         if let Some(at) = picked {
             app.show.set_auto(at.checked_sub(1).map(|at| Pace::ALL[at].0));
@@ -170,8 +183,12 @@ fn cards<'a>(face: &mut Face, ui: &Ui, from: Rect, row: usize, all: impl Iterato
 /// Everything somebody needs to change how it looks: what is on, and what it wears.
 fn looks(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     let spooky = app.show.settings.spooky;
-    let about = "Darker skins, darker scenes, and somebody may come.";
-    let (pressed, mut y) = switch(ui, from, from.top(), "Feeling spooky?", about, ["No", "Yes"], spooky);
+    let about = if app.show.settings.scene == "crowd" {
+        "The room curls around you. Some dancers stop and turn to watch."
+    } else {
+        "Unlock darker skins and scenes. Watch for figures in the shadows."
+    };
+    let (pressed, mut y) = switch(ui, from, from.top(), "Spooky mode", about, ["Off", "On"], spooky);
     if let Some(on) = pressed {
         app.show.set_spooky(on);
     }
@@ -185,14 +202,15 @@ fn looks(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     if let Some(id) = pressed {
         app.show.set_scene(id);
     }
-    y = heading(ui, pos2(from.left(), end + 22.0), "Skin") + 10.0;
+    y = heading(ui, pos2(from.left(), end + 22.0), "Skin") + 4.0;
+    y = text(ui, pos2(from.left(), y), from.width(), SMALL, SOFT, "Select a skin again to take it off.") + 12.0;
     let worn = app.show.skin().map(|skin| skin.id);
     // The dark ones come first for whoever asked for them.
-    let (dark, light): (Vec<_>, Vec<_>) = SKINS.iter().filter(|skin| spooky || !skin.spooky || worn == Some(skin.id)).partition(|skin| skin.spooky);
-    let all = dark.into_iter().chain(light).map(|skin| Card { folder: "skins", id: skin.id, name: skin.name, on: worn == Some(skin.id) });
+    let (dark, light): (Vec<_>, Vec<_>) = SKINS[1..].iter().filter(|skin| spooky || !skin.spooky || worn == Some(skin.id)).partition(|skin| skin.spooky);
+    let all = SKINS[..1].iter().chain(dark).chain(light).map(|skin| Card { folder: "skins", id: skin.id, name: skin.name, on: worn == Some(skin.id) });
     let (pressed, end) = cards(face, ui, from.with_min_y(y), 3, all);
     if let Some(skin) = SKINS.iter().find(|skin| Some(skin.id) == pressed) {
-        app.show.wear(skin);
+        app.show.toggle_skin(skin);
     }
     end
 }
@@ -246,6 +264,11 @@ fn mix(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
         settings.intensity = value;
     }
     y += 40.0;
+    let (pressed, end) = switch(ui, from, y, "Gentle motion", "Soften zooms and turns while the music still drives the scene.", ["Off", "On"], settings.gentle);
+    if let Some(on) = pressed {
+        settings.gentle = on;
+    }
+    y = end + 14.0;
     let still = chip(ui, pos2(from.left(), y), None, if settings.held { "Let it move" } else { "Hold still" }, settings.held, face.now);
     if still.clicked() {
         settings.held = !settings.held;

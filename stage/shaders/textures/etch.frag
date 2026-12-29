@@ -34,25 +34,29 @@ void main() {
   w0 /= wSum; w1 /= wSum; w2 /= wSum;
 
   float wob = (noise(vpx * .042) - .5) * .85;
-  float sp = 5.0;
+  // Under a few pixels per stroke, the hatching aliases as the surface
+  // moves. Keep the engraved direction but soften the unresolved cuts.
+  float detail = smoothstep(.24, .84, unit);
+  float sp = max(5., 3.25 / max(unit, .01));
   float h0 = abs(fract((vpx.y + wob) / sp) - .5) * 2.;
   float h1 = abs(fract(((turn(1.0472) * vpx).y + wob) / sp) - .5) * 2.;
   float h2 = abs(fract(((turn(2.0944) * vpx).y + wob) / sp) - .5) * 2.;
   float dirWave = h0 * w0 + h1 * w1 + h2 * w2;
 
   // Sweeping topographic contour engraving lines directly hug shape gradients.
-  float contourPhase = abs(fract(avg * 11.5 + wob * .07) - .5) * 2.;
-  float contourMix = smoothstep(.012, .11, gMag);
+  float rings = avg * mix(4., 11.5, detail) + wob * .07;
+  float contourPhase = abs(fract(rings) - .5) * 2.;
+  float contourMix = smoothstep(.012, .11, gMag) * (1. - smoothstep(.18, .65, fwidth(rings)));
   float lineDist = mix(dirWave, mix(dirWave, contourPhase, .68), contourMix);
 
   // Brightness thickens the cut silver line.
   float ton = clamp(mix(avg, c0, .38) * 1.48, 0., 1.);
   float width = mix(.09, .78, pow(ton, .74));
-  float aa = .095;
+  float aa = max(.095, min(.36, .55 * fwidth(lineDist)));
   float primary = sstep(width + aa, width - aa, lineDist) * smoothstep(.018, .055, ton);
 
   // Cross-hatch burin cuts emerge in bright highlights.
-  float crossWave = abs(fract(((turn(.7854) * vpx).y - wob * .6) / 4.8) - .5) * 2.;
+  float crossWave = abs(fract(((turn(.7854) * vpx).y - wob * .6) / (sp * .96)) - .5) * 2.;
   float crossWidth = smoothstep(.28, .92, ton) * .58;
   float crossLine = sstep(crossWidth + .1, crossWidth - .1, crossWave) * smoothstep(.28, .44, ton);
 
@@ -62,7 +66,8 @@ void main() {
   vec3 silverCol = vec3(.88, .91, .97);
   vec3 origHue = tintSrc / max(c0, .06);
   vec3 ink = mix(silverCol, clamp(origHue, .2, 1.35) * silverCol, .14);
-  vec3 col = ink * silver * (.32 + 1.08 * ton);
+  float cut = silver * (.32 + 1.08 * ton);
+  vec3 col = ink * mix(ton * .59, cut, mix(.51, 1., detail));
 
   col *= smoothstep(.012, .05, max(c0, avg));
   color = vec4(clamp(col, 0., 1.), 1.);

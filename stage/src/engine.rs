@@ -37,6 +37,8 @@ pub struct Kit {
     pub frame: Frame,
     /// Somebody is feeling spooky: a scene may show its dark side.
     pub spooky: bool,
+    /// The viewer prefers smaller movements and cuts between scenes.
+    pub reduced_motion: bool,
     head: f64,
     history: Texture,
     wave: Texture,
@@ -64,6 +66,7 @@ impl Kit {
             gl: gl.clone(),
             frame: Frame::default(),
             spooky: false,
+            reduced_motion: false,
             head: 0.0,
             history: numbers(glow::RG32F, glow::RG, 64, HISTORY as i32),
             wave: numbers(glow::R32F, glow::RED, 1024, 2),
@@ -314,6 +317,8 @@ pub struct Engine {
     sense: Sense,
     light: Light,
     grade: [f64; 4],
+    /// Exposure, bloom and persistence for the current combination.
+    finish: [f64; 3],
     trail: &'static Trail,
     /// Where the last picture was looked at from.
     seen: V3,
@@ -363,6 +368,7 @@ impl Engine {
             sense: Sense::new(),
             light: lights().swap_remove(0),
             grade: [0.0; 4],
+            finish: [1.0; 3],
             trail: &TRAILS[0],
             seen: V3::default(),
             texture: None,
@@ -524,7 +530,7 @@ impl Engine {
         self.prepare(entry);
         let Some(next) = self.next.take() else { return };
         self.guest.leave(&mut self.chance);
-        if let (Some(_), Some(scene), false) = (&self.on, &self.kit.scene, self.instant) {
+        if let (Some(_), Some(scene), false) = (&self.on, &self.kit.scene, self.kit.reduced_motion) {
             // On a drop the old scene is torn away; anywhere else it takes its time.
             self.melt.begin(scene, if self.kit.frame.drop > 0.5 { 1.3 } else { 2.6 });
         }
@@ -585,6 +591,12 @@ impl Engine {
 
     pub fn set_instant(&mut self, value: bool) {
         self.instant = value;
+        self.kit.reduced_motion = value;
+    }
+
+    /// The in-app choice can reduce movement further, never override the browser.
+    pub fn set_gentle(&mut self, value: bool) {
+        self.kit.reduced_motion = self.instant || value;
     }
 
     /// One scene is the next at once. For a stage that is about to stand still, where a melt would stop half way.
@@ -623,7 +635,7 @@ impl Engine {
     }
 
     pub fn flash(&mut self, amount: f64) {
-        if !self.instant {
+        if !self.kit.reduced_motion {
             self.flash = amount;
         }
     }
@@ -638,7 +650,24 @@ impl Engine {
         self.sense.read(frame, dt);
         let aim = self.light.live.map_or(self.light.stops, |live| live(self.clock, frame));
         let toward = if dt > 0.0 { ease(dt, 0.22) } else { 1.0 };
-        for (value, to) in self.grade.iter_mut().zip(self.light.grade) {
+        // The same light can be clear on its own and wash out a whole
+        // scene under film or long trails. Leave other mixes untouched.
+        let finish = match (self.light.id, self.texture, self.trail.id) {
+            ("silver", None, "ghosts") => [0.52, 0.52, 0.48],
+            ("silver", Some("film"), "smoke") => [0.36, 0.38, 0.36],
+            ("infra", Some("tape"), "ghosts") => [0.68, 0.55, 0.38],
+            ("blood", None, "melt") => [0.74, 0.58, 0.25],
+            _ => [1.0; 3],
+        };
+        for (value, to) in self.finish.iter_mut().zip(finish) {
+            *value += (to - *value) * toward;
+        }
+        let mut grade = self.light.grade;
+        if self.light.id == "silver" && self.trail.keep > 0.0 {
+            grade[2] *= 0.42;
+            grade[3] *= 0.30;
+        }
+        for (value, to) in self.grade.iter_mut().zip(grade) {
             *value += (to - *value) * toward;
         }
         for (value, to) in self.kit.stops.iter_mut().flatten().zip(aim.into_iter().flatten()) {
@@ -689,10 +718,10 @@ impl Engine {
                 .f("zoom", trail.zoom * push)
                 .f("turn", trail.turn * push)
                 .f("rise", trail.rise * push)
-                .f("melt", trail.melt * push)
-                .f("keep", (trail.keep * (1.0 + frame.drop * 0.8)).min(0.6))
+                .f("melt", trail.melt * push * self.finish[2])
+                .f("keep", (trail.keep * self.finish[2] * (1.0 + frame.drop * 0.8)).min(0.6))
                 .f("stays", (-3.0 * flown).exp())
-                .f("hue", trail.hue)
+                .f("hue", trail.hue * self.finish[2])
                 .f("folds", trail.folds)
                 .f("away", ((length(frame.view) - 0.01) / 0.3).clamp(0.0, 1.0));
             draw();
@@ -704,8 +733,8 @@ impl Engine {
         let glow = &rooms.glow;
         guest.show(glow[(glow.len() - 1).min(4)].texture, kit.size, frame, &kit.stops, draw);
         // The last second and a half before it breaks.
-        let breath = if self.instant || !frame.signal || frame.ahead <= 0.03 { 0.0 } else { (1.0 - frame.ahead / 1.6).clamp(0.0, 1.0) };
-        let (fell, aim) = if self.instant { (0.0, 0.0) } else { (frame.drop, self.deep) };
+        let breath = if kit.reduced_motion || !frame.signal || frame.ahead <= 0.03 { 0.0 } else { (1.0 - frame.ahead / 1.6).clamp(0.0, 1.0) };
+        let (fell, aim) = if kit.reduced_motion { (0.0, 0.0) } else { (frame.drop, self.deep) };
         let moment = Moment { breath, fell, aim, dt, time: self.clock, pulse: frame.kick * 0.6 + frame.bass * 0.4 };
         picture = bend.show(picture, &moment, draw).unwrap_or(picture);
 
@@ -761,11 +790,11 @@ impl Engine {
             .texture("before", Some(rooms.before.texture), 2)
             .texture("meter", Some(level.read().texture), 3)
             .v2("size", kit.size)
-            .f("bloom", 0.16)
+            .f("bloom", 0.16 * self.finish[1])
             .f("change", self.changing)
             .f("flash", self.flash)
             .f("dark", if dark { 0.97 } else { 0.0 })
-            .f("exposure", 1.0)
+            .f("exposure", self.finish[0])
             .f("seed", (now / 60.0).floor() % 61.0);
         draw();
         if let Some(over) = over {

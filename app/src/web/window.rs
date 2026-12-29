@@ -213,8 +213,17 @@ impl Shell {
         }
         let (hand, soft) = paint_on(&stage, false)?;
         let mut engine = Engine::new(hand, app.reader(), Box::new(crate::app::chance(0x9e37_79b9_7f4a_7c15)));
-        let still = js::window().match_media("(prefers-reduced-motion: reduce)")?.is_some_and(|asks| asks.matches());
-        engine.set_instant(still);
+        if let Some(query) = js::window().match_media("(prefers-reduced-motion: reduce)")? {
+            engine.set_instant(query.matches());
+            let current = query.clone();
+            js::on(&query, "change", move |_: web_sys::Event| {
+                with(|shell| {
+                    shell.engine.set_instant(current.matches());
+                    shell.engine.set_gentle(shell.app.show.settings.gentle);
+                });
+            });
+        }
+        engine.set_gentle(app.show.settings.gentle);
         // The planet has been on the page as a picture since it opened. The stage begins where that was taken: in its
         // place, and having heard what the start moves to for as long. A picture only ever looks back half a second, so
         // only that much is written down.

@@ -7,7 +7,9 @@ in vec2 uv; out vec4 color;
 //: walk
 
 const float A = 1.35, B = 2.60, M = 1.975, H = 3.70, TALL = 1.5, RISE = 0.9250, N = 9., DZ = 0.3000;
-uniform vec3 eye, ahead_, right, up; uniform float zoom, wring, spin, march, look, over, slide; uniform vec2 sway, gaze; uniform vec4 orb; uniform float lid;
+uniform vec3 eye, ahead_, right, up; uniform float zoom, wring, spin, march, look, over, slide; uniform vec2 sway; uniform vec4 orb; uniform float lid, chase;
+// How dark the steps are, and how long ago the drop was that lit them again, and how heavy.
+uniform float dusk; uniform vec2 shock;
 
 float box(vec3 p, vec3 b) { p = abs(p) - b; return length(max(p, 0.)) + min(max(p.x, max(p.y, p.z)), 0.); }
 float smin(float a, float b, float k) { float h = clamp(.5 + .5 * (b - a) / k, 0., 1.); return mix(b, a, h) - k * h * (1. - h); }
@@ -132,36 +134,25 @@ float well(vec3 world) {
   return best;
 }
 
-// What waits at the end of the well: an eye as wide as the shaft. It has a goat's pupil, and its threads are the spectrum.
-vec3 watching(vec3 n, vec3 v, vec3 x, vec3 y, vec3 z) {
-  vec2 q = vec2(dot(n, x), dot(n, y)) - gaze; float r = length(q), a = atan(q.y, q.x) / 6.2831853 + .5;
-  float band = abs(fract(a * 2.) * 2. - 1.), loud = heard(band, r * .9).y;
-  float thread = noise(vec2(a * 90., r * 5. - travel * .12)) * .6 + noise(vec2(a * 230. + r * 7., r * 9.)) * .4;
-  float ring = .56 + .05 * loud;
-  // The iris: threads that pull at the pupil, a dark rim, and a colour that turns as it goes out.
-  vec3 iris = mix(hue(.12 + .5 * band), hue(.85), smoothstep(.18, ring, r)) * (.10 + 1.25 * thread * thread * (.45 + loud)) * smoothstep(ring + .02, ring - .07, r);
-  iris *= smoothstep(.06, .22, r);
-  float veins = smoothstep(.10, .0, abs(noise(q * 5. + 3. * noise(q * 3.)) - .5)) * smoothstep(ring, .95, r);
-  vec3 white = mix(vec3(.30, .28, .27), hue(.05), .25 + .6 * veins) * .34 * (1. - .75 * smoothstep(.55, 1., r));
-  vec3 col = mix(white, iris, smoothstep(ring + .05, ring + .0, r));
-  // A goat's pupil: a bent slot, wider at its ends, with an edge that is never still.
-  vec2 g = q; g.y += .10 * g.x * g.x * sin(travel * .21) + .018 * sin(g.x * 9. + travel * .7);
-  vec2 slot = abs(g) - vec2(.265 + kick * .03, .045 + .035 * lid + .22 * g.x * g.x + .02 * loud);
-  float pupil = length(max(slot, 0.)) + min(max(slot.x, slot.y), 0.) - .03 - .030 * (noise(q * 13. + travel * .1) - .4) - .012 * noise(q * 40.);
-  col *= smoothstep(-.004, .02, pupil);
-  // The lamps, mirrored in the wet of it.
-  vec2 wet = vec2(dot(n, x), dot(n, y));
-  for (int i = 0; i < 4; i++) { float f = float(i); vec2 l = wet - .34 * vec2(cos(f * 1.57 + march * 1.57), sin(f * 1.57 + march * 1.57)) - .05; col += mix(vec3(1.), hue(.1 + .25 * f), .5) * (.9 * smoothstep(.035, .008, length(l * vec2(1., 1.5))) + .05 * smoothstep(.2, 0., length(l))); }
-  // Wet lids, folded, growing out of the walls. The upper one hangs.
-  float uneven = .05 * noise(vec2(wet.x * 5., travel * .05)) + .02 * noise(vec2(wet.x * 21., 3.));
-  float gap = lid * (1. - wet.x * wet.x * 1.05) * .80 + uneven, shut = wet.y > 0. ? wet.y - gap * .82 : -wet.y - gap * .98;
-  float fold = .5 + .5 * sin(shut * 30. + 9. * noise(wet * vec2(3., 6.)) + 3. * noise(wet * vec2(13., 4.))), pore = noise(wet * 46.);
-  float edge = smoothstep(.055, .012, abs(shut - .022));
-  vec3 skin = mix(hue(.04), hue(.82), .25 + .3 * fold) * (.035 + .10 * fold * smoothstep(.5, .0, shut) + .05 * pore) + mix(vec3(1.), hue(.05), .6) * edge * (.10 + .22 * pore * pore);
-  skin *= smoothstep(.93, .50, length(wet));
-  // It is dark under them, and round where the ball goes in.
-  col *= smoothstep(-.01, -.26, shut) * smoothstep(.95, .60, length(wet));
-  return mix(col, skin, smoothstep(-.010, .010, shut));
+// The last visible flight opens into a much deeper, turning shaft. Every
+// square is another landing seen in perspective, lit by a different band.
+vec3 beyond(vec2 p) {
+  vec3 col = vec3(0.);
+  float run = fract(chase * .5);
+  for (int i = ZERO; i < 9; i++) {
+    float depth = float(i) - run;
+    float size_ = 1.43 * exp(-.24 * depth);
+    vec2 q = turn(.14 * depth * (1. + .35 * tension)) * p;
+    float radius = max(abs(q.x), abs(q.y));
+    float d = abs(radius - size_);
+    float line = .013 + .012 * size_;
+    float band = .08 + .8 * float(i) / 9.;
+    float pitch = heard(band, .08 * float(i)).y;
+    float glow = .34 * exp(-d / (.04 + .04 * size_)) + .82 * (1. - smoothstep(0., line, d));
+    float lit = (.24 + .42 * pitch + .24 * kick) * smoothstep(-1., .1, depth) * (1. - smoothstep(5., 8., depth));
+    col += hue(band) * lit * glow;
+  }
+  return col * (.48 + .65 * lid) * (1. + .5 * dusk);
 }
 
 void main() {
@@ -170,8 +161,9 @@ void main() {
   float wide = beam(2. / min(size.x, size.y) / zoom) * 1.6, t = max(.05, ahead().x), end = 34.;
   float d = 0., kind = 0., id = 0., loud = 0.;
   bool hit = false;
-  // Nothing beyond the eye is looked at.
-  float b = dot(orb.xyz, rd), c = dot(orb.xyz, orb.xyz) - orb.w * orb.w, disc = b * b - c, sees = disc > 0. ? b - sqrt(disc) : 99.;
+  // Continue the masonry to an actual plane across the well. Rays going
+  // the other way still reach the steps above the camera.
+  float sees = abs(rd.y) > .1 && rd.y * orb.y > 0. && abs(orb.y) > 4. ? orb.y / rd.y : 99.;
   end = min(end, sees);
   int stage = 0;
   vec3 p = ro, n = vec3(0.);
@@ -243,19 +235,31 @@ void main() {
     col += stone * mix(hue(.3), hue(.85), .5 + .5 * sin(far * .2 + travel * .05)) * max(0., dot(n, to_ / gone)) * lid * 26. / (20. + gone * gone) * deep;
     float rim = pow(1. - max(0., dot(m, v)), 3.);
     col += hue(fract(.7 + far * .03)) * rim * (kind > 2.5 && kind < 3.5 ? .30 : .05) * deep;
+    // The light the drop lets go runs down the well, faster than you fall, over everything there is.
+    float run_ = (abs(far) - shock.x * 17.) / (1.3 + shock.x * 1.6);
+    float burst = exp(-run_ * run_) * shock.y * exp(-shock.x * 1.3);
+    col += stone * hue(fract(.15 + far * .045)) * burst * (1.1 + 2.2 * max(0., dot(n, -rd))) * step(kind, 3.5);
     // A step that is played comes out over the shaft with its colour along the edge and down its front.
     if (kind > .5 && kind < 1.5) {
       float edge = smoothstep(.10, .0, abs(l.x - A + slide * loud)) + .55 * smoothstep(.5, .9, -m.z) + .16;
-      col += hue(id) * loud * edge * (.35 + .65 * grit) * 2.3;
+      float tread = abs(fract(far * .24 + chase * .5) - .5);
+      float passing = 1. - smoothstep(.025, .14, tread);
+      // While the song holds its breath they go out, the nearest first, and what is left is the light at the end.
+      float lit_ = 1. - .9 * smoothstep(0., 1., dusk * 2.2 - abs(far) * .09);
+      float note = max(loud, passing * (.12 + .60 * bass + .30 * hits.x)) * lit_ + burst * .8;
+      col += hue(id) * note * edge * (.35 + .65 * grit) * 2.3;
+    } else if (kind > 1.5 && kind < 2.5) {
+      float pulse = 1. - smoothstep(.018, .11, abs(fract(far * .24 + chase * .5) - .5));
+      col += hue(fract(.35 + .09 * far)) * (.06 + pulse * (.18 + .48 * hits.y) * (1. - .8 * dusk)) * (.3 + rim);
     }
     col *= mix(.25, 1., shade) * mix(.45, 1., deep);
     if (kind > 4.5 && kind < 5.5) col = mix(hue(.08 + .84 * fract(id * 7.)), vec3(1., .85, .62), .35) * 5.;
     if (kind > 5.5) col = mix(hue(.5), vec3(1.), .6) * 4.5 * look;
     col *= exp(-max(0., dist - 1.5) * .105) * smoothstep(.05, .5, dist);
   }
-  if (!hit && sees < 90.) {
-    vec3 m = normalize(rd * sees - orb.xyz), z = -normalize(orb.xyz), x = normalize(cross(vec3(.0, .02, 1.), z)), y = cross(z, x);
-    col = watching(m, -rd, x, y, z) * exp(-sees * .035) * smoothstep(.0, .5, dot(m, z));
+  if (!hit && sees <= 34.) {
+    vec2 portal = turn(wrung(eye.y + orb.y)) * (rd * sees - orb.xyz).xz;
+    col = beyond(portal) * exp(-sees * .025);
   }
   color = vec4(max(col, 0.), 1.);
 }

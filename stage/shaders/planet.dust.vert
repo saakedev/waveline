@@ -31,7 +31,7 @@ void main() {
   soft = abs(p.z + hangs.z - hangs.w - .40) * 6. * unit;
   dot_(at, grain, soft);
   float life = ago / over;
-  float lit = hard * (1. - hidden(p) * .98) * smoothstep(0., .04, ago) * (1. - smoothstep(.55, 1., life)) * .55;
+  float lit = hard * (1. - hidden(p) * .98) * smoothstep(0., .04, ago) * (1. - smoothstep(.32, .88, life)) * .39;
   float area = grain / (grain + soft);
   tone = hue(.70 + .28 * b) * lit * area * area * 2.6 * (.3 + 1.4 * e * e);
   if (life > 1. || ago > 9.) gl_Position = vec4(2., 2., 2., 1.);

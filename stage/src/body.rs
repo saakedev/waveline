@@ -30,6 +30,17 @@ impl Swing {
         self.speed += ((aim - self.at) * pull * pull - self.speed * 2.0 * rub * pull) * STEP;
         self.at += self.speed * STEP;
     }
+
+    /// Any stretch of time at once, and exactly, for what has no steps of its own. `rub` has to be below 1.
+    pub fn over(&mut self, dt: f64, aim: f64, often: f64, rub: f64) {
+        let pull = std::f64::consts::TAU * often;
+        let swings = pull * (1.0 - rub * rub).sqrt();
+        let (sin, cos) = (swings * dt).sin_cos();
+        let (off, fades) = (self.at - aim, (-rub * pull * dt).exp());
+        let speed = self.speed;
+        self.at = aim + fades * (off * cos + (speed + rub * pull * off) / swings * sin);
+        self.speed = fades * (speed * cos - (rub * pull * speed + pull * pull * off) / swings * sin);
+    }
 }
 
 /// Where something was struck, as a direction from the middle, how many seconds ago, and how hard. A drum strikes wide.
@@ -51,14 +62,14 @@ pub struct Cloud {
 
 /// Notices when a value jumps up, whatever the time between two pictures.
 #[derive(Clone, Copy, Default)]
-struct Edge {
+pub(crate) struct Edge {
     low: f64,
     since: f64,
 }
 
 impl Edge {
     /// How hard, if it did just now.
-    fn rises(&mut self, value: f64, dt: f64) -> Option<f64> {
+    pub(crate) fn rises(&mut self, value: f64, dt: f64) -> Option<f64> {
         self.since += dt;
         // What was struck only fades, so any way up is a new one.
         let up = value > self.low + 0.12 && value > 0.2 && self.since > 0.045;
@@ -94,10 +105,17 @@ pub struct Body {
     way: f64,
     pub waves: [Wave; WAVES],
     pub clouds: [Cloud; CLOUDS],
-    /// Seconds since the last snare went through the rings, and since the last kick did, and how hard they were.
-    pub shaken: [[f64; 2]; 2],
+    /// Seconds since the last snare went through the rings, since the last kick did and since the last drop, and how hard
+    /// they were.
+    pub shaken: [[f64; 2]; 3],
     /// How much of the sound is noise, which roughens the ground.
     pub rough: f64,
+    /// A brief swell of orbiting dust. Held notes do not keep it lit.
+    pub halo: f64,
+    accent: f64,
+    /// How used one is by now to every kind of hit. What comes back all the time is heard less and less, and after a
+    /// pause it is new again.
+    used: [f64; 5],
     edges: [Edge; 5],
     next: [usize; 2],
     count: f64,
@@ -122,8 +140,11 @@ impl Default for Body {
             way: 0.0,
             waves: [Wave { from: [0.0, 1.0, 0.0], ago: LONG_AGO, hard: 0.0, wide: 0.0 }; WAVES],
             clouds: [Cloud { ago: LONG_AGO, hard: 0.0, seed: 0.0 }; CLOUDS],
-            shaken: [[LONG_AGO, 0.0]; 2],
+            shaken: [[LONG_AGO, 0.0]; 3],
             rough: 0.3,
+            halo: 0.0,
+            accent: 0.0,
+            used: [0.0; 5],
             edges: [Edge::default(); 5],
             next: [0; 2],
             count: 0.0,
@@ -147,15 +168,24 @@ impl Body {
             *to = edge.rises(value, dt).filter(|_| frame.signal);
         }
         let [kick, snare, hat, bass, tune] = struck;
+        // The body feels every hit. The light round it only answers what is new.
+        let mut fresh = [0.0; 5];
+        for ((new, used), hard) in fresh.iter_mut().zip(&mut self.used).zip(struck) {
+            *used *= (-dt / 2.2).exp();
+            if let Some(hard) = hard {
+                *new = hard * (1.0 - 0.75 * *used);
+                *used += (1.0 - *used) * 0.45;
+            }
+        }
         if let Some(hard) = kick {
             // The low end is struck, and all of the ground gives way.
             self.strike([0.0, -1.0, 0.0], hard, 1.0);
             self.squash.speed += 2.1 * hard;
             self.place[2].speed += 0.55 * hard;
-            self.shaken[1] = [0.0, hard];
+            self.shaken[1] = [0.0, fresh[0]];
         }
         if let Some(hard) = snare {
-            self.shaken[0] = [0.0, hard];
+            self.shaken[0] = [0.0, fresh[1]];
             self.squash.speed -= 0.7 * hard;
         }
         if let Some(hard) = hat {
@@ -180,15 +210,27 @@ impl Body {
             let belt = (1.0 - up * up).sqrt();
             self.strike([around.cos() * belt, up, around.sin() * belt], hard, 0.0);
         }
-        if frame.drop > self.drop + 0.3 {
+        let fell = frame.drop > self.drop + 0.3;
+        let hit = fresh.iter().zip([0.56, 0.28, 0.0, 0.38, 0.48]).fold(0.0f64, |most, (new, much)| most.max(much * new * new));
+        let heavy = frame.heavy;
+        self.accent = if fell { 0.55 + 0.45 * heavy } else { (self.accent * (-dt / 0.13).exp()).max(hit) };
+        let settle = if self.accent > self.halo { 0.034 } else { 0.15 };
+        toward(&mut self.halo, self.accent, ease(dt, settle));
+        if fell {
+            // What had floated up comes down with its whole weight, and bounces.
+            self.place[1].speed -= 1.9 * heavy;
+            // A kick that comes with it has done part of that already.
+            self.squash.speed += (2.9 * heavy - 2.1 * kick.unwrap_or(0.0)).max(0.0);
             // Thrown out of the well, on another way round than the last time.
             self.way += 2.4;
             let (sin, cos) = self.way.sin_cos();
-            self.orbit[0].speed += 2.5 * cos.signum() * (0.6 + 0.4 * cos.abs());
-            self.orbit[1].speed += 3.4;
-            self.lean[1].speed += 2.2 * sin.signum();
-            self.reach.speed += 5.5;
-            self.spin += 2.4;
+            let far = 0.3 + 0.7 * heavy;
+            self.orbit[0].speed += 2.5 * far * cos.signum() * (0.6 + 0.4 * cos.abs());
+            self.orbit[1].speed += 2.9 * far;
+            self.lean[1].speed += 2.2 * far * sin.signum();
+            self.reach.speed += 5.0 * far;
+            self.spin += 2.4 * far;
+            self.shaken[2] = [0.0, heavy];
         }
         self.drop = frame.drop;
 
@@ -199,7 +241,9 @@ impl Body {
         let turns = 0.10 + quiet * pace * (0.16 + 0.62 * frame.energy + 0.5 * frame.drop);
         // Just before a beat it draws itself in.
         let draws = frame.sure * quiet * 0.02 * ((frame.phase - 0.7).max(0.0) / 0.3).powi(2);
-        let size = 1.0 - 0.17 * frame.tension - draws + 0.03 * frame.energy * quiet;
+        // Bass is what holds it down: without any it floats up, and all of it draws together.
+        let owed = frame.owed * quiet;
+        let size = 1.0 - (0.17 * frame.tension).max(0.08 * owed) - draws + 0.03 * frame.energy * quiet;
         let flat = 0.05 + 0.10 * frame.bass * quiet;
         self.left += dt;
         while self.left >= STEP {
@@ -211,8 +255,8 @@ impl Body {
             self.spin += (turns - self.spin) * ease(STEP, 2.2);
             self.angle += self.spin * STEP;
             self.squash.step(flat + self.spin * self.spin * 0.015, 1.9, 0.2);
-            for place in &mut self.place {
-                place.step(0.0, 0.85, 0.32);
+            for (place, aim) in self.place.iter_mut().zip([0.0, 0.42 * owed, 0.0]) {
+                place.step(aim, 0.85, 0.32);
             }
             // The two ways of leaning push each other, the harder the faster it turns.
             let [a, b] = [self.lean[0].speed, self.lean[1].speed];
@@ -226,7 +270,7 @@ impl Body {
             for orbit in &mut self.orbit {
                 orbit.step(0.0, 0.17, 0.2);
             }
-            self.reach.step(1.0 - 0.16 * frame.tension, 0.45, 0.24);
+            self.reach.step(1.0 - (0.16 * frame.tension).max(0.12 * owed), 0.45, 0.24);
             self.round += (0.22 + 1.5 * self.spin) * STEP;
         }
         self.waves.iter_mut().for_each(|wave| wave.ago = (wave.ago + dt).min(LONG_AGO));
@@ -323,6 +367,78 @@ pub fn rings(wide: usize, high: usize) -> Vec<f32> {
 mod tests {
     use super::*;
     use crate::frame::Hits;
+
+    #[test]
+    fn rings_flare_then_fade_even_while_the_note_is_held() {
+        for fps in [24, 60, 144] {
+            let mut body = Body::default();
+            let mut frame = Frame { signal: true, dt: 1.0 / fps as f64, ..Frame::default() };
+            let mut rise = 0.0f64;
+            for n in 0..2 * fps {
+                if n == fps / 4 {
+                    frame.hits.tune = 1.0;
+                }
+                body.read(&frame);
+                rise = rise.max(body.halo);
+            }
+            assert!(rise > 0.25 && body.halo < 0.01, "{fps} fps: {rise} {}", body.halo);
+            frame.drop = 1.0;
+            for _ in 0..fps / 8 {
+                body.read(&frame);
+            }
+            assert!(body.halo > rise + 0.15);
+        }
+    }
+
+    #[test]
+    fn a_steady_kick_stops_lighting_the_rings_and_a_new_one_lights_them_again() {
+        for fps in [24, 60, 144] {
+            let mut body = Body::default();
+            let mut frame = Frame { signal: true, dt: 1.0 / fps as f64, ..Frame::default() };
+            // The first kick, the last of fifteen, and one after four beats without any.
+            let mut lit = [0.0f64; 3];
+            for n in 0..11 * fps {
+                let t = n as f64 / fps as f64;
+                let beat = (t * 2.0) as usize;
+                frame.hits.low = if (1..16).contains(&beat) || beat >= 20 { (-(t % 0.5) / 0.17).exp() } else { 0.0 };
+                body.read(&frame);
+                if let Some(which) = [1, 15, 20].iter().position(|at| *at == beat) {
+                    lit[which] = lit[which].max(body.halo);
+                }
+            }
+            let [first, steady, again] = lit;
+            assert!(steady < first * 0.6 && again > steady * 1.35, "{fps} fps: {lit:?}");
+        }
+    }
+
+    #[test]
+    fn it_floats_while_the_bass_is_owed_and_lands_as_hard_as_the_drop_is_heavy() {
+        let land = |heavy: f64| {
+            let mut body = Body::default();
+            let mut frame = Frame { signal: true, rest: 0.0, dt: 1.0 / 60.0, heavy, owed: heavy, ..Frame::default() };
+            (0..180).for_each(|_| body.read(&frame));
+            let up = body.place[1].at;
+            (frame.owed, frame.drop) = (0.0, 1.0);
+            let mut low = 0.0f64;
+            (0..60).for_each(|_| {
+                body.read(&frame);
+                low = low.min(body.place[1].at);
+            });
+            (up, low)
+        };
+        let (small, big) = (land(0.4), land(1.0));
+        assert!(small.0 > 0.1 && big.0 > small.0 * 2.0 && big.1 < small.1 * 1.8 && small.1 < 0.0, "{small:?} {big:?}");
+    }
+
+    #[test]
+    fn a_swing_is_the_same_in_one_stretch_and_in_many_steps() {
+        let (mut steps, mut once) = (Swing { at: 0.2, speed: 3.0 }, Swing { at: 0.2, speed: 3.0 });
+        for _ in 0..24 {
+            (0..10).for_each(|_| steps.step(1.0, 0.8, 0.3));
+            once.over(10.0 * STEP, 1.0, 0.8, 0.3);
+            assert!((steps.at - once.at).abs() < 0.03 && (steps.speed - once.speed).abs() < 0.12);
+        }
+    }
 
     /// A song of numbers: kicks, notes and hats, a climb and a drop, and then nothing.
     fn play(pictures: f64, mut look: impl FnMut(f64, &Body)) {

@@ -16,7 +16,7 @@ impl Pace {
     pub const ALL: [(Self, &'static str); 3] = [(Self::Slow, "Slow"), (Self::Steady, "Steady"), (Self::Quick, "Quick")];
 
     /// The shortest and the longest a scene stays, in seconds.
-    fn bounds(self) -> (f64, f64) {
+    pub fn bounds(self) -> (f64, f64) {
         match self {
             Self::Slow => (70.0, 240.0),
             Self::Steady => (40.0, 150.0),

@@ -61,6 +61,12 @@ pub struct Frame {
     pub travel: f64,
     /// Seconds until the next drop, when the song is known well enough to tell. Otherwise never.
     pub ahead: f64,
+    /// The bass a song owes: 0 while it plays the way it usually does, and up to 1 the longer it stays away while the
+    /// rest of the song goes on. Rests that belong to the groove are not counted.
+    pub owed: f64,
+    /// How much was let go in the last drop, 0 to 1. A bass that rested for two beats is not one that was gone for
+    /// sixteen bars, so what falls, bursts or is thrown should do it this hard.
+    pub heavy: f64,
     /// How far the planet lies from where it usually hangs, because it is looked at from somewhere else: right, up and
     /// nearer. See [`crate::camera`].
     pub view: [f64; 3],
@@ -104,6 +110,8 @@ impl Default for Frame {
             chapters: 0,
             travel: 0.0,
             ahead: f64::INFINITY,
+            owed: 0.0,
+            heavy: 1.0,
             view: [0.0; 3],
         }
     }

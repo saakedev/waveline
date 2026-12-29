@@ -38,7 +38,7 @@ void main() {
   vec3 hal = hInner * .12 * vec3(1.45, .42, .10) + hOuter * .095 * vec3(1.55, .26, .06);
   hal += mix(hInner, hOuter, .5) * .03;
 
-  vec3 col = soft + hal;
+  vec3 col = soft + hal * .58;
 
   // Print film tone curve: rich warm midtones, subtle cool toe, creamy shoulder.
   float lum0 = luma(base);
@@ -61,7 +61,7 @@ void main() {
     (noise(gp * .94 + gOff - 17.) - .5) * .78 + gCoarse * .58
   );
   float grainEnv = smoothstep(.025, .18, lum) * (1.2 - .68 * clamp(lum, 0., 1.));
-  col += grain * .22 * grainEnv;
+  col += grain * .115 * grainEnv;
 
   // Rare vertical emulsion scratch & floating gate dust — only visible against light/halation.
   vec2 vpx = uv * size / unit;

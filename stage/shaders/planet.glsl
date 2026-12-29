@@ -1,5 +1,5 @@
 // How the planet lies and where its middle is, worked out in body.rs.
-uniform vec3 stand[3], lies[3]; uniform vec4 hangs, form; uniform vec2 shaken[2];
+uniform vec3 stand[3], lies[3]; uniform vec4 hangs, form; uniform vec2 shaken[3];
 #define FLAT form.x
 #define SIZE form.y
 #define REACH form.z

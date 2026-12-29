@@ -3,6 +3,7 @@ precision highp float;
 
 //: common
 
+uniform float count, here;             // how many strings, and how much of what is behind them may be seen
 uniform vec4 eye;                       // yaw, pitch, distance, roll
 uniform vec4 ways;                      // strung this way, then that way, how far between, how often the pitches turn
 uniform vec4 face0, face1, face2;       // where, how big, how far out
@@ -77,12 +78,12 @@ vec2 lay(float u, float s, float way) {
   if (way < 1.5) { float a = s * 2. * PI, r = .03 + u * 4.; return vec2(cos(a), sin(a)) * r; }
   if (way < 2.5) return vec2((s - .5) * 7.8, (u - .5) * 5.8);
   if (way < 3.5) { float a = u * 2. * PI, r = .06 + s * s * .8 + s * 2.8; a += r * .55; return vec2(cos(a), sin(a)) * r; }
-  float w = mod(u * 440.0 - .5, 2.) < 1. ? 1. : -1.;
+  float w = mod(u * count - .5, 2.) < 1. ? 1. : -1.;
   return turn(w * .62) * vec2((u - .5) * 8.6, (s - .5) * 8.);
 }
 void main() {
   float s = float(gl_VertexID / 2) / 229.0, side = float(gl_VertexID % 2) * 2. - 1.;
-  float n = float(gl_InstanceID), u = (n + .5) / 440.0;
+  float n = float(gl_InstanceID), u = (n + .5) / count;
   float luck = hash1(n + 3.), luck2 = hash1(n * 1.7 + 11.);
   float between = smoothstep(0., 1., clamp(ways.z * 1.6 - luck * .6, 0., 1.));
   vec2 P = mix(lay(u, s, ways.x), lay(u, s, ways.y), between);
@@ -112,7 +113,7 @@ void main() {
 
   // A struck bundle jumps out of the wall.
   float hit = h.y * h.y * (.3 + .7 * step(.6, hash1(floor(u * 40.) + floor(cue + .5) * 7.)));
-  p.z += hit * .34 * sin(s * PI);
+  p.z += hit * .34 * sin(s * PI) + .045 * shape(s, int(mod(n, 2.))) * (1. - rest);
 
   vec3 e = p, q = p + vec3(run, dRun) * .01;
   for (int i = 0; i < 2; i++) {
@@ -151,5 +152,7 @@ void main() {
   float hollow = smoothstep(.0, 1.6, length(vec2(dRun, dOff)));
   col *= 1. - .35 * hollow * (1. - under);
   tone = col * (1. - gone) * min(1., thin * 2.6 / wide) * smoothstep(.05, .45, e.z) * 1.7;
+  // The curtain itself stays in the dark. Only where something pushes it out does light fall on it.
+  tone *= here * (.05 + .95 * max(max(smoothstep(.13, .40, z), min(1., burn)), min(1., free_ * 2.)));
   tone *= pow(min(1., unit / .8), 1.1);
 }

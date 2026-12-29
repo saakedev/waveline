@@ -50,7 +50,7 @@ html:not([data-tabs]) .tabs, html:not([data-computers]) .computers, html:not([da
    three flashes a second, and the page around it has to stay under that as well. */
 #start { position: fixed; inset: 0; overflow: hidden auto; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: none; transition: opacity .5s .5s, visibility .5s .5s; }
 #start[data-gone] { opacity: 0; visibility: hidden; transition-delay: 0s; }
-#start[data-behind] { pointer-events: none; }
+#start[data-behind] { pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .24s, visibility 0s .24s; }
 #start[data-behind] :is(.ways, #links) { opacity: 0; visibility: hidden; transition: opacity .24s, visibility 0s .24s; }
 #start section { position: relative; min-height: 100dvh; padding: 104px var(--edge) max(48px, env(safe-area-inset-bottom)); display: grid; align-items: center; }
 #start::before { content: ''; position: fixed; z-index: 2; inset: 0 0 auto; height: 112px; pointer-events: none; background: linear-gradient(#000 64%, transparent); opacity: 0; transition: opacity .3s; }
@@ -158,18 +158,19 @@ noscript .none { inset: auto 0 6px; font-size: 14px; }
 #start #looks { grid-template-columns: minmax(0, 1fr) minmax(0, 47vw); }
 #looks .orb { width: 21vw; aspect-ratio: 1; margin-left: calc(23vw - var(--edge) - 10.5vw); }
 #looks .part { width: auto; }
-.wear { columns: 3 8.6em; column-gap: 24px; font-size: clamp(19px, 1.2vw, 24px); list-style: none; margin-top: 28px; padding: 0; min-height: 304px; }
+.wear { columns: 3 8.6em; column-gap: 24px; font-size: clamp(19px, 1.2vw, 24px); list-style: none; margin-top: 14px; padding: 0; min-height: 268px; }
 #start .wear li { display: block; break-inside: avoid; } #start .wear li::before { content: none; }
 .look { display: block; width: 100%; padding: 5px 0; font-weight: 540; font-stretch: 106%; letter-spacing: -.015em; color: var(--soft); transition: color .2s; }
+.look.bare { width: fit-content; padding: 9px 19px; border-radius: 24px; border: 1px solid var(--hair); font-size: 17px; min-height: 44px; font-weight: 620; color: var(--white); }
+.look.bare[aria-pressed=true] { background: var(--white); color: var(--ink); }
 .look:hover { color: var(--white); }
 .look[aria-pressed=true] { color: var(--now); font-weight: 680; }
 #looks:not([data-spooky]) [data-of=dark], #looks[data-spooky] [data-of=light] { display: none; }
-.spook { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--hair); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 28px; align-items: center; }
-.spook button { display: flex; align-items: center; gap: 14px; min-height: 44px; font-size: 20px; font-weight: 620; font-stretch: 108%; letter-spacing: -.02em; white-space: nowrap; }
+.spook { margin-top: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--hair); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.spook [role=switch] { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 18px; font-weight: 620; font-stretch: 108%; letter-spacing: -.02em; white-space: nowrap; }
 .spook i { position: relative; width: 52px; height: 30px; border-radius: 15px; background: rgb(255 248 238 / .16); box-shadow: inset 0 0 0 1px var(--hair); transition: background .25s; }
 .spook i::after { content: ''; position: absolute; left: 4px; top: 4px; width: 22px; height: 22px; border-radius: 50%; background: var(--white); transition: translate .25s cubic-bezier(.3, 0, .1, 1), background .25s; }
 .spook [aria-checked=true] i { background: var(--white); } .spook [aria-checked=true] i::after { translate: 22px 0; background: var(--ink); }
-.spook p { font-size: 16px; line-height: 1.45; color: var(--soft); text-wrap: pretty; }
 
 /* The question, and what can be put at the end of it. */
 #start #works { grid-template-columns: minmax(0, 60vw) minmax(0, 1fr); }
@@ -337,7 +338,7 @@ summary { cursor: pointer; color: var(--soft); } details[open] { display: grid; 
   #works .part { grid-row: auto; }
   .wear { columns: 2 7em; column-gap: 16px; margin-top: 18px; min-height: 0; font-size: 18px; }
   .look { padding: 8px 0; }
-  .spook { grid-template-columns: minmax(0, 1fr); }
+  .spook [role=switch] { font-size: 16px; gap: 9px; }
   .asks { font-size: clamp(27px, 8.2vw, 44px); }
   .asks button { min-height: 44px; }
   .answers p { font-size: 18px; }

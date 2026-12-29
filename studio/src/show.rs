@@ -26,6 +26,8 @@ pub struct Settings {
     pub auto: Option<Pace>,
     pub volume: f64,
     pub held: bool,
+    /// Keep the music moving without quick camera turns and plunges.
+    pub gentle: bool,
     /// Somebody has read what a dark room full of this can do.
     pub warned: bool,
     /// The dark side: its scenes and skins, and somebody who may be standing in a dark room.
@@ -109,6 +111,7 @@ impl Default for Settings {
             auto: None,
             volume: 0.8,
             held: false,
+            gentle: false,
             warned: false,
             spooky: false,
             hears: String::new(),
@@ -136,6 +139,7 @@ impl Settings {
             auto: PACES.iter().find(|(_, name)| *name == word("auto")).map(|(pace, _)| *pace),
             volume: part("volume", usual.volume),
             held: yes("held", usual.held),
+            gentle: yes("gentle", usual.gentle),
             warned: yes("warned", usual.warned),
             spooky: yes("spooky", usual.spooky),
             hears: word("hears").to_string(),
@@ -152,7 +156,7 @@ impl Settings {
         json!({
             "scene": self.scene, "light": self.light, "texture": self.texture, "trail": self.trail, "intensity": self.intensity,
             "auto": PACES.iter().find(|(pace, _)| Some(*pace) == self.auto).map_or("", |(_, name)| name),
-            "volume": self.volume, "held": self.held, "warned": self.warned, "spooky": self.spooky, "hears": self.hears,
+            "volume": self.volume, "held": self.held, "gentle": self.gentle, "warned": self.warned, "spooky": self.spooky, "hears": self.hears,
             "own": self.own.write(),
         })
         .to_string()
@@ -326,14 +330,28 @@ impl Show {
     /// The skin that is on, if what is on is one.
     pub fn skin(&self) -> Option<&'static Skin> {
         let now = &self.settings;
+        if (now.light, now.texture, now.trail) == (self.scene().light, "clean", "none") {
+            return Some(&SKINS[0]);
+        }
         SKINS.iter().find(|skin| (skin.light, skin.texture, skin.trail) == (now.light, now.texture, now.trail))
+    }
+
+    /// A second press takes the skin off. Keyboard cycling and the director
+    /// still put on exactly the skin they were asked for.
+    pub fn toggle_skin(&mut self, skin: &Skin) {
+        if self.skin().is_some_and(|worn| worn.id == skin.id) {
+            self.wear(&SKINS[0]);
+        } else {
+            self.wear(skin);
+        }
     }
 
     pub fn wear(&mut self, skin: &Skin) {
         if self.settings.texture != skin.texture {
             self.chosen = 0.0;
         }
-        (self.settings.light, self.settings.texture, self.settings.trail) = (skin.light, skin.texture, skin.trail);
+        let light = if skin.id == "bare" { self.scene().light } else { skin.light };
+        (self.settings.light, self.settings.texture, self.settings.trail) = (light, skin.texture, skin.trail);
     }
 
     pub fn step_skin(&mut self, by: isize) {
@@ -469,6 +487,7 @@ impl Show {
     }
 
     fn tell(&mut self, engine: &mut Engine) {
+        engine.set_gentle(self.settings.gentle);
         let mut now = Told {
             settings: self.wanted(),
             company: self.company(),
@@ -528,6 +547,7 @@ mod tests {
             scene: "strings",
             light: "venom",
             auto: Some(Pace::Quick),
+            gentle: true,
             volume: 0.3,
             warned: true,
             hears: "spotify.exe".into(),
@@ -544,6 +564,24 @@ mod tests {
             assert_eq!(Settings::read(text), Settings::default(), "{text}");
         }
         assert_eq!(Settings::read(r#"{"volume":7,"scene":"melt"}"#), Settings { volume: 1.0, scene: "melt", ..Settings::default() });
+    }
+
+    #[test]
+    fn pressing_the_same_skin_twice_restores_each_scenes_own_light() {
+        let mut show = show();
+        show.set_spooky(true);
+        for scene in &SCENES {
+            show.set_scene(scene.id);
+            for skin in &SKINS[1..] {
+                show.toggle_skin(skin);
+                assert_eq!(show.skin().unwrap().id, skin.id);
+                show.toggle_skin(skin);
+                assert_eq!(show.skin().unwrap().id, "bare");
+                assert_eq!((show.settings.light, show.settings.texture, show.settings.trail), (scene.light, "clean", "none"));
+                assert_eq!(show.settings.scene, scene.id);
+                assert!(show.settings.spooky);
+            }
+        }
     }
 
     #[test]

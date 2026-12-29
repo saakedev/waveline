@@ -598,7 +598,10 @@ impl Page {
         if let Some(skin) = what.strip_prefix("wear ").and_then(skin) {
             self.picked = true;
             app.show.set_scene("planet");
-            return app.show.wear(skin);
+            // Scrolling can put a skin on before the first tap. Toggle the
+            // visible one, including a second tap before the next frame.
+            self.wears = if self.wears.id == skin.id { &SKINS[0] } else { skin };
+            return app.show.wear(self.wears);
         }
         if let Some(show) = what.strip_prefix("show ") {
             let _ = find("#app").set_attribute("data-show", show);
@@ -614,8 +617,7 @@ impl Page {
             let on = !app.show.settings.spooky;
             app.show.set_spooky(on);
             self.haunt(on);
-            // The first of the ones that are there now.
-            return self.press(app, if on { "wear haunted" } else { "wear acid" });
+            return self.press(app, if on { "wear haunted" } else { "wear bare" });
         }
         if let Some(about) = what.strip_prefix("ask ") {
             for part in every("#works [data-about]") {
