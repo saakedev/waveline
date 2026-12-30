@@ -1,7 +1,7 @@
 //! Every key and what it does, in one list: pressing and the help both read it.
 
 use crate::app::{App, Panel, Wish};
-use crate::here::ear::USUAL;
+use crate::here::ear::{can, USUAL};
 use crate::here::CAN;
 use crate::playing::Press;
 use crate::sound::Source;
@@ -65,6 +65,8 @@ impl Shortcut {
             Do::Before => !WEB && CAN.clip && (CAN.stays || self.group != ANYWHERE),
             Do::Small => CAN.small,
             Do::Window => CAN.stays,
+            // Only some browsers share the sound of a tab.
+            Do::Computer => can(&USUAL),
             _ => true,
         }
     }
@@ -145,7 +147,9 @@ impl App {
             Do::Play => match song {
                 Some(song) if song.toggles => self.press(Press::Toggle),
                 _ if self.is_on() => self.leave(),
-                _ => self.listen(USUAL),
+                _ if can(&USUAL) => self.listen(USUAL),
+                _ if self.songs.queue.current().is_some() => self.play_songs(),
+                _ => self.choose(false),
             },
             Do::Next => self.press(Press::Next),
             Do::Previous => self.press(Press::Previous),
@@ -177,7 +181,13 @@ impl App {
                     self.go_dark(None)
                 }
             }
-            Do::Hold => self.show.settings.held = !self.show.settings.held,
+            Do::Hold => {
+                self.show.settings.held = !self.show.settings.held;
+                // Whoever hit it by accident would look for the fault somewhere else.
+                if self.show.settings.held {
+                    self.say("The picture is held still. Press H to let it move.");
+                }
+            }
             Do::Clip => self.toggle_clip(),
             Do::Before => self.save_before(),
             Do::Small => self.wishes.push(Wish::Small),

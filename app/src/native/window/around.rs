@@ -26,8 +26,7 @@ const GAP: f64 = 20.0;
 /// The window as it was before it became the small player.
 #[derive(Clone, Copy)]
 struct Large {
-    at: PhysicalPosition<i32>,
-    size: PhysicalSize<u32>,
+    bounds: [i32; 4],
     maximized: bool,
 }
 
@@ -67,13 +66,13 @@ pub struct Around {
 impl Around {
     /// `hung` says that there was a wallpaper last time. Then it is worth waiting for the desktop, which may not be there yet
     /// right after somebody signed in.
-    pub fn new(clock: Option<Clock>, closed: bool, hung: bool) -> Self {
-        Self {
+    pub fn new(clock: Option<Clock>, closed: bool, hung: bool, home: &mut crate::app::Home) -> Self {
+        let around = Self {
             backdrop: None,
             clock,
             lamps: None,
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-            portable: super::super::update::Watch::new(),
+            portable: super::super::update::Watch::new(&mut home.update_status),
             watch: None,
             newer: None,
             closed,
@@ -86,7 +85,9 @@ impl Around {
             hung,
             said: false,
             next: Instant::now(),
-        }
+        };
+        home.updates = around.can_renew();
+        around
     }
 
     /// Whether this Waveline can put a newer one in its place.
@@ -270,6 +271,16 @@ impl Open {
             }
             Call::Before => self.app.save_before(),
             Call::Quit => self.closing = true,
+            #[cfg(windows)]
+            Call::End => {
+                // An update can finish while the installer asks us to exit. Ignore queued results and do not poll again.
+                self.around.watch = None;
+                self.app.home.updates = false;
+                if let Some(newer) = self.around.newer.take() {
+                    newer.forbid();
+                }
+                self.closing = true;
+            }
             #[cfg(target_os = "linux")]
             Call::Loud(volume) => self.app.loud(f64::from(volume) / 100.0),
             Call::Given(places) => {
@@ -386,7 +397,14 @@ impl Open {
             silent: self.app.is_on().then_some(self.app.silent),
             closed: self.around.closed,
             in_sight: self.in_sight() && !self.app.home.small,
-            busy: self.around.busy || self.app.show.dark || self.clip.is_some() || self.app.songs.queue.current().is_some(),
+            busy: self.around.busy
+                || self.app.show.dark
+                || self.wall.is_some()
+                || self.clip.is_some()
+                || self.before.is_some()
+                || self.app.ask.is_some()
+                || self.app.dropping
+                || self.app.songs.holds_update(),
         }
     }
 
@@ -565,13 +583,19 @@ impl Open {
             #[cfg(target_os = "macos")]
             super::super::mac::window::floats(window, false);
             window.set_min_inner_size(Some(LEAST));
-            // The screen it was on may be gone by now. It moves first, so that how sharp the other screen is does not
-            // change its size afterwards.
             let screens: Vec<_> = window.available_monitors().map(|screen| super::extent(&screen)).collect();
-            let old = [was.at.x, was.at.y, was.size.width as i32, was.size.height as i32];
-            let [x, y, wide, high] = super::back(old, &screens, window.current_monitor().map(|screen| super::extent(&screen)));
-            window.set_outer_position(PhysicalPosition::new(x, y));
-            let _ = window.request_inner_size(PhysicalSize::new(wide as u32, high as u32));
+            let [x, y, wide, high] = super::back(was.bounds, &screens, window.current_monitor().map(|screen| super::extent(&screen)));
+            #[cfg(target_os = "macos")]
+            {
+                // The small player may now be on a screen with a different scale. Keep both requests in points.
+                let _ = window.request_inner_size(LogicalSize::new(wide, high));
+                window.set_outer_position(winit::dpi::LogicalPosition::new(x, y));
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                window.set_outer_position(PhysicalPosition::new(x, y));
+                let _ = window.request_inner_size(PhysicalSize::new(wide as u32, high as u32));
+            }
             window.set_maximized(was.maximized);
             return;
         }
@@ -580,12 +604,16 @@ impl Open {
         let maximized = window.is_maximized();
         window.set_maximized(false);
         let at = window.outer_position().unwrap_or_default();
-        self.around.large = Some(Large { at, size: window.inner_size(), maximized });
+        let full = window.inner_size();
+        let scale = window.scale_factor();
+        let bounds = [at.x, at.y, full.width as i32, full.height as i32];
+        #[cfg(target_os = "macos")]
+        let bounds = super::points(bounds, scale);
+        self.around.large = Some(Large { bounds, maximized });
         self.app.home.small = true;
         self.app.panel = Panel::None;
-        let scale = window.scale_factor();
         let size: PhysicalSize<i32> = SMALL.to_physical(scale);
-        let here = [at.x + self.around.large.map_or(0, |large| large.size.width as i32) / 2, at.y + 40];
+        let here = [at.x + full.width as i32 / 2, at.y + 40];
         let gap = (GAP * scale) as i32;
         let corner = room(here).map(|room| [room[2] - size.width - gap, room[3] - size.height - gap]);
         // Where it was put last, as long as there is still a screen there.

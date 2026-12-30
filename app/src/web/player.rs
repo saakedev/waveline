@@ -5,6 +5,7 @@ use super::crew;
 use super::js::{self, list};
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use studio::survey::Shape;
 use studio::tail::Tail;
@@ -203,16 +204,36 @@ struct Desk {
     ended: bool,
 }
 
+impl Desk {
+    /// Starts the clock if it should run and the browser still waits for somebody to touch the page.
+    fn rouse(&self) {
+        if let Some(speakers) = self.speakers.as_ref().filter(|speakers| self.playing && speakers.context.state() == AudioContextState::Suspended) {
+            let _ = speakers.context.resume();
+        }
+    }
+}
+
 pub struct Player {
     tail: Arc<Mutex<Tail>>,
-    desk: RefCell<Desk>,
+    desk: Rc<RefCell<Desk>>,
 }
 
 impl Player {
     /// What is heard goes into `tail` as it leaves the speakers.
     pub fn new(tail: Arc<Mutex<Tail>>) -> Self {
         let desk = Desk { supply: None, speakers: None, playing: false, volume: 0.8, at: 0, waiting: VecDeque::new(), stops: None, over: false, ended: false };
-        Self { tail, desk: RefCell::new(desk) }
+        let desk = Rc::new(RefCell::new(desk));
+        // Safari only starts the sound inside a press, and a song that was just picked is ready a moment after it. So the
+        // next one starts it, wherever it is.
+        for name in ["pointerup", "keydown"] {
+            let desk = desk.clone();
+            js::on(&js::document(), name, move |_: web_sys::Event| {
+                if let Ok(desk) = desk.try_borrow() {
+                    desk.rouse();
+                }
+            });
+        }
+        Self { tail, desk }
     }
 
     /// Puts another song on, or none.
@@ -318,12 +339,6 @@ impl Player {
     /// The browser has speakers, or plays into nothing; it doesn't say which.
     pub fn mute(&self) -> bool {
         false
-    }
-
-    /// The browser waits for somebody to touch the page before it plays anything.
-    pub fn held(&self) -> bool {
-        let desk = self.desk.borrow();
-        desk.playing && desk.speakers.as_ref().is_some_and(|speakers| speakers.context.state() == AudioContextState::Suspended)
     }
 
     /// As often as possible: hands over what comes next, and passes on what was heard since the last time.

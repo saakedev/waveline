@@ -353,8 +353,7 @@ impl Open {
             app.home.starts = super::install::starts();
         }
         app.home.keys = clock.as_ref().map(|clock| clock.keys).unwrap_or_default();
-        let around = Around::new(clock, quiet, app.show.settings.own.backdrop);
-        app.home.updates = around.can_renew();
+        let around = Around::new(clock, quiet, app.show.settings.own.backdrop, &mut app.home);
         let mut engine = Engine::new(stage, app.reader(), Box::new(crate::app::chance(0x9e37_79b9_7f4a_7c15)));
         engine.set_size(f64::from(size.width), f64::from(size.height));
         let mut glow = egui_glow::EguiGlow::new(events, Arc::new(controls), None, None, true);
@@ -997,9 +996,18 @@ fn under([x, y, wide, _]: [i32; 4], [left, top, width, height]: [i32; 4]) -> boo
     (left..left + width).contains(&(x + wide / 2)) && (top..top + height).contains(&(y + 20))
 }
 
+/// A Mac gives the corner of each screen in that screen's own pixels. Only points form one desktop.
+#[cfg(any(target_os = "macos", test))]
+fn points(bounds: [i32; 4], scale: f64) -> [i32; 4] {
+    bounds.map(|value| (f64::from(value) / scale).round() as i32)
+}
+
 fn extent(screen: &winit::monitor::MonitorHandle) -> [i32; 4] {
     let (at, size) = (screen.position(), screen.size().cast::<i32>());
-    [at.x, at.y, size.width, size.height]
+    let bounds = [at.x, at.y, size.width, size.height];
+    #[cfg(target_os = "macos")]
+    let bounds = points(bounds, screen.scale_factor());
+    bounds
 }
 
 /// Whether the window can be as it was: its top on a screen that is still there, or, where nobody learns where a window
@@ -1028,6 +1036,16 @@ mod tests {
     fn a_driver_that_is_too_old_is_named() {
         assert!(old(1, 1).is_err_and(|why| why.contains("1.1")) && old(2, 1).is_err());
         assert!(old(3, 0).is_ok() && old(4, 1).is_ok());
+    }
+
+    #[test]
+    fn the_large_window_keeps_its_points_across_screens() {
+        let retina = points([0, 0, 3200, 2000], 2.0);
+        let other = points([-1920, 0, 1920, 1200], 1.0);
+        let old = points([-1800, 60, 1280, 900], 1.0);
+        assert_eq!(back(old, &[retina, other], Some(retina)), [-1800, 60, 1280, 900]);
+        assert_eq!(back(old, &[retina], Some(retina)), [160, 50, 1280, 900]);
+        assert_eq!(back(points([80, 100, 2560, 1800], 2.0), &[retina, other], Some(other)), [40, 50, 1280, 900]);
     }
 
     #[test]

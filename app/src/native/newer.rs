@@ -6,7 +6,7 @@
 //! place is what the encrypted connection to GitHub is for.
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
 const PAGE: &str = "https://github.com/saakedev/waveline/releases";
@@ -18,6 +18,8 @@ const ALONE: f64 = 300.0;
 /// Not while everything else is starting, and then twice a day.
 const FIRST: Duration = Duration::from_secs(20);
 const AGAIN: Duration = Duration::from_secs(12 * 60 * 60);
+/// Without an answer: a computer that was just switched on may not be online yet.
+const SOON: Duration = Duration::from_secs(5 * 60);
 
 /// A newer Waveline that is ready to move in.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,7 +108,11 @@ pub fn waiting(folder: &Path) -> Option<PathBuf> {
     (is_newer(version) && web::sum(&std::fs::read(&file).ok()?) == wants).then_some(file)
 }
 
-pub struct Watch(Receiver<Newer>);
+pub struct Watch {
+    ready: Receiver<Newer>,
+    // Dropping the watch wakes the waiting thread and stops further checks.
+    _enabled: Sender<()>,
+}
 
 impl Watch {
     /// `folder` is where the file goes. It is looked after here: what lies there from last time goes away.
@@ -119,27 +125,41 @@ impl Watch {
             None => return None,
         };
         let (tell, told) = channel();
+        let (enabled, stop) = channel();
         std::thread::Builder::new()
             .name("newer".into())
             .spawn(move || {
                 let _ = std::fs::remove_dir_all(&folder);
-                std::thread::sleep(first);
-                loop {
+                let mut wait = first;
+                let mut failures = 0u32;
+                while matches!(stop.recv_timeout(wait), Err(RecvTimeoutError::Timeout)) {
                     match look(&page, &folder) {
                         // Once it is there, there is nothing left to look for until it has moved in.
                         Ok(Some(newer)) => return drop(tell.send(newer)),
-                        Ok(None) => {}
-                        Err(why) => eprintln!("no word about a newer Waveline: {why}"),
+                        Ok(None) => failures = 0,
+                        Err(why) => {
+                            failures = failures.saturating_add(1);
+                            eprintln!("no word about a newer Waveline: {why}");
+                        }
                     }
-                    std::thread::sleep(AGAIN);
+                    wait = pause(failures);
                 }
             })
             .ok()?;
-        Some(Self(told))
+        Some(Self { ready: told, _enabled: enabled })
     }
 
     pub fn ready(&self) -> Option<Newer> {
-        self.0.try_recv().ok()
+        self.ready.try_recv().ok()
+    }
+}
+
+/// How long until it looks again after so many times in a row without an answer: twice as long each time, so that nobody
+/// is asked over and over for something that stays broken.
+pub fn pause(failures: u32) -> Duration {
+    match failures {
+        0 => AGAIN,
+        _ => (SOON * 2u32.pow((failures - 1).min(10))).min(AGAIN),
     }
 }
 
@@ -298,6 +318,24 @@ mod tests {
         assert_eq!((numbers("v1"), numbers("1.2.3")), (Some([1, 0, 0]), Some([1, 2, 3])));
         assert!(["", "v", "vx", "1.2.3.4", "1.-2", "1.2-beta", "latest"].iter().all(|wrong| numbers(wrong).is_none()));
         assert!(is_newer("v999.0") && !is_newer(concat!("v", env!("CARGO_PKG_VERSION"))) && !is_newer("v0.9.9") && !is_newer("releases"));
+    }
+
+    #[test]
+    fn a_computer_that_was_not_online_yet_is_asked_again_soon() {
+        let minutes = |failures| pause(failures).as_secs() / 60;
+        assert_eq!([minutes(0), minutes(1), minutes(2), minutes(3)], [720, 5, 10, 20]);
+        assert!((1..100).all(|failures| pause(failures) <= pause(failures + 1)));
+        assert_eq!(pause(u32::MAX), AGAIN);
+    }
+
+    #[test]
+    fn turning_off_interrupts_the_wait_before_another_check() {
+        let (_tell, ready) = channel();
+        let (enabled, stop) = channel();
+        let watch = Watch { ready, _enabled: enabled };
+        assert_eq!(stop.recv_timeout(Duration::ZERO), Err(RecvTimeoutError::Timeout));
+        drop(watch);
+        assert_eq!(stop.recv_timeout(Duration::ZERO), Err(RecvTimeoutError::Disconnected));
     }
 
     #[cfg(windows)]

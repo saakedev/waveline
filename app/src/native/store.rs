@@ -9,19 +9,23 @@ pub struct Store {
     file: Option<PathBuf>,
     kept: Settings,
     at: Instant,
+    saving: Option<std::thread::JoinHandle<std::io::Result<Settings>>>,
 }
 
 impl Store {
     pub fn new() -> Self {
         let folder = std::env::var_os("WAVELINE_TEST_PROFILE").map(PathBuf::from).or_else(shelf).map(|folder| folder.join("saake.dev").join("Waveline"));
-        let file = folder.map(|folder| folder.join("settings.json"));
+        Self::at(folder.map(|folder| folder.join("settings.json")))
+    }
+
+    fn at(file: Option<PathBuf>) -> Self {
         let text = file.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).unwrap_or_default();
-        Self { file, kept: Settings::read(&text), at: Instant::now() }
+        Self { file, kept: Settings::read(&text), at: Instant::now(), saving: None }
     }
 
     #[cfg(all(test, feature = "rehearsal"))]
     pub fn temporary() -> Self {
-        Self { file: None, kept: Settings::read(""), at: Instant::now() }
+        Self::at(None)
     }
 
     pub fn settings(&self) -> Settings {
@@ -30,13 +34,32 @@ impl Store {
 
     /// Writes down what changed, at most once a second unless it is the last chance.
     pub fn keep(&mut self, settings: &Settings, now: bool) {
+        // Only the last save may wait for a slow disk. Finish an older write before comparing settings,
+        // including when a change was undone while its write was in progress.
+        if !now && self.saving.as_ref().is_some_and(|job| !job.is_finished()) {
+            return;
+        }
+        if let Some(job) = self.saving.take() {
+            if let Ok(Ok(saved)) = job.join() {
+                self.kept = saved;
+            }
+        }
         if *settings == self.kept || (!now && self.at.elapsed() < Duration::from_secs(1)) {
             return;
         }
         self.at = Instant::now();
-        self.kept = settings.clone();
-        let Some(file) = &self.file else { return };
-        write(file, &settings.write());
+        let Some(file) = self.file.clone() else {
+            self.kept.clone_from(settings);
+            return;
+        };
+        let changed = settings.clone();
+        if now {
+            if let Ok(saved) = save(&file, changed) {
+                self.kept = saved;
+            }
+        } else {
+            self.saving = std::thread::Builder::new().name("save settings".into()).spawn(move || save(&file, changed)).ok();
+        }
     }
 
     /// A small file beside the settings.
@@ -57,6 +80,21 @@ fn shelf() -> Option<PathBuf> {
     } else {
         std::env::var_os("APPDATA").map(PathBuf::from)
     }
+}
+
+/// Flush the new settings before replacing the last successful save. The frequently updated queue
+/// uses a separate path and does not wait for this flush.
+fn save(file: &Path, settings: Settings) -> std::io::Result<Settings> {
+    use std::io::Write;
+    let folder = file.parent().ok_or_else(|| std::io::Error::other("missing settings folder"))?;
+    std::fs::create_dir_all(folder)?;
+    let mut next = tempfile::NamedTempFile::new_in(folder)?;
+    next.write_all(settings.write().as_bytes())?;
+    next.as_file().sync_all()?;
+    next.persist(file)?;
+    #[cfg(unix)]
+    let _ = std::fs::File::open(folder).and_then(|dir| dir.sync_all());
+    Ok(settings)
 }
 
 /// A small text that is kept, if there is a place for it.
@@ -107,9 +145,8 @@ fn keep_broken(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
     }
 }
 
-/// Writes a small file as a whole or not at all.
+/// Replace the queue only after writing all its bytes beside it.
 fn write(file: &Path, text: &str) {
-    // Written beside it first, so that losing power halfway leaves the old one.
     let beside = file.with_extension("new");
     let _ = file.parent().map(std::fs::create_dir_all);
     if std::fs::write(&beside, text).is_ok() {
@@ -120,6 +157,48 @@ fn write(file: &Path, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_write_is_retried_even_if_the_settings_did_not_change() {
+        let tmp = tempfile::tempdir().unwrap();
+        let folder = tmp.path().join("profile");
+        let file = folder.join("settings.json");
+        let mut store = Store::at(Some(file.clone()));
+        let before = store.settings();
+        let after = Settings { spooky: !before.spooky, ..before.clone() };
+        std::fs::write(&folder, "cannot create a folder here yet").unwrap();
+        store.keep(&after, true);
+        assert_eq!(store.settings(), before);
+        std::fs::remove_file(&folder).unwrap();
+        store.keep(&after, true);
+        assert_eq!(Store::at(Some(file)).settings(), after);
+    }
+
+    #[test]
+    fn closing_after_an_undo_waits_for_the_older_save() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("settings.json");
+        let mut store = Store::at(Some(file.clone()));
+        let original = store.settings();
+        let changed = Settings { gentle: !original.gentle, ..original.clone() };
+        store.at -= Duration::from_secs(2);
+        store.keep(&changed, false);
+        assert!(store.saving.is_some());
+        store.keep(&original, true);
+        assert!(store.saving.is_none() && file.is_file());
+        assert_eq!(Store::at(Some(file)).settings(), original);
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_failed_rename_leaves_no_partial_copy() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("settings.json");
+        std::fs::create_dir(&file).unwrap();
+        assert!(save(&file, Settings::read("")).is_err());
+        assert!(file.is_dir());
+        assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
+    }
 
     #[test]
     fn a_damaged_queue_is_put_aside_and_not_written_over() {

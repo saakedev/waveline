@@ -26,7 +26,7 @@ Not on Linux yet: listening to one app alone, the living wallpaper, the icon bes
 
 The package manager owns the `.deb` installation. Install newer packages through it. The original v1.6 downloads require a manual upgrade.
 
-New portable archives include a hidden `.waveline-portable` file. Keep it beside `waveline` in a folder under your home directory that only you can write to. With **Settings → Update by itself** on (the default), Waveline checks GitHub after 20 seconds and every 12 hours while open. **Check now** runs the check immediately. This needs `/usr/bin/curl`.
+New portable archives include a hidden `.waveline-portable` file. Keep it beside `waveline` in a folder under your home directory that only you can write to. With **Settings → Update by itself** on (the default), Waveline checks GitHub after 20 seconds and then every 12 hours while open. If the computer is offline, Waveline tries again after 5 minutes, then 10, then 20, doubling the wait up to 12 hours. **Check now** runs the check immediately. This needs `/usr/bin/curl`.
 
 Waveline checks GitHub’s SHA-256 digests and the release’s `SHA256SUMS`. It replaces only the executable, and only for a newer stable portable release. Music keeps playing. The new version runs the next time you open the app. If the new version fails to start, close Waveline and run these commands in its folder to stop further updates and restore the previous version.
 

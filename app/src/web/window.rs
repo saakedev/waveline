@@ -257,7 +257,7 @@ impl Shell {
             sheet,
             context,
             painter,
-            events: vec![],
+            events: touched(),
             held: Modifiers::NONE,
             pads: Pads::new(),
             pace: Pace::default(),
@@ -604,6 +604,17 @@ fn finger(event: &PointerEvent, phase: TouchPhase) -> Option<Event> {
     let pos = pos2(event.client_x() as f32, event.client_y() as f32);
     let id = TouchId(event.pointer_id() as u64);
     (event.pointer_type() == "touch").then_some(Event::Touch { device_id: TouchDeviceId(0), id, phase, pos, force: None })
+}
+
+/// On a phone the lists have to follow the very first finger, and egui only lets them once there has been one.
+fn touched() -> Vec<Event> {
+    let phone = js::window().match_media("(pointer: coarse)").ok().flatten().is_some_and(|query| query.matches());
+    let touch = |phase| Event::Touch { device_id: TouchDeviceId(0), id: TouchId(u64::MAX), phase, pos: Pos2::ZERO, force: None };
+    if phone {
+        vec![touch(TouchPhase::Start), touch(TouchPhase::End)]
+    } else {
+        vec![]
+    }
 }
 
 fn element(event: &web_sys::Event) -> Option<Element> {

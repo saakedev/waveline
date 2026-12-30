@@ -269,6 +269,28 @@ fn a_song_without_drums_still_knocks_on_the_beat() {
 }
 
 #[test]
+fn one_broken_sample_does_not_end_the_hearing() {
+    let song = drums();
+    let hear = |broken: &[(usize, f32)]| {
+        let mut feeler = Feeler::new(RATE as f64);
+        let (mut tail, mut frame) = (Tail::new(feeler.needs() * 4), Frame { dt: 1.0 / 60.0, ..Frame::default() });
+        for picture in 0..60 * 6 {
+            for at in picture * RATE / 60..(picture + 1) * RATE / 60 {
+                let value = broken.iter().find(|(place, _)| *place == at).map_or(song.sound[at] as f32, |(_, value)| *value);
+                tail.push(value, value);
+            }
+            feeler.read(&tail, &mut frame, picture as f64 * 1000.0 / 60.0);
+        }
+        frame
+    };
+    let whole = hear(&[]);
+    let broken = hear(&[(RATE * 2, f32::NAN), (RATE * 2 + 500, f32::INFINITY), (RATE * 2 + 900, f32::MAX)]);
+    assert!((whole.level - broken.level).abs() < 0.05 && whole.level > 0.01, "{} and {}", whole.level, broken.level);
+    let far = whole.spectrum.iter().zip(broken.spectrum).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+    assert!(far < 0.1 && broken.spectrum.iter().all(|value| value.is_finite()), "{far}");
+}
+
+#[test]
 fn it_begins_anew_with_another_song() {
     let mut feeler = Feeler::new(RATE as f64);
     let mut tail = Tail::new(feeler.needs() * 4);

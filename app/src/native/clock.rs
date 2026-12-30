@@ -16,6 +16,9 @@ pub enum Call {
     Small,
     Before,
     Quit,
+    /// The same for another Waveline that installs or removes this one: nothing may move in behind its back.
+    #[cfg(windows)]
+    End,
     Given(Vec<PathBuf>),
     /// How loud its own songs are, of a hundred, as the desktop sets it.
     #[cfg(target_os = "linux")]
@@ -336,7 +339,7 @@ mod platform {
                         call(if places.is_empty() { Call::Up } else { Call::Given(places) });
                     }
                     if letter.dwData == END {
-                        call(Call::Quit);
+                        call(Call::End);
                     }
                     return LRESULT(1);
                 }

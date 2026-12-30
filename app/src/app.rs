@@ -9,7 +9,7 @@ use crate::here::told::Told;
 use crate::playing::{Cover, Press, Song};
 use crate::songs::Songs;
 use crate::sound::{Device, Player, Source, State, Trouble, RATE};
-use crate::COMPUTER;
+use crate::{COMPUTER, MAC};
 use stage::camera::Camera;
 use stage::lights::Stops;
 use stage::skins::Skin;
@@ -216,6 +216,7 @@ pub struct App {
     pub note: Option<Note>,
     /// The scene that was chosen and is not on yet, and since when.
     coming: Option<(&'static str, Instant)>,
+    holds: bool,
     pub wishes: Vec<Wish>,
     pub clip: Option<Clipping>,
     pub home: Home,
@@ -262,6 +263,7 @@ impl App {
             ask: None,
             note: None,
             coming: None,
+            holds: false,
             wishes: vec![],
             clip: None,
             home: Home::default(),
@@ -540,6 +542,8 @@ impl App {
         };
         let waits = self.ear.state() == State::Waiting;
         let detail = match source {
+            _ if self.ear.state() == State::Asked && MAC => "If your Mac asks, let Waveline listen and it lights up.".to_string(),
+            _ if self.ear.state() == State::Asked => "One moment.".to_string(),
             Source::App(program) if waits => format!("{} isn’t open yet. Open it, press play and it lights up.", self.called(program)),
             Source::Microphone if waits => "No microphone was found. Connect one and it carries on.".to_string(),
             Source::Device(device) if waits => format!("{} isn’t plugged in. Connect it and it carries on.", device.parts().0),
@@ -651,14 +655,22 @@ impl App {
     /// A scene that takes its time says so, for as long as it does. Nobody has to wonder whether a key was heard.
     fn wait(&mut self) {
         let Some(scene) = self.show.coming() else { return self.coming = None };
-        let since = match self.coming {
-            Some((id, since)) if id == scene.id => since,
-            _ => Instant::now(),
-        };
+        let since = self.coming.filter(|(id, _)| *id == scene.id).map(|(_, since)| since).unwrap_or_else(|| {
+            self.holds = false;
+            Instant::now()
+        });
         self.coming = Some((scene.id, since));
+        let late = since.elapsed() > Duration::from_millis(700);
+        if late && self.show.settings.held {
+            // It can't come before the picture moves again. Said once, so that the picture is not covered for as long.
+            if !std::mem::replace(&mut self.holds, true) {
+                self.say(format!("The picture is held still. Press H and {} comes on.", scene.name));
+            }
+            return;
+        }
         let said = format!("{} is getting ready.", scene.name);
         let free = self.note.as_ref().is_none_or(|note| note.offer.is_none() && note.text.ends_with("is getting ready."));
-        if since.elapsed() > Duration::from_millis(700) && free {
+        if late && free {
             self.note = Some(Note { text: said, until: Instant::now() + Duration::from_millis(600), offer: None });
         }
     }

@@ -92,6 +92,8 @@ pub enum Way {
 pub enum State {
     #[default]
     Off,
+    /// Asked for just now. A Mac may be asking whether it is allowed.
+    Asked,
     /// Asked for, and not there yet: the app is closed, or nothing is plugged in.
     Waiting,
     Hearing,

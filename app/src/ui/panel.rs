@@ -466,9 +466,6 @@ fn home(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
                 app.home.check_now |= check.clicked();
                 to = check.rect.bottom();
             }
-            if !app.home.update_status.is_empty() {
-                to = text(ui, pos2(left, to + 8.0), from.width(), SMALL, SOFT, &app.home.update_status);
-            }
         }
         #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
         if let Some(version) = app.home.newer.clone() {
@@ -480,6 +477,11 @@ fn home(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
             to = below;
         }
         end = Some(to);
+    }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if !app.home.update_status.is_empty() {
+        let gap = if app.home.updates { 8.0 } else { 24.0 };
+        end = Some(text(ui, pos2(left, below(end, gap)), from.width(), SMALL, SOFT, &app.home.update_status));
     }
     // With nothing here, what comes after it begins at the top.
     end.unwrap_or(from.top() - 26.0)

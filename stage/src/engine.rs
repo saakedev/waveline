@@ -451,12 +451,7 @@ impl Engine {
         self.kit.seen.replace(None);
         let gl = &self.kit.gl;
         self.kit.scene = Some(Target::new(gl, w, h, Kind::Hdr));
-        let mut glow = vec![];
-        let (mut gw, mut gh) = (w, h);
-        while glow.len() < 7 && gw.min(gh) > 8.0 {
-            (gw, gh) = (gw / 2.0, gh / 2.0);
-            glow.push(Target::new(gl, gw, gh, Kind::Hdr));
-        }
+        let glow = rings(size).into_iter().map(|[w, h]| Target::new(gl, w, h, Kind::Hdr)).collect();
         self.rooms = Some(Rooms {
             before: Target::new(gl, w, h, Kind::Hdr),
             flat: Target::new(gl, w, h, Kind::Plain),
@@ -805,5 +800,26 @@ impl Engine {
         if self.guarded {
             limit.show(rooms.shown.texture, now, to_screen);
         }
+    }
+}
+
+/// How large the rings of the glow are, each half as wide as the one before it. There is always one, also in a window
+/// that is minimized and has no size.
+fn rings(size: [f64; 2]) -> Vec<[f64; 2]> {
+    let half = |[width, height]: [f64; 2]| [width / 2.0, height / 2.0];
+    let more = |last: &[f64; 2]| (last[0].min(last[1]) > 8.0).then(|| half(*last));
+    std::iter::successors(Some(half(size)), more).take(7).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rings;
+
+    #[test]
+    fn the_smallest_window_glows_too() {
+        assert_eq!(rings([2.0, 2.0]), [[1.0, 1.0]]);
+        assert_eq!(rings([1920.0, 8.0]), [[960.0, 4.0]]);
+        assert_eq!(rings([64.0, 40.0]), [[32.0, 20.0], [16.0, 10.0], [8.0, 5.0]]);
+        assert_eq!(rings([2560.0, 1440.0]).len(), 7);
     }
 }

@@ -21,40 +21,58 @@ pub type Place = PathBuf;
 pub struct Crew {
     sender: Sender<Coming>,
     inbox: Receiver<Coming>,
+    searches: usize,
 }
 
 impl Crew {
     pub fn new() -> Self {
         let (sender, inbox) = channel();
-        Self { sender, inbox }
+        Self { sender, inbox, searches: 0 }
     }
 
-    fn work(&self, name: &str, work: impl FnOnce() -> Coming + Send + 'static) {
+    fn work(&self, name: &str, work: impl FnOnce() -> Coming + Send + 'static) -> bool {
         let sender = self.sender.clone();
-        let _ = std::thread::Builder::new().name(name.into()).spawn(move || {
-            let _ = sender.send(work());
-        });
+        std::thread::Builder::new()
+            .name(name.into())
+            .spawn(move || {
+                let _ = sender.send(work());
+            })
+            .is_ok()
     }
 
     /// What has been finished since the last time, one after another.
-    pub fn done(&self) -> Option<Coming> {
-        self.inbox.try_recv().ok()
+    pub fn done(&mut self) -> Option<Coming> {
+        let result = self.inbox.try_recv().ok()?;
+        if matches!(result, Coming::Found(_)) {
+            self.searches = self.searches.saturating_sub(1);
+        }
+        Some(result)
     }
 
-    pub fn find(&self, places: Vec<Place>, play: bool) {
-        self.work("find", move || {
-            let (mut songs, mut found, mut seen) = (vec![], Found { play, ..Found::default() }, HashSet::new());
-            for place in &places {
-                gather(place, 0, &mut songs, &mut found.others, &mut seen);
-            }
-            for path in songs {
-                match read(&path) {
-                    Some(track) => found.songs.push(track),
-                    None => found.broken.push(path.to_string_lossy().into_owned()),
+    /// Include results still in the inbox. Restarting now would lose the files just opened.
+    pub fn finding(&self) -> bool {
+        self.searches > 0
+    }
+
+    pub fn find(&mut self, places: Vec<Place>, play: bool) {
+        if self.work("find", move || {
+            let result = careful(|| {
+                let (mut songs, mut found, mut seen) = (vec![], Found { play, ..Found::default() }, HashSet::new());
+                for place in &places {
+                    gather(place, 0, &mut songs, &mut found.others, &mut seen);
                 }
-            }
-            Coming::Found(found)
-        });
+                for path in songs {
+                    match read(&path) {
+                        Some(track) => found.songs.push(track),
+                        None => found.broken.push(path.to_string_lossy().into_owned()),
+                    }
+                }
+                found
+            });
+            Coming::Found(result.unwrap_or_default())
+        }) {
+            self.searches += 1;
+        }
     }
 
     pub fn open(&self, id: u64, kind: Kind) {
@@ -99,7 +117,8 @@ fn gather(place: &Path, depth: usize, songs: &mut Vec<PathBuf>, others: &mut usi
 
 /// What a song is called and how long it is, or nothing when it can't be opened.
 fn read(path: &Path) -> Option<Track> {
-    let words = path.to_string_lossy().into_owned();
+    // The queue keeps places as text. A name that is none could be added and never opened again.
+    let words = path.to_str()?.to_string();
     careful(|| Some(Reel::open(File::open(path).ok()?, &words).ok()?.about().track(words))).flatten()
 }
 
@@ -124,6 +143,21 @@ mod tests {
         let _ = std::fs::remove_dir_all(folder);
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_name_that_is_no_text_is_not_added() {
+        use std::os::unix::ffi::OsStrExt;
+        let folder = std::env::temp_dir().join(format!("waveline-names-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder to test with");
+        let (song, plain) = (folder.join(std::ffi::OsStr::from_bytes(b"\xff.mp3")), folder.join("a.mp3"));
+        for place in [&song, &plain] {
+            std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../studio/tests/songs/steps.mp3"), place).expect("a song to test with");
+        }
+        let found = (read(&song).is_some(), read(&plain).is_some());
+        let _ = std::fs::remove_dir_all(folder);
+        assert_eq!(found, (false, true));
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_link_back_is_followed_once() {
@@ -145,5 +179,27 @@ mod tests {
         let track = read(&folder.join("steps.mp3")).expect("a song");
         assert_eq!((track.title.as_str(), track.artist.as_str(), track.seconds.round()), ("Señal", "Tester", 5.0));
         assert_eq!(read(&folder.join("steps.aac")).expect("a song").title, "steps");
+    }
+}
+
+#[cfg(test)]
+mod search_tests {
+    use super::*;
+
+    #[test]
+    fn a_restart_waits_until_all_the_search_results_are_used() {
+        let mut crew = Crew::new();
+        assert!(!crew.finding());
+        crew.find(vec![], false);
+        crew.find(vec![], true);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        for more in [true, false] {
+            assert!(crew.finding());
+            while crew.done().is_none() {
+                assert!(std::time::Instant::now() < until);
+                std::thread::yield_now();
+            }
+            assert_eq!(crew.finding(), more);
+        }
     }
 }

@@ -3,7 +3,7 @@
 //! nobody else hears a difference. The Mac asks whoever sits at it the first time, and remembers the answer.
 
 use super::super::mac::ring::Ring;
-use super::{Hearer, Player, Source, State};
+use super::{again, Hearer, Player, Source, State};
 use crate::sound::{Device, Trouble, Way};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool};
@@ -82,6 +82,7 @@ pub fn unasked(source: &Source) -> bool {
 
 /// Listens until nobody wants it any more, and moves along: headphones in, speakers off, the app closed and opened.
 pub fn follow(source: &Source, hearer: &Hearer) {
+    let (mut heard, mut wrong) = (false, None);
     while (hearer.wanted)() {
         // SAFETY: everything it makes is its own, and is let go when it goes.
         let trouble = match unsafe { Tap::open(source) } {
@@ -89,16 +90,21 @@ pub fn follow(source: &Source, hearer: &Hearer) {
                 if (hearer.wanted)() {
                     (hearer.tell)(State::Hearing);
                 }
+                (heard, wrong) = (true, None);
                 tap.run(hearer)
             }
             // Not there yet: the app is closed, or nothing is plugged in.
             Err(trouble) => trouble,
         };
-        if let Some(trouble) = trouble.filter(|_| (hearer.wanted)()) {
-            #[cfg(feature = "rehearsal")]
-            println!("may not hear {source:?}: {trouble:?}");
-            *TROUBLE.lock().unwrap_or_else(PoisonError::into_inner) = Some((source.clone(), trouble));
-            return;
+        match trouble.filter(|_| (hearer.wanted)()) {
+            Some(trouble) if !again(trouble, heard, wrong.get_or_insert_with(Instant::now).elapsed()) => {
+                #[cfg(feature = "rehearsal")]
+                println!("may not hear {source:?}: {trouble:?}");
+                *TROUBLE.lock().unwrap_or_else(PoisonError::into_inner) = Some((source.clone(), trouble));
+                return;
+            }
+            Some(_) => {}
+            None => wrong = None,
         }
         if (hearer.wanted)() {
             (hearer.tell)(State::Waiting);
