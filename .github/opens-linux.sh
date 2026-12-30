@@ -28,10 +28,14 @@ python3 - "$seen/kick.wav" << 'END'
 import math, struct, sys, wave
 with wave.open(sys.argv[1], "wb") as song:
     song.setnchannels(2); song.setsampwidth(2); song.setframerate(48000)
-    for i in range(48000 * 60):
-        t = i / 48000 % .5
+    # Each half-second is identical. Build a single kick and repeat its stereo frames.
+    kick = bytearray()
+    for i in range(24000):
+        t = i / 48000
         value = int(26000 * math.sin(2 * math.pi * (48 * t + 2.2 * (1 - math.exp(-t / .018)))) * math.exp(-t / .11))
-        song.writeframesraw(struct.pack("<hh", value, value))
+        kick.extend(struct.pack("<hh", value, value))
+    for _ in range(120):
+        song.writeframesraw(kick)
 END
 
 lit() { # a picture, and how bright it has to be on the whole, of 255
