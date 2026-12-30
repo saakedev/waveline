@@ -55,6 +55,10 @@ html:not([data-tabs]) .tabs, html:not([data-computers]) .computers, html:not([da
 #start section { position: relative; min-height: 100dvh; padding: 104px var(--edge) max(48px, env(safe-area-inset-bottom)); display: grid; align-items: center; }
 #start::before { content: ''; position: fixed; z-index: 2; inset: 0 0 auto; height: 112px; pointer-events: none; background: linear-gradient(#000 64%, transparent); opacity: 0; transition: opacity .3s; }
 #start[data-down]::before { opacity: 1; }
+/* The name is drawn, and further down the page this is what makes it lead back up. */
+.home { position: fixed; z-index: 3; left: var(--edge); top: 11px; width: 178px; height: 54px; border-radius: 16px; display: none; }
+#start[data-down] .home { display: block; }
+#start[data-behind] .home { visibility: hidden; }
 #links { position: fixed; z-index: 3; top: 18px; right: calc(var(--edge) + 48px); display: flex; gap: 8px; transition: opacity .24s .5s, visibility 0s .5s; }
 #links .chip { min-height: 40px; border-radius: 20px; padding: 0 16px; gap: 9px; font-weight: 560; background: rgb(24 22 21 / .82); }
 #links .chip:hover { background: rgb(52 48 45 / .9); }

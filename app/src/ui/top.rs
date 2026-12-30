@@ -1,13 +1,13 @@
 //! The top of the window: the mark, the name, and the buttons that move and close it. There is no title bar.
 
-use super::parts::{chip, press_on, put, ring, round, size_of, warmth};
+use super::parts::{chip, hint, press, press_on, put, ring, round, size_of, warmth};
 use super::{edge_of, Face};
 use crate::app::{App, Panel, Wish};
 use crate::icons::Icon;
 use crate::theme::{film, mix_light, voice, BODY, LABEL, SOFT, WHITE};
 use crate::{MAC, WEB};
 use egui::epaint::{ColorMode, PathStroke, StrokeKind};
-use egui::{pos2, vec2, Align2, Color32, Pos2, Rect, Sense, Shape, Ui, Vec2, ViewportCommand};
+use egui::{pos2, vec2, Align2, Color32, PointerButton, Pos2, Rect, Sense, Shape, Ui, Vec2, ViewportCommand};
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
@@ -84,8 +84,18 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect) {
     let own = !WEB && !MAC;
     // Where the buttons of the window stand on the right, the narrowest window has no room for the name beside
     // Settings. The mark stays.
+    let mut name = mark;
     if !own || screen.width() >= 420.0 {
-        put(ui, pos2(mark.right() + 10.0, LINE), Align2::LEFT_CENTER, voice(25.0, 640.0, 112.0, -0.02).job("Waveline", WHITE));
+        name = mark.union(put(ui, pos2(mark.right() + 10.0, LINE), Align2::LEFT_CENTER, voice(25.0, 640.0, 112.0, -0.02).job("Waveline", WHITE)));
+    }
+    // The name leads back to the start, as it does on every other page. While nobody sees it, a tap only brings it back.
+    if WEB && app.is_on() {
+        let response = press(ui, name, "home", "Main menu");
+        ring(ui, &response, 16.0);
+        hint(ui, &response, "Main menu");
+        if response.clicked() && (face.awake() > 0.5 || !response.clicked_by(PointerButton::Primary)) {
+            app.wishes.push(Wish::Home);
+        }
     }
 
     let mut x = screen.right();
@@ -95,7 +105,7 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect) {
     }
     for (icon, name) in buttons.into_iter().filter(|_| own) {
         let area = Rect::from_min_size(pos2(x - 46.0, screen.top()), vec2(46.0, 38.0));
-        let response = super::parts::press(ui, area, name, name);
+        let response = press(ui, area, name, name);
         let warm = warmth(ui, &response);
         let behind = if icon == Icon::Close { Color32::from_rgb(196, 43, 28).gamma_multiply(warm) } else { film(0.1 * warm) };
         ui.painter().rect_filled(area, 0.0, behind);

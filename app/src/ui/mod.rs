@@ -101,7 +101,6 @@ impl Face {
     }
 
     /// How much of the picture belongs to the controls, 0 to 1. The buttons a Mac puts on a window fade with them.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn awake(&self) -> f32 {
         self.awake
     }

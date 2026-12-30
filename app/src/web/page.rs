@@ -23,6 +23,9 @@ const HUB: &str = "https://api.github.com/repos/saakedev/waveline";
 /// What the large button says when there is no song of one's own.
 const PLAY: &str = "Play a song";
 
+/// What the browser's history calls the step onto something that is on.
+const DEEP: &str = "on";
+
 /// How long the song that comes with the page plays before it says that anything else could, too.
 const YOURS: Duration = Duration::from_secs(22);
 
@@ -269,6 +272,18 @@ impl Letters {
     }
 }
 
+/// Something is on, or the start is back: a step onwards in the browser's history, or the one back again.
+fn step(shown: bool, first: bool) {
+    let Ok(history) = js::window().history() else { return };
+    let _ = match (shown, Page::deep()) {
+        (false, false) => history.push_state(&DEEP.into(), ""),
+        // Loaded again while something was on. There is nothing to go back from any more.
+        (true, true) if first => history.replace_state(&JsValue::NULL, ""),
+        (true, true) => history.back(),
+        _ => Ok(()),
+    };
+}
+
 /// Whoever follows a link in Instagram or TikTok gets a small browser of theirs, with no address bar to allow anything in.
 fn inside_an_app() -> bool {
     let name = js::window().navigator().user_agent().unwrap_or_default();
@@ -343,10 +358,25 @@ impl Page {
         self.music.open(app);
     }
 
+    /// Whether what is on is a step of its own in the browser's history, so that Back leads to the start.
+    pub fn deep() -> bool {
+        js::window().history().and_then(|history| history.state()).is_ok_and(|state| state == DEEP)
+    }
+
+    /// Back to the top of the start.
+    pub fn home(&self, app: &mut App) {
+        app.panel = Panel::None;
+        app.ask = None;
+        app.leave();
+        self.start.set_scroll_top(0);
+    }
+
     /// Once a picture.
     pub fn show(&mut self, app: &mut App, now: Color32) {
         let shown = !app.is_on() && !app.show.dark;
-        if self.shown.replace(shown) != Some(shown) {
+        let was = self.shown.replace(shown);
+        if was != Some(shown) {
+            step(shown, was.is_none());
             mark(&self.start, "data-gone", !shown);
             mark(&self.start, "inert", !shown);
             if !shown {

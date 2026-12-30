@@ -123,6 +123,8 @@ pub enum Wish {
     Clip,
     /// What Spotify has, on the page.
     Music,
+    /// Back to the start, from the name at the top.
+    Home,
     /// Turns the window into a small one that stays on top, or back.
     Small,
     /// Saves what has just been on.
