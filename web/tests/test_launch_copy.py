@@ -25,10 +25,12 @@ class LaunchCopy(unittest.TestCase):
     def test_warning_before_play(self):
         tags = [attrs for _, attrs in Home().tags]
         play = next(attrs for attrs in tags if attrs.get("data-do") == "play")
-        warning = next(attrs for attrs in tags if attrs.get("id") == play["aria-describedby"])
+        self.assertEqual(play.get("aria-describedby"), "flash-warning")
+        warning = next(attrs for attrs in tags if attrs.get("id") == "flash-warning")
         self.assertLess(tags.index(warning), tags.index(play))
         self.assertNotIn("hidden", warning)
         self.assertIn('id="flash-warning">The visualizer contains flashing lights.', (WEB / "page/index.html").read_text())
+        self.assertNotIn(".pitch p:not(#trouble) { display: none", (WEB / "page/style.css").read_text())
 
     def test_link_previews(self):
         meta = {a.get("property", a.get("name")): a.get("content") for tag, a in Home().tags if tag == "meta"}
