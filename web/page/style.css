@@ -89,13 +89,8 @@ h1 { font-size: min(8.05vw, 19vh); font-weight: 560; font-stretch: 118%; line-he
 /* Each letter stretches up with its own pitch and keeps its place. */
 h1 span { display: inline-block; white-space: nowrap; }
 h1 i { display: inline-block; font-style: normal; transform-origin: 50% 78%; will-change: transform; }
-/* The planet can be played. It says so until somebody does. */
+/* The planet can be played. */
 #start[data-near] { cursor: pointer; }
-#touch { position: absolute; right: 13vw; top: 47%; display: flex; align-items: center; gap: 11px; padding: 11px 18px 11px 16px; border-radius: 22px; background: rgb(12 11 11 / .78); box-shadow: inset 0 0 0 1px var(--hair); font-size: 15px; font-weight: 560; color: var(--white); pointer-events: none; transition: opacity .6s; }
-#touch i { position: relative; width: 11px; height: 11px; border-radius: 50%; background: var(--now); }
-#touch i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--now); animation: calls 2.6s infinite cubic-bezier(.2, .6, .3, 1); }
-@keyframes calls { from { opacity: 1; scale: 1; } 70%, to { opacity: 0; scale: 2.700; } }
-#start:is([data-played], [data-behind]) #touch { opacity: 0; }
 
 /* After the song of this page: what about yours? */
 #yours { position: fixed; z-index: 2; left: 50%; top: 24px; translate: -50% -24px; width: max-content; max-width: calc(100vw - 24px); padding: 18px 62px 20px 24px; border-radius: 26px; background: rgb(14 13 13 / .92); box-shadow: inset 0 0 0 1px var(--hair), 0 0 120px -30px var(--now); opacity: 0; visibility: hidden; transition: opacity .5s, translate .7s cubic-bezier(.2, .8, .2, 1), visibility .5s; }
@@ -315,7 +310,6 @@ summary { cursor: pointer; color: var(--soft); } details[open] { display: grid; 
   .pitch p { font-size: 17px; max-width: none; }
   .way { flex: 1 1 100%; min-height: 62px; padding: 10px 20px 10px 16px; }
   .wide, #links .get { display: none !important; }
-  #touch { display: none; }
   #start #ground h2 { font-size: clamp(42px, 13vw, 80px); }
   .try .big { flex: 1 1 auto; justify-content: center; }
   .part, #ground .part, #app .part { width: 100%; max-width: none; }
@@ -364,7 +358,6 @@ summary { cursor: pointer; color: var(--soft); } details[open] { display: grid; 
   .way { min-height: 58px; padding-block: 8px; }
   .things { margin-top: 14px; min-height: 0; } .thing button { padding: 8px 0; font-size: 17px; }
   .wear { min-height: 0; margin-top: 16px; font-size: 17px; } .look { padding: 3px 0; }
-  #touch { display: none; }
 }
 /* A small phone keeps the planet whole as well. */
 @media (max-height: 700px) and (max-width: 820px) { h1 { font-size: min(14.5vw, 11vh); } .way { min-height: 54px; } .pitch p:not(#trouble):not(#flash-warning) { display: none; } }
@@ -376,13 +369,11 @@ summary { cursor: pointer; color: var(--soft); } details[open] { display: grid; 
 /* The name, until the program is here to draw it. */
 .name { position: fixed; z-index: 3; left: calc(var(--edge) + 2px); top: 16px; display: flex; align-items: center; gap: 15px; font-size: 25px; font-weight: 640; font-stretch: 112%; letter-spacing: -.02em; pointer-events: none; }
 [data-read]:not([data-broken]) .name { display: none; }
-[data-broken] #touch { display: none; }
 #trouble { margin-top: 10px; }
 [data-broken] .window { background: #000 url(./skins/bare.webp) center / cover; }
 /* The planet is what this is about, so it moves and flies for everybody, and the window it is in goes along. Nothing else slides or grows. */
 @media (prefers-reduced-motion: reduce) {
   .way, .big, #yours, .spook i::after { transition: none; }
-  #touch i::after { animation: none; }
   .saake-credit svg { animation-duration: 24s; }
   :is(.way, .big):hover { scale: none !important; }
 }
