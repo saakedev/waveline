@@ -42,8 +42,30 @@ struct Opening {
     onward: bool,
 }
 
+/// Both the player and the controls edit the queue, including its repeat setting.
+/// Remember any mutable access so a quiet two seconds need no new copy of the library.
+pub struct SavedQueue {
+    queue: Queue,
+    needs_check: bool,
+}
+
+impl std::ops::Deref for SavedQueue {
+    type Target = Queue;
+
+    fn deref(&self) -> &Queue {
+        &self.queue
+    }
+}
+
+impl std::ops::DerefMut for SavedQueue {
+    fn deref_mut(&mut self) -> &mut Queue {
+        self.needs_check = true;
+        &mut self.queue
+    }
+}
+
 pub struct Songs {
-    pub queue: Queue,
+    pub queue: SavedQueue,
     pub player: Player,
     crew: Crew,
     covers: HashMap<u64, Option<Arc<Cover>>>,
@@ -63,6 +85,7 @@ impl Songs {
         let mut queue = Queue::new(chance);
         let restored = paper.read(|text| queue.read(text));
         let written = queue.write();
+        let queue = SavedQueue { queue, needs_check: false };
         let (covers, looked) = (HashMap::new(), Instant::now());
         let mut songs =
             Self { queue, player: Player::new(tail), crew: Crew::new(), covers, looking: 0, loaded: None, opening: None, failures: 0, paper, written, looked };
@@ -354,6 +377,10 @@ impl Songs {
             return;
         }
         self.looked = Instant::now();
+        if !now && !self.queue.needs_check {
+            return;
+        }
+        self.queue.needs_check = false;
         let text = self.queue.write();
         if text != self.written {
             self.paper.write(&text);
@@ -399,6 +426,30 @@ mod tests {
         songs.queue.add(vec![Track { kind: Kind::File("mine.wav".into()), ..first.clone() }]);
         assert_eq!(songs.queue.current(), Some(&first));
         assert!(songs.holds_update());
+    }
+
+    #[test]
+    fn checking_the_queue_waits_for_an_edit_but_closing_never_waits() {
+        let mut songs = Songs::new(Arc::new(Mutex::new(Tail::new(64))), Paper::none(), Box::new(|| 0.5));
+        // A first visit adds demos after the empty queue was read.
+        assert_ne!(songs.written, songs.queue.write());
+        songs.keep(true);
+        let id = songs.queue.current().unwrap().id;
+        assert_eq!(songs.written, songs.queue.write());
+        assert!(!songs.queue.needs_check);
+
+        songs.queue.learn(id, |track| track.seconds += 1.0);
+        songs.keep(false);
+        assert_ne!(songs.written, songs.queue.write());
+        songs.looked -= Duration::from_secs(2);
+        songs.keep(false);
+        assert_eq!(songs.written, songs.queue.write());
+        assert!(!songs.queue.needs_check);
+
+        songs.step_repeat();
+        assert!(songs.queue.needs_check);
+        songs.keep(true);
+        assert_eq!(songs.written, songs.queue.write());
     }
 
     #[test]

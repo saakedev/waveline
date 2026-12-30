@@ -540,6 +540,7 @@ impl Shell {
                 }
                 Wish::Clip => self.film(),
                 Wish::Music => self.page.open_music(&mut self.app),
+                Wish::Home => self.page.home(&mut self.app),
                 // A page has no place on a computer but its own.
                 Wish::Small | Wish::Before | Wish::Starts(_) | Wish::Renew | Wish::Close | Wish::Bar => {}
             }
@@ -719,6 +720,14 @@ fn listen() {
                 (true, false) if shell.app.is_own() => 200,
                 _ => 0,
             });
+        });
+    });
+    // Back from a song is back to the start, and not off the page.
+    js::on(&window, "popstate", |_: web_sys::Event| {
+        with(|shell| {
+            if !Page::deep() && (shell.app.is_on() || shell.app.show.dark) {
+                shell.page.home(&mut shell.app);
+            }
         });
     });
     js::on(&window, "pagehide", |_: web_sys::Event| with(|shell| shell.app.close_book()));

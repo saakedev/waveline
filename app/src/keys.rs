@@ -204,6 +204,9 @@ impl App {
                     self.wishes.push(Wish::Small);
                 } else if self.panel != Panel::None {
                     self.panel = Panel::None;
+                } else if WEB && self.is_own() {
+                    // The browser takes Esc for itself while it fills the screen, so this one means the song.
+                    self.wishes.push(Wish::Home);
                 } else {
                     self.wishes.push(Wish::FullScreen(false));
                 }

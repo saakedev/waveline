@@ -811,6 +811,10 @@ impl Open {
                 }
                 // The app hears Spotify itself.
                 Wish::Music => continue,
+                Wish::Home => {
+                    self.app.leave();
+                    continue;
+                }
                 Wish::Clip => {
                     self.clip();
                     continue;
