@@ -3,22 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Waveline: free music visualizer for Windows, Spotify and YouTube</title>
-  <meta name="description" content="Free, open-source music visualizer for Windows with native Spotify support. Try it online with a song, the microphone or a YouTube tab. No account needed.">
+  <title>Waveline | Free music visualizer for desktop and web</title>
+  <meta name="description" content="Play a song and watch a planet of light follow the beat. Try Waveline in your browser or download it for Windows, Mac or Linux.">
   <meta name="google-site-verification" content="ReSRu3tt84kSIpe4ztHNqyuHRJ5trKcou7C12yNdO0k">
   <link rel="canonical" href="https://wavelineapp.com/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Waveline">
   <meta property="og:url" content="https://wavelineapp.com/">
   <meta property="og:title" content="Waveline: see what you’re hearing">
-  <meta property="og:description" content="A free music visualizer for Windows with native Spotify support. Press play and your music turns into light.">
+  <meta property="og:description" content="Play a song and watch a planet of light follow the beat. Try Waveline in your browser or download it for Windows, Mac or Linux.">
   <meta property="og:image" content="https://wavelineapp.com/share.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="A planet of coloured grains bursting with a song, and the words: See what you’re hearing.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Waveline | Free music visualizer for Windows and the web">
-  <meta name="twitter:description" content="Play a song and watch a planet of light follow the beat. Try it in your browser or get the Windows app with native Spotify support.">
+  <meta name="twitter:title" content="Waveline | Free music visualizer for desktop and web">
+  <meta name="twitter:description" content="Play a song and watch a planet of light follow the beat. Try Waveline in your browser or download it for Windows, Mac or Linux.">
   <meta name="twitter:image" content="https://wavelineapp.com/share.jpg">
   <meta name="twitter:image:alt" content="A planet of glowing grains moving with a song in Waveline.">
   <script type="application/ld+json">
@@ -60,10 +60,11 @@
       <div class="under">
         <div class="pitch">
           <p>Play a song and the planet plays along. Free, and nothing to sign up for.</p>
+          <p id="flash-warning">The visualizer contains flashing lights.</p>
           <p id="trouble" role="alert" hidden></p>
         </div>
         <div class="ways">
-          <button class="way first lit" type="button" data-do="play" data-song="{song}"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 5.200v13.600c0 .8.900 1.300 1.600.900l10.800-6.800c.6-.4.6-1.300 0-1.700L9.100 4.300c-.7-.4-1.600.1-1.600.9z"/></svg><span><strong dir="auto">Play a song</strong><small>Hear it and see it, right here</small></span></button>
+          <button aria-describedby="flash-warning" class="way first lit" type="button" data-do="play" data-song="{song}"><svg class="icon solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 5.200v13.600c0 .8.900 1.300 1.600.900l10.800-6.800c.6-.4.6-1.300 0-1.700L9.100 4.300c-.7-.4-1.600.1-1.600.9z"/></svg><span><strong dir="auto">Play a song</strong><small>Hear it and see it, right here</small></span></button>
           <a class="way app lit windows" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-Setup.exe"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span><strong>Get the Windows app</strong><small>Free, 14 MB</small></span></a>
           <a class="way app lit mac" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline.dmg"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span><strong>Get the Mac app</strong><small>Free, 14 MB</small></span></a>
           <a class="way app lit linux" href="https://github.com/saakedev/waveline/releases/latest/download/Waveline-linux-x86_64.deb"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span><strong>Get the Linux app</strong><small>Free, 6 MB, and brand new</small></span></a>

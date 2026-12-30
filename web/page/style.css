@@ -367,7 +367,7 @@ summary { cursor: pointer; color: var(--soft); } details[open] { display: grid; 
   #touch { display: none; }
 }
 /* A small phone keeps the planet whole as well. */
-@media (max-height: 700px) and (max-width: 820px) { h1 { font-size: min(14.5vw, 11vh); } .way { min-height: 54px; } .pitch p:not(#trouble) { display: none; } }
+@media (max-height: 700px) and (max-width: 820px) { h1 { font-size: min(14.5vw, 11vh); } .way { min-height: 54px; } .pitch p:not(#trouble):not(#flash-warning) { display: none; } }
 @media (max-width: 359px) {
   #links .star span { display: none; }
   #start .big { padding-inline: 18px; font-size: 16px; gap: 9px; white-space: nowrap; }
