@@ -74,6 +74,11 @@ fn m4a() {
 }
 
 #[test]
+fn he_aac_keeps_its_speed() {
+    steps("steps-he.m4a", false, false);
+}
+
+#[test]
 fn ogg() {
     steps("steps.ogg", true, false);
     steps("steps.opus", true, false);

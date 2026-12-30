@@ -5,6 +5,8 @@ mod deck;
 mod panel;
 mod parts;
 mod signed;
+#[cfg(all(test, feature = "rehearsal", not(target_arch = "wasm32")))]
+mod sizes;
 mod small;
 mod top;
 mod welcome;
@@ -121,7 +123,7 @@ impl Face {
         if shown > 0.0 {
             faded(ui, shown, |ui| welcome::show(app, ui, screen, self.now, self.noted));
         }
-        title(app, ui, screen, dark);
+        title(app, ui, screen, dark, self.noted);
 
         let busy = rest || app.panel != Panel::None || app.dropping || app.ask.is_some() || app.note.is_some();
         let wake = busy || self.moved.elapsed().as_secs_f32() < REST || ui.memory(|memory| memory.focused().is_some());
@@ -209,8 +211,9 @@ pub fn titled(app: &App, dark: bool) -> bool {
     app.title.as_ref().is_some_and(|(_, since)| since.elapsed().as_secs_f32() < stays(dark) + 0.9)
 }
 
-/// The name of the song as it starts, every letter lit by its own pitch, then out of the way.
-pub fn title(app: &App, ui: &mut Ui, screen: Rect, dark: bool) {
+/// The name of the song as it starts, every letter lit by its own pitch, then out of the way. It keeps clear of what is
+/// open beside it and of the message, which reaches down to `note`.
+pub fn title(app: &App, ui: &mut Ui, screen: Rect, dark: bool, note: Option<f32>) {
     let Some((song, since)) = app.title.as_ref().filter(|_| titled(app, dark)) else { return };
     let (stays, age) = (stays(dark), since.elapsed().as_secs_f32());
     let shown = (age / 0.9).min((stays + 0.9 - age) / 0.9).clamp(0.0, 1.0);
@@ -220,7 +223,14 @@ pub fn title(app: &App, ui: &mut Ui, screen: Rect, dark: bool) {
     let voice = crate::theme::voice(size, 620.0, 122.0, -0.055).line(0.92);
     let letters: Vec<char> = song.title.chars().collect();
     let mut job = LayoutJob::default();
-    job.wrap.max_width = screen.width() - edge * 2.0;
+    // In a narrow window what is open covers all of it.
+    let open = app.panel != Panel::None && !dark;
+    if open && screen.width() < 760.0 {
+        return;
+    }
+    let right = if open { panel::place(app, screen).left() - 16.0 } else { screen.right() - edge };
+    let room = right - screen.left() - edge;
+    job.wrap.max_width = room;
     // Joined scripts must stay whole, so only letters that stand alone are lit one by one.
     if song.title.chars().all(alone) {
         for (i, letter) in letters.iter().enumerate() {
@@ -238,10 +248,21 @@ pub fn title(app: &App, ui: &mut Ui, screen: Rect, dark: bool) {
             ui,
             egui::pos2(screen.left() + edge, bottom),
             Align2::LEFT_BOTTOM,
-            crate::theme::voice(artist, 480.0, 100.0, 0.0).cut(&song.artist, crate::theme::SOFT, screen.width() - edge * 2.0),
+            crate::theme::voice(artist, 480.0, 100.0, 0.0).cut(&song.artist, crate::theme::SOFT, room),
         );
+        // A long name ends in dots before it reaches the top bar.
+        let roof = note.map_or(screen.top() + top::LINE * 2.0, |note| note + 6.0);
+        job.wrap.max_rows = rows(below.top() - 14.0 - roof, size * 0.92);
+        if job.wrap.max_rows == 0 {
+            return;
+        }
         put(ui, egui::pos2(screen.left() + edge, below.top() - 14.0), Align2::LEFT_BOTTOM, job);
     });
+}
+
+/// How many lines fit.
+fn rows(room: f32, line: f32) -> usize {
+    (room / line) as usize
 }
 
 fn alone(letter: char) -> bool {
@@ -275,6 +296,13 @@ mod tests {
         assert!(!gate.lets(Dark::Panel, false, at(0.3)));
         assert!(!gate.lets(Dark::Panel, true, at(0.7)));
         assert!(gate.lets(Dark::Panel, true, at(0.81)));
+    }
+
+    #[test]
+    fn the_name_of_a_song_stays_under_the_top_bar() {
+        // The least window: 480 high, of which the controls take 284 and the artist 41.
+        assert_eq!(rows(480.0 - 284.0 - 41.0 - 76.0, 35.0), 2);
+        assert_eq!(rows(-20.0, 35.0), 0);
     }
 
     #[test]

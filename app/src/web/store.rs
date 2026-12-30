@@ -60,8 +60,8 @@ impl Store {
 pub struct Paper(&'static str);
 
 impl Paper {
-    pub fn read(&self) -> Option<String> {
-        read(self.0)
+    pub fn read(&mut self, restore: impl FnOnce(&str) -> bool) -> bool {
+        read(self.0).as_deref().is_some_and(restore)
     }
 
     pub fn write(&self, text: &str) {

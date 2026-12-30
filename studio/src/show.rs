@@ -138,7 +138,8 @@ impl Settings {
             intensity: part("intensity", usual.intensity),
             auto: PACES.iter().find(|(_, name)| *name == word("auto")).map(|(pace, _)| *pace),
             volume: part("volume", usual.volume),
-            held: yes("held", usual.held),
+            // Nobody wants to open Waveline to a picture that stands still, and most only ever hit the key.
+            held: usual.held,
             gentle: yes("gentle", usual.gentle),
             warned: yes("warned", usual.warned),
             spooky: yes("spooky", usual.spooky),
@@ -156,7 +157,7 @@ impl Settings {
         json!({
             "scene": self.scene, "light": self.light, "texture": self.texture, "trail": self.trail, "intensity": self.intensity,
             "auto": PACES.iter().find(|(pace, _)| Some(*pace) == self.auto).map_or("", |(_, name)| name),
-            "volume": self.volume, "held": self.held, "gentle": self.gentle, "warned": self.warned, "spooky": self.spooky, "hears": self.hears,
+            "volume": self.volume, "gentle": self.gentle, "warned": self.warned, "spooky": self.spooky, "hears": self.hears,
             "own": self.own.write(),
         })
         .to_string()
@@ -556,6 +557,14 @@ mod tests {
         assert_eq!(Settings::read(&settings.write()), settings);
         settings.auto = None;
         assert_eq!(Settings::read(&settings.write()), settings);
+    }
+
+    #[test]
+    fn a_held_picture_moves_again_the_next_time() {
+        let held = Settings { held: true, ..Settings::default() };
+        assert_eq!(Settings::read(&held.write()), Settings::default());
+        // As older ones wrote it.
+        assert_eq!(Settings::read(r#"{"held":true}"#), Settings::default());
     }
 
     #[test]

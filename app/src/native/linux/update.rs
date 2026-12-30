@@ -1,6 +1,7 @@
 //! Updates for the portable x86_64 archive only. Linux keeps the running program
 //! mapped when its name is replaced. Nothing needs to stop or start the player.
 
+use crate::native::newer::pause;
 use flate2::bufread::GzDecoder;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -31,6 +32,24 @@ fn require(ok: bool) -> Result<()> {
     }
 }
 
+#[derive(Debug)]
+struct CurlUnavailable;
+
+impl std::fmt::Display for CurlUnavailable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Automatic updates need curl at /usr/bin/curl. Install or enable curl, then choose Check now.")
+    }
+}
+
+impl std::error::Error for CurlUnavailable {}
+
+fn curl_error(error: Error) -> Error {
+    match error.kind() {
+        io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied => Error::other(CurlUnavailable),
+        _ => error,
+    }
+}
+
 // Disable curlrc, credentials and inherited environment. No shell, API token,
 // cookies or app data. Only GitHub's release CDN can receive a second request.
 fn get(url: &str, limit: usize) -> Result<Vec<u8>> {
@@ -42,7 +61,8 @@ fn get(url: &str, limit: usize) -> Result<Vec<u8>> {
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .stdout(Stdio::piped())
-            .spawn()?;
+            .spawn()
+            .map_err(curl_error)?;
         let mut bytes = Vec::new();
         // Bound chunked responses too, including on older versions of curl.
         let read = curl.stdout.take().unwrap().take((limit + 8192) as u64).read_to_end(&mut bytes);
@@ -169,14 +189,17 @@ fn stage(bytes: &[u8], name: &str, out: &File) -> Result<()> {
 
 fn portable(exe: &Path, home: &Path) -> Result<Metadata> {
     let uid = rustix::process::geteuid().as_raw();
-    require(uid != 0 && home.is_absolute() && exe.starts_with(home) && exe.canonicalize()? == exe && exe.ends_with("waveline"))?;
+    require(uid != 0 && home.is_absolute() && exe.ends_with("waveline"))?;
+    // Linux reports the resolved executable path even when HOME is a link.
+    let home = home.canonicalize()?;
+    let folder = exe.parent().unwrap();
+    require(folder.starts_with(&home) && exe.canonicalize()? == exe)?;
     let owned = |path: &Path| -> Result<Metadata> {
         let m = fs::symlink_metadata(path)?;
         require(m.uid() == uid && m.mode() & 0o6022 == 0)?;
         Ok(m)
     };
-    let folder = exe.parent().unwrap();
-    for dir in folder.ancestors().take_while(|dir| dir.starts_with(home)) {
+    for dir in folder.ancestors().take_while(|dir| dir.starts_with(&home)) {
         let m = owned(dir)?;
         require(m.is_dir() && m.mode() & 0o100 != 0)?;
     }
@@ -239,18 +262,29 @@ pub struct Watch {
     exe: PathBuf,
     home: PathBuf,
     next: Instant,
+    failures: u32,
     worker: Option<(Arc<AtomicBool>, mpsc::Receiver<Result<Option<String>>>)>,
 }
 
 impl Watch {
-    pub fn new() -> Option<Self> {
+    pub fn new(status: &mut String) -> Option<Self> {
         if cfg!(feature = "rehearsal") {
             return None;
         }
         let exe = std::env::current_exe().ok()?;
         let home = PathBuf::from(std::env::var_os("HOME")?);
-        portable(&exe, &home).ok()?;
-        Some(Self { exe, home, next: Instant::now() + Duration::from_secs(20), worker: None })
+        Self::at(exe, home, status)
+    }
+
+    fn at(exe: PathBuf, home: PathBuf, status: &mut String) -> Option<Self> {
+        if portable(&exe, &home).is_err() {
+            // A package installation has no marker and is updated by the package manager.
+            if exe.ends_with("waveline") && fs::symlink_metadata(exe.with_file_name(MARKER)).is_ok_and(|m| m.is_file()) {
+                *status = "Automatic updates are unavailable here. Unpack the full archive under your home folder. Only you should have write access to the files and folders.".into();
+            }
+            return None;
+        }
+        Some(Self { exe, home, next: Instant::now() + Duration::from_secs(20), failures: 0, worker: None })
     }
 
     // Called from the frame loop. Never wait for the network or the disk.
@@ -270,25 +304,28 @@ impl Watch {
             };
             let cancelled = !enabled.load(Ordering::Acquire);
             self.worker = None;
-            self.next = Instant::now() + Duration::from_secs(12 * 3600);
+            let previous = std::mem::take(&mut self.failures);
             *status = match result {
                 Ok(Some(name)) => {
                     let text = format!("Waveline {name} will open next time.");
                     *installed = Some(name);
                     text
                 }
-                _ if cancelled => {
-                    self.next = Instant::now();
-                    String::new()
-                }
+                _ if cancelled => String::new(),
                 Ok(None) => "Waveline is up to date.".into(),
                 Err(e) if e.kind() == io::ErrorKind::Unsupported => "A newer release needs a manual download from GitHub.".into(),
-                Err(_) => "Couldn’t check or install the update. Try again later.".into(),
+                Err(e) if e.get_ref().is_some_and(|why| why.is::<CurlUnavailable>()) => e.to_string(),
+                Err(_) => {
+                    self.failures = previous.saturating_add(1);
+                    "Couldn’t check or install the update. Waveline will try again automatically.".into()
+                }
             };
+            self.next = if cancelled { Instant::now() } else { Instant::now() + pause(self.failures) };
             return;
         }
         if !on {
             status.clear();
+            self.failures = 0;
             self.next = Instant::now();
             return;
         }
@@ -430,6 +467,36 @@ mod tests {
     }
 
     #[test]
+    fn a_linked_home_must_still_contain_the_real_portable_install() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("home");
+        let real = root.path().canonicalize().unwrap().join("user");
+        let folder = real.join("player");
+        fs::create_dir_all(&folder).unwrap();
+        fs::set_permissions(&real, Permissions::from_mode(0o700)).unwrap();
+        fs::set_permissions(&folder, Permissions::from_mode(0o700)).unwrap();
+        let exe = folder.join("waveline");
+        fs::write(&exe, b"original").unwrap();
+        fs::set_permissions(&exe, Permissions::from_mode(0o700)).unwrap();
+        fs::write(folder.join(MARKER), b"1.6.1\n").unwrap();
+        fs::set_permissions(folder.join(MARKER), Permissions::from_mode(0o600)).unwrap();
+        symlink(&real, &home).unwrap();
+
+        assert!(portable(&exe, &home).is_ok());
+        assert!(portable(&home.join("player/waveline"), &home).is_err());
+        assert!(portable(&exe, &exe).is_err());
+        fs::set_permissions(&real, Permissions::from_mode(0o777)).unwrap();
+        assert!(portable(&exe, &home).is_err());
+        fs::set_permissions(&real, Permissions::from_mode(0o700)).unwrap();
+        fs::remove_file(&home).unwrap();
+        fs::create_dir(&home).unwrap();
+        assert!(portable(&exe, &home).is_err());
+    }
+
+    #[test]
     fn only_replace_the_same_owned_portable_file_and_keep_a_backup() {
         if rustix::process::geteuid().is_root() {
             return;
@@ -480,16 +547,112 @@ mod tests {
         assert_eq!(fs::read_dir(folder).unwrap().count(), 3);
     }
 
+    fn watch_for_test() -> Watch {
+        Watch { exe: PathBuf::new(), home: PathBuf::new(), next: Instant::now(), failures: 0, worker: None }
+    }
+
+    fn finish(watch: &mut Watch, answer: Result<Option<String>>, minutes: u64) -> String {
+        let (send, receive) = mpsc::channel();
+        watch.worker = Some((Arc::new(AtomicBool::new(true)), receive));
+        send.send(answer).unwrap();
+        let (mut status, mut installed) = (String::new(), None);
+        let start = Instant::now();
+        watch.poll(true, false, &mut status, &mut installed);
+        let wait = Duration::from_secs(minutes * 60);
+        assert!(watch.next >= start + wait && watch.next <= Instant::now() + wait, "expected {minutes} minutes");
+        assert!(watch.worker.is_none());
+        watch.poll(true, false, &mut status, &mut installed);
+        assert!(watch.worker.is_none(), "no second check before its time");
+        status
+    }
+
+    #[test]
+    fn offline_retries_after_five_minutes_and_resets_on_success() {
+        let mut watch = watch_for_test();
+        let offline = || Err(Error::from(io::ErrorKind::NetworkUnreachable));
+        for minutes in [5, 10, 20, 40, 80, 160, 320, 640, 720, 720] {
+            assert!(finish(&mut watch, offline(), minutes).contains("try again"));
+        }
+        assert!(finish(&mut watch, Ok(None), 720).contains("up to date"));
+        finish(&mut watch, offline(), 5);
+        watch.failures = u32::MAX;
+        finish(&mut watch, offline(), 720);
+        assert!(finish(&mut watch, Err(Error::from(io::ErrorKind::Unsupported)), 720).contains("manual"));
+        assert_eq!(watch.failures, 0);
+    }
+
+    #[test]
+    fn missing_curl_names_the_tool_only_for_a_launch_error() {
+        let mut watch = watch_for_test();
+        for kind in [io::ErrorKind::NotFound, io::ErrorKind::PermissionDenied] {
+            let message = finish(&mut watch, Err(curl_error(Error::from(kind))), 720);
+            assert!(message.contains("/usr/bin/curl") && message.contains("Check now"));
+            assert!(!finish(&mut watch, Err(Error::from(kind)), 5).contains("curl"));
+        }
+    }
+
+    #[test]
+    fn only_a_marked_unsafe_portable_install_needs_instructions() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().canonicalize().unwrap();
+        let folder = home.join("player");
+        fs::create_dir(&folder).unwrap();
+        fs::set_permissions(&home, Permissions::from_mode(0o700)).unwrap();
+        fs::set_permissions(&folder, Permissions::from_mode(0o775)).unwrap();
+        let exe = folder.join("waveline");
+        fs::write(&exe, b"original").unwrap();
+        fs::set_permissions(&exe, Permissions::from_mode(0o700)).unwrap();
+        let probe = |status: &mut String| Watch::at(exe.clone(), home.clone(), status);
+        let mut status = String::new();
+        assert!(probe(&mut status).is_none() && status.is_empty());
+        let marker = folder.join(MARKER);
+        symlink(&exe, &marker).unwrap();
+        assert!(probe(&mut status).is_none() && status.is_empty());
+        fs::remove_file(&marker).unwrap();
+        fs::write(&marker, b"1.6.1\n").unwrap();
+        fs::set_permissions(&marker, Permissions::from_mode(0o600)).unwrap();
+        assert!(probe(&mut status).is_none() && status.contains("write access"));
+        assert_eq!(folder.metadata().unwrap().mode() & 0o777, 0o775);
+        status.clear();
+        fs::set_permissions(&folder, Permissions::from_mode(0o755)).unwrap();
+        let start = Instant::now();
+        let watch = probe(&mut status).unwrap();
+        assert!(status.is_empty());
+        assert!(watch.next >= start + Duration::from_secs(20) && watch.next <= Instant::now() + Duration::from_secs(20));
+        fs::set_permissions(&home, Permissions::from_mode(0o775)).unwrap();
+        assert!(probe(&mut status).is_none() && status.contains("write access"));
+    }
+
+    #[test]
+    fn a_manual_check_skips_the_wait_but_never_runs_when_off() {
+        let mut watch = watch_for_test();
+        let (mut status, mut installed) = (String::new(), None);
+        watch.next = Instant::now() + Duration::from_secs(12 * 3600);
+        watch.poll(false, true, &mut status, &mut installed);
+        assert!(watch.worker.is_none());
+        watch.next = Instant::now() + Duration::from_secs(12 * 3600);
+        // The empty paths fail the location check before any network access.
+        watch.poll(true, true, &mut status, &mut installed);
+        assert!(watch.worker.is_some());
+        let (_, receiver) = watch.worker.take().unwrap();
+        assert!(receiver.recv_timeout(Duration::from_secs(3)).unwrap().is_err());
+    }
+
     #[test]
     fn turning_off_cancels_the_worker_and_discards_late_errors() {
         let (send, receive) = mpsc::channel();
         let enabled = Arc::new(AtomicBool::new(true));
-        let mut watch = Watch { exe: PathBuf::new(), home: PathBuf::new(), next: Instant::now(), worker: Some((enabled.clone(), receive)) };
+        let mut watch = Watch { exe: PathBuf::new(), home: PathBuf::new(), next: Instant::now(), failures: 3, worker: Some((enabled.clone(), receive)) };
         let (mut status, mut installed) = ("Checking".into(), None);
         watch.poll(false, false, &mut status, &mut installed);
         assert!(!enabled.load(Ordering::Acquire));
         send.send(Err(Error::other("cancelled"))).unwrap();
         watch.poll(false, false, &mut status, &mut installed);
         assert!(watch.worker.is_none() && status.is_empty() && installed.is_none());
+        assert_eq!(watch.failures, 0);
+        assert!(watch.next <= Instant::now());
     }
 }

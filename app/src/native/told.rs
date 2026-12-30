@@ -145,7 +145,12 @@ mod platform {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+mod platform {
+    pub use crate::native::bus::Told;
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 mod platform {
     use crate::playing::{Press, Song};
 

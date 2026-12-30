@@ -52,6 +52,7 @@ pub fn devices() -> Vec<Device> {
 /// Listens until nobody wants it any more, and moves along when another output is picked or something is unplugged.
 pub fn follow(source: &Source, hearer: &Hearer) {
     let mut wrong = 0;
+    let mut worked = false;
     while (hearer.wanted)() {
         let heard = match Sounds::now().and_then(|sounds| sounds.place(source)) {
             Ok(Some(place)) => listen(&place, source, hearer),
@@ -60,10 +61,12 @@ pub fn follow(source: &Source, hearer: &Hearer) {
             Err(trouble) => Err(trouble),
         };
         wrong = if heard.is_ok() { 0 } else { wrong + 1 };
+        worked |= heard.is_ok();
         if !(hearer.wanted)() {
             return;
         }
-        if matches!(heard, Err(Trouble::Missing)) || wrong == TRIES || !can(source) {
+        // A sound server that has answered before is only starting again, or the computer slept. That passes.
+        if matches!(heard, Err(Trouble::Missing)) || (wrong >= TRIES && !worked) || !can(source) {
             let trouble = heard.err().unwrap_or(Trouble::Failed);
             *TROUBLE.lock().unwrap_or_else(PoisonError::into_inner) = Some((source.clone(), trouble));
             return (hearer.tell)(State::Off);

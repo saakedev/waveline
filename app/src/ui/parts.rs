@@ -299,15 +299,41 @@ pub fn row_as(ui: &Ui, area: Rect, id: &str, icon: Icon, name: &str, about: &str
     response
 }
 
+/// What stands on [`big`], as large as the room lets it be.
+fn big_words(ui: &Ui, text: &str, room: f32) -> LayoutJob {
+    let words = |size: f32| voice(size, 660.0, 106.0, 0.0).job(text, INK);
+    let wide = size_of(ui, words(18.0)).x;
+    words(18.0 * ((room - 40.0) / wide).clamp(0.7, 1.0))
+}
+
+pub fn big_size(ui: &Ui, text: &str, room: f32) -> Vec2 {
+    vec2((size_of(ui, big_words(ui, text, room)).x + 52.0).min(room), 56.0)
+}
+
 /// The one button that matters most in its place.
-pub fn big(ui: &Ui, at: Pos2, text: &str, now: Color32) -> Response {
-    let words = voice(18.0, 660.0, 106.0, 0.0).job(text, INK);
-    let area = Rect::from_min_size(at, vec2(size_of(ui, words.clone()).x + 52.0, 56.0));
+pub fn big(ui: &Ui, at: Pos2, text: &str, room: f32, now: Color32) -> Response {
+    let area = Rect::from_min_size(at, big_size(ui, text, room));
     let response = press(ui, area, ("big", text), text);
     glow(ui, area.shrink(8.0), 28.0, 46.0, now.gamma_multiply(0.45 + 0.25 * warmth(ui, &response)));
     ui.painter().rect_filled(area, 28.0, WHITE);
-    put(ui, area.center(), Align2::CENTER_CENTER, words);
+    put(ui, area.center(), Align2::CENTER_CENTER, big_words(ui, text, room));
     ring(ui, &response, 28.0);
+    response
+}
+
+pub fn long_chip_size(ui: &Ui, text: &str, room: f32) -> Vec2 {
+    let words = size_of(ui, LABEL.wrapped(text, WHITE, room - 26.0));
+    vec2(words.x + 26.0, (words.y + 16.0).max(36.0))
+}
+
+/// A pill for words that may need a second line.
+pub fn long_chip(ui: &Ui, at: Pos2, text: &str, room: f32, now: Color32) -> Response {
+    let area = Rect::from_min_size(at, long_chip_size(ui, text, room));
+    let response = press(ui, area, ("chip", text), text);
+    ui.painter().rect_filled(area, 18.0, film(0.1 + 0.08 * warmth(ui, &response)));
+    put(ui, pos2(area.left() + 13.0, area.center().y), Align2::LEFT_CENTER, LABEL.wrapped(text, WHITE, room - 26.0));
+    edge(ui, area, 18.0, now);
+    ring(ui, &response, 18.0);
     response
 }
 

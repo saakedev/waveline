@@ -22,9 +22,11 @@ impl Tail {
         Self { left: vec![0.0; size], right: vec![0.0; size], at: 0, count: 0, begun: 0 }
     }
 
+    /// A driver that hands over a broken number means silence by it. One of them would stay in every average for good.
     pub fn push(&mut self, left: f32, right: f32) {
-        self.left[self.at] = left;
-        self.right[self.at] = right;
+        let sane = |value: f32| if value.is_finite() { value.clamp(-4.0, 4.0) } else { 0.0 };
+        self.left[self.at] = sane(left);
+        self.right[self.at] = sane(right);
         self.at = (self.at + 1) % self.left.len();
         self.count += 1;
     }
@@ -122,6 +124,16 @@ mod tests {
         sound.forget();
         mine.catch_up(&sound);
         assert!(same(&sound, &mine));
+    }
+
+    #[test]
+    fn a_broken_sample_is_silence_and_goes_no_further() {
+        let mut tail = Tail::new(8);
+        tail.extend(&[f32::NAN, 0.5, f32::INFINITY, f32::NEG_INFINITY, 1e30, -1e30, 1.3, -0.2]);
+        let sides: Vec<[f64; 2]> = (0..4).rev().map(|by| [tail.left(by), tail.right(by)]).collect();
+        assert_eq!(sides[..3], [[0.0, 0.5], [0.0, 0.0], [4.0, -4.0]]);
+        // What is only a little too loud stays as it is.
+        assert_eq!(sides[3], [f64::from(1.3f32), f64::from(-0.2f32)]);
     }
 
     #[test]

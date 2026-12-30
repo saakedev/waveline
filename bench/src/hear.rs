@@ -8,6 +8,7 @@
 //! `--held` also plays pieces nobody may tune it on, and shows only the sums: once, when a change is done.
 
 mod held;
+pub mod returns;
 mod sounds;
 pub mod teach;
 

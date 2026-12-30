@@ -37,6 +37,7 @@ glutin = "0.32"
 glutin-winit = "0.5"
 winit = "0.30"
 rfd = "0.18"
+tempfile = "3"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"
@@ -58,12 +59,17 @@ web-sys = { version = "0.3", features = [
   "WebGlContextAttributes", "WheelEvent", "Window", "Worker", "WorkerOptions", "WorkerType",
 ] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["event"] }
+wayland-client = { version = "0.31", features = ["system"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+zbus = "5"
+
 [target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
 flate2 = "1"
 rustix = { version = "1", features = ["process"] }
 sha2 = "0.11"
 tar = { version = "0.4", default-features = false }
-tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
 windows-core = "0.62"

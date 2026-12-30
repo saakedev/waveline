@@ -151,6 +151,8 @@ impl Reel {
             (Some(frames), ..) if rate > 0 => frames as f64 / f64::from(rate),
             _ => 0.0,
         };
+        // An HE-AAC file can name twice the sample rate of the AAC core that the decoder actually delivers.
+        let rate = decoder.codec_params().sample_rate.unwrap_or(rate);
         let format = Some(format);
         let mut reel = Self {
             format,

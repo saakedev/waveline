@@ -19,6 +19,7 @@
 //! With `--through folder` a Mac draws with the OpenGL for phones instead, which the two libraries of ANGLE in that
 //! folder turn into Metal.
 //! `hear` instead of a scene measures how well the music is heard, without drawing anything: see `hear.rs`.
+//! `returns` counts how often it notices that the bass comes back: see `hear/returns.rs`.
 //! `teach` works out anew how the hearing tells drums and notes apart: see `hear/teach.rs`.
 //! `--plays house` plays real sound through the real hearing instead: a piece of `hear/sounds.rs`, a demo or a file.
 //! `--wear loom` dresses it in a skin, instead of `--light`, `--texture` and `--trail` one by one, also for `--flash`.
@@ -400,6 +401,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     if args.first().is_some_and(|arg| arg == "teach") {
         return hear::teach::run(&args[1..]);
+    }
+    if args.first().is_some_and(|arg| arg == "returns") {
+        return hear::returns::run(&args[1..]);
     }
     if args.first().is_some_and(|arg| arg == "hear") {
         return hear::run(&args[1..]);

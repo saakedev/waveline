@@ -6,6 +6,8 @@ in vec2 uv; out vec4 color;
 
 const float PI = 3.14159265;
 const float TAU = 6.28318530;
+// `pow` of a number below zero is nothing at all on some graphics cards.
+float sq(float x) { return x * x; }
 
 // Spec-compliant falling step (avoids undefined behavior of smoothstep(hi, lo, x) in GLSL ES 3.00).
 float fall(float hi, float lo, float x) {
@@ -90,7 +92,7 @@ vec4 formMaskBase(vec2 p, float jaw, float eyeOpen, float blink) {
   mouthM = fall(.96, .52, mLen) * smoothstep(.01, .085, mh);
   ao *= 1. - mouthM * .96;
   // Subtle upper teeth glint ridge inside wide open mouth.
-  float teeth = smoothstep(.03, .14, jaw) * smoothstep(.13, .0, abs(p.x)) * exp(-pow((p.y - (my + mh * .68)) / .018, 2.));
+  float teeth = smoothstep(.03, .14, jaw) * smoothstep(.13, .0, abs(p.x)) * exp(-sq((p.y - (my + mh * .68)) / .018));
   h += teeth * .055 * (.6 + .4 * cos(p.x * 90.));
   // Strong sculpted chin.
   h += bump(p, vec2(0., -.60 - jaw * .17), vec2(.17, .12), .20);
@@ -103,7 +105,7 @@ vec4 formMaskBase(vec2 p, float jaw, float eyeOpen, float blink) {
   eyeM = fall(1.02, .56, eR) * smoothstep(.04, .16, openA);
   h += rim(turn(-.12) * (m - vec2(.24, .115)), vec2(0.), vec2(.138, lidH * 1.18), .28, .095 * (.5 + .5 * openA));
   h += eyeM * .10 * max(0., 1. - eR * eR * .6);
-  float lash = exp(-pow((m.y - .112 + .022 * pow((m.x - .24) / .12, 2.)) / .012, 2.)) * fall(.14, .08, abs(m.x - .24));
+  float lash = exp(-sq((m.y - .112 + .022 * sq((m.x - .24) / .12)) / .012)) * fall(.14, .08, abs(m.x - .24));
   h -= lash * blink * .07; ao *= 1. - lash * blink * .80;
   h *= smoothstep(.015, .09, h);
   return vec4(max(0., h), clamp(ao, 0., 1.), clamp(eyeM, 0., 1.), clamp(mouthM, 0., 1.));
@@ -193,14 +195,14 @@ vec4 evalForm(int id, vec2 p, float jaw, float eyeOpen, float blink) {
     // Facing silhouette x(y): forehead -> bridge notch -> bold nose -> philtrum -> parted lips -> chin -> neck.
     float xProf = .15;
     xProf += .06 * smoothstep(.18, .62, y);
-    xProf += .08 * exp(-pow((y - .18) / .085, 2.));
-    xProf -= .155 * exp(-pow((y + .01) / .095, 2.));
-    xProf += .055 * exp(-pow((y + .11) / .042, 2.));
-    xProf -= (.065 + jaw * .018) * exp(-pow((y - (my + .055 + jaw * .04)) / .038, 2.));
-    xProf += (.065 + jaw * .065) * exp(-pow((y - my) / (.032 + jaw * .038), 2.));
-    xProf -= (.060 + jaw * .012) * exp(-pow((y - (my - .065 - jaw * .045)) / .040, 2.));
-    xProf += .045 * exp(-pow((y + .34) / .055, 2.));
-    xProf -= .055 * exp(-pow((y + .45 + jaw * .05) / .085, 2.));
+    xProf += .08 * exp(-sq((y - .18) / .085));
+    xProf -= .155 * exp(-sq((y + .01) / .095));
+    xProf += .055 * exp(-sq((y + .11) / .042));
+    xProf -= (.065 + jaw * .018) * exp(-sq((y - (my + .055 + jaw * .04)) / .038));
+    xProf += (.065 + jaw * .065) * exp(-sq((y - my) / (.032 + jaw * .038)));
+    xProf -= (.060 + jaw * .012) * exp(-sq((y - (my - .065 - jaw * .045)) / .040));
+    xProf += .045 * exp(-sq((y + .34) / .055));
+    xProf -= .055 * exp(-sq((y + .45 + jaw * .05) / .085));
     xProf += .18 * smoothstep(-.48, -.78, y);
 
     float distIn = abs(p.x) - xProf;
@@ -287,7 +289,7 @@ vec4 sculptWorld(vec2 p, int fromId, int toId, float morph, float jaw, float eye
     float front = morph * 1.75 - .35;
     float coord = (.55 - wp.y * .55) + (nM - .5) * .62;
     m = smoothstep(front - .18, front + .14, coord);
-    seam = exp(-pow((coord - front) / .16, 2.));
+    seam = exp(-sq((coord - front) / .16));
   }
   vec4 a = vec4(0.), b = vec4(0.);
   for (int k = ZERO; k < (melting ? 2 : 1); k++) {
@@ -323,7 +325,7 @@ vec4 sculptWorld(vec2 p, int fromId, int toId, float morph, float jaw, float eye
     float bodyEnv = smoothstep(-.02, .06, distDown) * fall(reach + .06, reach - .04, distDown);
     // Taper gently then swell into a glossy teardrop bead at each tendril's tip.
     float tipT = clamp(distDown / max(reach, .05), 0., 1.2);
-    float width = mix(.62, .32, smoothstep(0., .75, tipT)) + .24 * exp(-pow((tipT - .92) / .14, 2.));
+    float width = mix(.62, .32, smoothstep(0., .75, tipT)) + .24 * exp(-sq((tipT - .92) / .14));
     float rib = fall(width, width * .32, colFrac);
     float dripH = bodyEnv * rib * (.24 + .14 * hCol2) * widthEnv * dripFadeY;
     if (dripH > .012) {

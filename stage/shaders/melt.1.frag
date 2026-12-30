@@ -6,6 +6,8 @@ in vec2 uv; out vec4 color;
 
 const float PI = 3.14159265;
 const float TAU = 6.28318530;
+// `pow` of a number below zero is nothing at all on some graphics cards.
+float sq(float x) { return x * x; }
 
 // Spec-compliant falling step (avoids undefined behavior of smoothstep(hi, lo, x) in GLSL ES 3.00).
 float fall(float hi, float lo, float x) {
@@ -97,7 +99,7 @@ vec3 evalBands(vec2 p, vec4 surf, vec2 eyeC, float flowT, float bandFreq, float 
     float scleraFade = fall(1.10, .72, r);
     vec2 eh = heard(clamp(.62 + .34 * fract(sPhase), 0., 1.), clamp(r * 1.4, 0., 2.5));
     vec3 eyeCol = hue(fract(.66 + .38 * fract(sPhase * 1.3) + w.x * .14));
-    float irisRing = exp(-pow((r - .44) / .09, 2.)) * (.65 + .85 * eh.y);
+    float irisRing = exp(-sq((r - .44) / .09)) * (.65 + .85 * eh.y);
     vec3 iris = (eyeCol * sBand * (.85 + .95 * eh.y) + hue(fract(.88 + .12 * eh.x)) * irisRing) * pupil * scleraFade;
     // Deep black border right under upper eyelid.
     float lidShadow = fall(.52, -.30, eUV.y);

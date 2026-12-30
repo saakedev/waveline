@@ -92,7 +92,8 @@ void main() {
     float bPitch = mix(125., 74., fi);
     vec2 bg = vec2(bvpx.x + sin(time * (.55 + fi * .25) + bvpx.y * .014) * 16., bvpx.y - time * (28. + fi * 20.));
     vec2 bc = floor(bg / bPitch);
-    float bh = hash(bc + fi * 31.7);
+    // The rows go by all day, and `hash` gives the same for every one of them once their number is large.
+    float bh = hash(mod(bc, 97.) + fi * 31.7);
     if (bh > .76) {
       vec2 bf = fract(bg / bPitch) - .5 - vec2(hash1(bh * 13.) - .5, hash1(bh * 31.) - .5) * .32;
       float br = mix(.09, .17, hash1(bh * 47.));

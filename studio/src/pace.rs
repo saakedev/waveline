@@ -59,6 +59,10 @@ impl Pace {
         self.frames += 1;
         self.average = if self.frames > 1 { self.average * 0.95 + took * 0.05 } else { took };
         self.slow = self.slow * 0.95 + if took > LONG.max(self.limit * 1.3) { 0.05 } else { 0.0 };
+        // Quicker than what was taken for the limit, so there is none any more: the computer is plugged in again.
+        if self.frames > 120 && self.average < self.limit * 0.75 {
+            self.limit = 0.0;
+        }
         if self.before > 0.0 {
             // Give the last step a moment to show what it brought.
             if self.frames < 40 {
@@ -123,6 +127,19 @@ mod tests {
         assert!(pace.step > 0);
         run(&mut pace, &mut now, 600.0, |_| 16.7);
         assert_eq!(pace.step, 0);
+    }
+
+    #[test]
+    fn a_while_of_saving_power_does_not_make_slow_pictures_normal() {
+        let (mut pace, mut now) = (Pace::default(), 0.0);
+        // Quick, then thirty a second however soft the picture is, as on a battery or while the wallpaper rests.
+        run(&mut pace, &mut now, 60.0, |_| 16.7);
+        run(&mut pace, &mut now, 60.0, |_| 33.3);
+        assert_eq!(pace.step, 0);
+        run(&mut pace, &mut now, 60.0, |_| 16.7);
+        // Now there is more to draw than this computer can, and a softer picture helps.
+        run(&mut pace, &mut now, 60.0, |step| (32.0 * STEPS[step].powi(2)).max(16.7));
+        assert!(pace.step > 0);
     }
 
     #[test]

@@ -97,7 +97,7 @@ impl Ear {
 
     pub fn listen(&mut self, source: Source) {
         self.stop();
-        *open(&self.state) = State::Waiting;
+        *open(&self.state) = State::Asked;
         self.source = Some(source.clone());
         let mine = self.current.load(Ordering::SeqCst);
         let (current, latest, state, tail) = (self.current.clone(), self.current.clone(), self.state.clone(), self.tail.clone());
@@ -141,6 +141,13 @@ struct Hearer {
     wanted: Box<dyn Fn() -> bool + Send + Sync>,
     tell: Box<dyn Fn(State) + Send + Sync>,
     hear: Box<dyn Fn(&[f32]) + Send + Sync>,
+}
+
+/// Whether to try once more after something went wrong for so long. Speakers that change and a Mac that wakes up may
+/// refuse for a moment. What never worked, or was forbidden, is told at once.
+#[cfg(any(test, target_os = "macos"))]
+fn again(trouble: Trouble, heard: bool, long: Duration) -> bool {
+    trouble == Trouble::Failed && heard && long < Duration::from_secs(15)
 }
 
 /// Some devices have many lines, a mixer eight or ten. All of them count: the odd ones left, the even ones right.
@@ -689,7 +696,16 @@ mod platform {
 
 #[cfg(test)]
 mod tests {
-    use super::fold;
+    use super::{again, fold};
+    use crate::sound::Trouble;
+    use std::time::Duration;
+
+    #[test]
+    fn what_was_heard_gets_a_few_more_tries() {
+        let [soon, late] = [2, 20].map(Duration::from_secs);
+        assert!(again(Trouble::Failed, true, soon) && !again(Trouble::Failed, true, late));
+        assert!(!again(Trouble::Failed, false, soon) && !again(Trouble::Refused, true, soon));
+    }
 
     #[test]
     fn every_line_is_heard() {

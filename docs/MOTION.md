@@ -32,7 +32,11 @@ The timing is part of the effect. The whole crowd turns when you switch on Spook
 
 ## What the detector can miss
 
-The listener tracks the level in the first 14 spectral bands relative to the recent bass peak. It learns how long the bass usually rests between notes. During a longer break it remembers the low point and lets it rise slowly, so a soft pickup cannot hide the next kick. A second observation confirms the return. That takes time, especially on a slow display. A single kick with a long enough tail can still pass this test. The detector has to react before it knows whether another kick will follow.
+The listener compares the first 14 spectral bands with the bass level it has learned for this song. It watches the rest of the spectrum too. A gap in the bass while a voice or hi-hat continues can build anticipation. A pause in the entire mix cannot. A long break stops setting the threshold for the next one, so a shorter break can still register later.
+
+A return needs a second observation of the note. Where the bass only faded partway, an accent has to get close to the earlier level before it counts. This takes a little longer. A single strong kick with a long tail can still trigger an early response. The first rest in a repeating pattern can fool the detector before it learns the pattern. A much softer bass line after a break can go unnoticed.
+
+To check the timing, run `cargo run --locked --release -p bench -- returns --at 60` and repeat with `--other`. The second set changes the keys, tempos and instruments. Both sets use generated test signals with marked return times. Count missed returns, extra responses and delay separately. Check a rendered scene as well, since an extra response matters more when it moves the camera.
 
 ## How to judge the result
 

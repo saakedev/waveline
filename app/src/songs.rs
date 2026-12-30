@@ -81,19 +81,16 @@ pub struct Songs {
 }
 
 impl Songs {
-    pub fn new(tail: Arc<Mutex<Tail>>, paper: Paper, chance: Box<dyn FnMut() -> f64>) -> Self {
+    pub fn new(tail: Arc<Mutex<Tail>>, mut paper: Paper, chance: Box<dyn FnMut() -> f64>) -> Self {
         let mut queue = Queue::new(chance);
-        let text = paper.read();
-        if let Some(text) = &text {
-            queue.read(text);
-        }
+        let restored = paper.read(|text| queue.read(text));
         let written = queue.write();
         let queue = SavedQueue { queue, needs_check: false };
         let (covers, looked) = (HashMap::new(), Instant::now());
         let mut songs =
             Self { queue, player: Player::new(tail), crew: Crew::new(), covers, looking: 0, loaded: None, opening: None, failures: 0, paper, written, looked };
         // The first time, the demos are there to be tried.
-        if text.is_none() {
+        if !restored {
             songs.all_demos();
         }
         songs
@@ -105,6 +102,19 @@ impl Songs {
 
     pub fn opening(&self) -> bool {
         self.opening.is_some()
+    }
+
+    /// The built-in songs are in a new queue even before anyone presses Play. A paused song,
+    /// an import or a file anywhere in the queue should still postpone an automatic restart.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn holds_update(&self) -> bool {
+        let tracks = self.queue.tracks();
+        self.loaded.is_some()
+            || self.opening()
+            || self.playing()
+            || self.crew.finding()
+            || tracks.len() > DEMOS.len()
+            || tracks.iter().any(|track| !matches!(&track.kind, Kind::Demo(id) if demo::find(id).is_some()))
     }
 
     /// Nothing is plugged in to play it through.
@@ -398,6 +408,25 @@ fn unopened(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn untouched_demos_let_an_idle_update_through() {
+        let mut songs = Songs::new(Arc::new(Mutex::new(Tail::new(64))), Paper::none(), Box::new(|| 0.5));
+        let first = songs.queue.current().unwrap().clone();
+        assert!(!songs.holds_update());
+        songs.opening = Some(Opening { id: first.id, play: false, onward: false });
+        assert!(songs.holds_update());
+        songs.opening = None;
+        songs.loaded = Some(first.id);
+        assert!(songs.holds_update());
+        songs.loaded = None;
+        let next = songs.queue.tracks()[1].id;
+        songs.queue.remove(next);
+        songs.queue.add(vec![Track { kind: Kind::File("mine.wav".into()), ..first.clone() }]);
+        assert_eq!(songs.queue.current(), Some(&first));
+        assert!(songs.holds_update());
+    }
 
     #[test]
     fn checking_the_queue_waits_for_an_edit_but_closing_never_waits() {
