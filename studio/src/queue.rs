@@ -309,13 +309,23 @@ impl Queue {
         if self.round.is_empty() {
             self.round.extend(self.current);
         }
-        for id in ids {
-            if self.round.contains(id) {
-                continue;
+        if ids.is_empty() {
+            return;
+        }
+        // Each insertion is after the current song, so the first available place stays put.
+        let start = self.turn(&self.round).map_or(0, |turn| turn + 1);
+        // A folder can bring thousands of songs. Check membership once for the batch,
+        // but keep the allocation-free search for a small addition.
+        let mut seen = (ids.len() >= 128).then(|| self.round.iter().copied().collect::<std::collections::HashSet<_>>());
+        for &id in ids {
+            let new = match &mut seen {
+                Some(seen) => seen.insert(id),
+                None => !self.round.contains(&id),
+            };
+            if new {
+                let at = start + self.pick(self.round.len() - start + 1);
+                self.round.insert(at, id);
             }
-            let start = self.round.iter().position(|other| Some(*other) == self.current).map_or(0, |turn| turn + 1);
-            let at = start + self.pick(self.round.len() - start + 1);
-            self.round.insert(at, *id);
         }
     }
 
@@ -551,6 +561,31 @@ mod tests {
         assert_eq!(&ids[..3], [5, 6, 7]);
         assert_eq!(batch.write(), single.write());
         assert_eq!(batch.add(vec![song("another")]), single.add(vec![song("another")]));
+        assert_eq!(batch.round, single.round);
+    }
+
+    #[test]
+    fn a_folder_joins_a_partly_played_round_in_the_same_order_as_single_additions() {
+        let mut batch = queue(&["a", "b", "c", "d"]);
+        let mut single = queue(&["a", "b", "c", "d"]);
+        for list in [&mut batch, &mut single] {
+            list.set_shuffle(true);
+            assert!(list.go_on(false));
+            assert!(list.go_on(false));
+        }
+        let played = batch.round[..3].to_vec();
+        let files: Vec<_> = (0..256).map(|i| song(&format!("track {}", i % 192))).collect();
+        let ids = batch.add(files.clone());
+        assert_eq!(ids, files.into_iter().map(|file| single.add(vec![file])[0]).collect::<Vec<_>>());
+        assert_eq!(&batch.round[..3], played);
+        assert_eq!(batch.round, single.round);
+        batch.clear();
+        batch.restore();
+        assert_eq!(batch.write(), single.write());
+        // Restoring tracks that already have a turn must not draw any more random numbers.
+        for list in [&mut batch, &mut single] {
+            list.add(vec![song("next")]);
+        }
         assert_eq!(batch.round, single.round);
     }
 
