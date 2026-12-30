@@ -120,21 +120,26 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect, aside: f3
 }
 
 fn tabs(app: &mut App, ui: &Ui, inside: Rect, all: &[(Panel, &str)]) -> f32 {
-    let (mut x, mut bottom) = (inside.left(), inside.top());
+    const GAP: f32 = 18.0;
+    // Close reaches 34 points into the inset panel. Keep a gap beside it even with wider font metrics.
+    let room = inside.width() - 34.0 - 8.0 - GAP * all.len().saturating_sub(1) as f32;
+    let width: f32 = all.iter().map(|(_, name)| size_of(ui, HEAD.job(name, WHITE)).x).sum();
+    let title = Voice { size: (HEAD.size * (room / width).clamp(0.5, 1.0)).floor(), ..HEAD };
+    let height = HEAD.size * HEAD.line;
+    let mut x = inside.left();
     for &(panel, name) in all {
-        let size = size_of(ui, HEAD.job(name, WHITE));
-        let area = Rect::from_min_size(pos2(x, inside.top()), size);
+        let width = size_of(ui, title.job(name, WHITE)).x;
+        let area = Rect::from_min_size(pos2(x, inside.top()), vec2(width, height));
         let response = press_on(ui, area, ("tab", name), name, app.panel == panel);
         let strength = if app.panel == panel { 1.0 } else { warmth(ui, &response) };
-        put(ui, area.min, Align2::LEFT_TOP, HEAD.job(name, super::parts::mix(FAINT, WHITE, strength)));
+        put(ui, area.left_center(), Align2::LEFT_CENTER, title.job(name, super::parts::mix(FAINT, WHITE, strength)));
         ring(ui, &response, 6.0);
         if response.clicked() {
             app.panel = panel;
         }
-        x += size.x + 18.0;
-        bottom = area.bottom();
+        x += width + GAP;
     }
-    bottom
+    inside.top() + height
 }
 
 struct Card<'a> {
