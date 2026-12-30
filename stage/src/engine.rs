@@ -648,6 +648,8 @@ impl Engine {
         // The same light can be clear on its own and wash out a whole
         // scene under film or long trails. Leave other mixes untouched.
         let finish = match (self.light.id, self.texture, self.trail.id) {
+            // Wide highlights turn into solid ink on Blacklight poster. Leave room between the dots on a hit.
+            ("black", Some("print"), "none") => [0.55, 0.45, 1.0],
             ("silver", None, "ghosts") => [0.52, 0.52, 0.48],
             ("silver", Some("film"), "smoke") => [0.36, 0.38, 0.36],
             ("infra", Some("tape"), "ghosts") => [0.68, 0.55, 0.38],
