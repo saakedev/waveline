@@ -63,6 +63,8 @@ struct Crowd {
     /// Goes up when the floor goes and falls back: everybody leaves it. How long ago that was, and how hard.
     leap: f64,
     dropped: f64,
+    /// Seconds since a small one made a few of them hop.
+    hopped: f64,
     /// It went, and the song has not let go of it yet.
     spent: bool,
     force: f64,
@@ -110,6 +112,7 @@ pub fn make(kit: &Kit) -> Box<dyn Scene> {
         step: 0.0,
         leap: 0.0,
         dropped: 99.0,
+        hopped: 99.0,
         spent: false,
         force: 0.0,
         still: 0.0,
@@ -220,6 +223,7 @@ impl Scene for Crowd {
             self.force = self.force.max(force);
             self.ring.harder(self.force);
         }
+        self.hopped = if self.feel.hops { 0.0 } else { self.hopped + dt };
         let heavy = self.dropped < 0.15 && self.force > 0.45;
         if heavy {
             (self.part, self.wild, self.waited) = (frame.chapters, true, 0.0);
@@ -346,9 +350,11 @@ impl Scene for Crowd {
         let Some(room) = &self.room else { return };
         // Whoever wants less of it sees them hop.
         let force = self.force * if kit.reduced_motion { 0.12 } else { 0.85 };
+        let flung =
+            if self.hopped < self.dropped { [self.hopped, if kit.reduced_motion { 0.1 } else { 0.5 * (1.0 - self.still) }] } else { [self.dropped, force] };
         let least = wide.min(high);
         let lens = Lens { eye, ahead: self.ahead, right, up, zoom, shape: [wide / least, high / least] };
-        stands(&lens, &self.ring, 1.7 + if self.dropped < 3.0 { 2.0 * force } else { 0.0 }, &mut self.stand);
+        stands(&lens, &self.ring, 1.7 + if flung[0] < 3.0 { 2.0 * flung[1] } else { 0.0 }, &mut self.stand);
         self.bodies.stand(3, &self.stand.iter().flatten().flatten().copied().collect::<Vec<f32>>());
 
         room.bind();
@@ -377,7 +383,7 @@ impl Scene for Crowd {
             .f("touch", frame.quiet.touch)
             .v3("looker", self.looker.tell())
             // Seconds since the floor threw them, and how hard.
-            .v2("flung", [self.dropped.min(60.0), force])
+            .v2("flung", [flung[0].min(60.0), flung[1]])
             .f("arms", self.arms)
             .f("still", self.still)
             .f("waits", self.waits)

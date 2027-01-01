@@ -2,6 +2,7 @@
 
 use crate::frame::{ease, Frame};
 use crate::math::{glide, mix, smoothstep, toward};
+use crate::story::STRONG;
 
 pub struct Feel {
     /// How much the drum drives right now, and how much it does in this song.
@@ -15,6 +16,8 @@ pub struct Feel {
     since: f64,
     /// A hit that may still grow into one.
     open: bool,
+    /// In this picture it is clear that it stays a small one.
+    pub hops: bool,
     /// Seconds since the drum was last there, how long a beat was then, and since the last low note of any kind. A few
     /// of those in a break are not the drum: it is back when they come one beat after the other.
     gone: f64,
@@ -26,12 +29,10 @@ pub struct Feel {
     beat: f64,
 }
 
-/// The floor stays where it is for less than this.
-const LEAST: f64 = 0.33;
 /// No drum has been there since the floor last went.
 const NEVER: f64 = 999.0;
 /// For so many seconds a hit can turn out to be harder than it began.
-const GROWS: f64 = 0.15;
+const GROWS: f64 = 0.25;
 
 impl Feel {
     pub fn new() -> Self {
@@ -43,6 +44,7 @@ impl Feel {
             low: 0.0,
             since: 99.0,
             open: false,
+            hops: false,
             gone: NEVER,
             waited: 0.0,
             struck: 9.0,
@@ -81,36 +83,36 @@ impl Feel {
         // The bass is no longer owed in the picture it is back in, so it counts how much it was just before.
         self.owed = frame.owed.max(self.owed - 2.0 * dt);
         let due = strikes && self.owed > 0.6 && self.waited > 0.2 && self.due() && self.since > 9.0;
-        let slams = self.slam(frame).or(due.then(|| self.worth(0.6)));
+        let slams = self.slam(frame).or(due.then(|| self.worth(0.75)));
         if slams.is_some() {
             (self.since, self.gone) = (0.0, NEVER);
         }
         slams
     }
 
-    /// The one place that decides it. It has to be more than the smallest hit, and that may take a moment to show. It
-    /// goes softer in a song that has no drum, and a light one waits until the last is over.
+    /// The one place that decides it. A hit that is not enough for it makes a few of them hop, and it can still grow into
+    /// one that is. The same moment never counts twice, however it was noticed.
     fn slam(&mut self, frame: &Frame) -> Option<f64> {
         if frame.slam_age == 0.0 {
             self.open = true;
         }
-        let goes = self.open && frame.slam_age < GROWS && frame.slam > LEAST && self.since > mix(9.0, 4.0, frame.slam);
+        let strong = frame.slam >= STRONG;
+        self.hops = self.open && !strong && frame.slam_age >= 0.08 && frame.slam_age - frame.dt < 0.08 && self.since > 3.0;
+        let goes = self.open && frame.slam_age < GROWS && strong && self.since > 3.5;
         self.open &= !goes;
-        goes.then(|| self.force(frame))
+        goes.then(|| self.worth(frame.slam))
     }
 
-    fn force(&self, frame: &Frame) -> f64 {
-        self.worth(frame.slam)
-    }
-
-    /// The longer they waited for it the more it is, 0 to 1.
+    /// How hard it goes, 0 to 1, for a hit that is enough for it. The longer they waited the more it is, and in a song
+    /// without a drum it is softer.
     fn worth(&self, slam: f64) -> f64 {
-        (slam + 0.35 * self.waited).min(1.0) * (0.5 + 0.5 * smoothstep(0.25, 0.7, self.song))
+        let hard = mix(0.35, 1.0, ((slam - STRONG) / (1.0 - STRONG)).clamp(0.0, 1.0));
+        (hard + 0.3 * self.waited).min(1.0) * (0.5 + 0.5 * smoothstep(0.25, 0.7, self.song))
     }
 
     /// The bass may still be arriving when the floor goes: for a moment it can turn out to be harder than it began.
     pub fn grows(&self, frame: &Frame) -> Option<f64> {
-        (self.since < GROWS && frame.slam_age < GROWS).then(|| self.force(frame))
+        (self.since < 2.0 * GROWS && frame.slam_age < GROWS && frame.slam >= STRONG).then(|| self.worth(frame.slam))
     }
 
     /// The drum was there and has been away for exactly so many beats, or one more.
@@ -172,24 +174,25 @@ mod tests {
     }
 
     #[test]
-    fn light_ones_wait_for_each_other_and_a_heavy_one_hardly() {
+    fn the_same_moment_counts_once_at_any_speed() {
         for fps in [24, 60, 144] {
-            assert_eq!(plays(0.5, &[15.0, 18.0, 21.0, 25.0], 0.35, fps).1.len(), 2);
-            assert_eq!(plays(0.5, &[15.0, 20.0, 25.0], 1.0, fps).1.len(), 3);
+            assert_eq!(plays(0.5, &[15.0, 15.4, 20.0, 25.0], 0.7, fps).1.len(), 3);
         }
     }
 
     #[test]
-    fn the_smallest_hit_is_not_enough_until_it_grows() {
-        assert!(plays(0.5, &[15.0, 30.0], 0.28, 60).1.is_empty());
-        let (mut feel, mut went) = (Feel::new(), vec![]);
-        for i in 0..1200 {
-            let age = i as f64 / 60.0 - 10.0;
-            let slam = if age < 0.06 { 0.25 } else { 0.8 };
-            let frame = Frame { dt: 1.0 / 60.0, rest: 0.0, slam, slam_age: if age < -0.001 { 9.0 } else { age.max(0.0) }, ..Frame::default() };
-            went.extend(feel.step(&frame).map(|_| age));
+    fn a_small_hit_makes_them_hop_until_it_grows() {
+        for (most, rings) in [(0.5, 0), (0.8, 1)] {
+            let (mut feel, mut went, mut hops) = (Feel::new(), vec![], 0);
+            for i in 0..1200 {
+                let age = i as f64 / 60.0 - 10.0;
+                let slam = if age < 0.06 { 0.4 } else { most };
+                let frame = Frame { dt: 1.0 / 60.0, rest: 0.0, slam, slam_age: if age < -0.001 { 9.0 } else { age.max(0.0) }, ..Frame::default() };
+                went.extend(feel.step(&frame).map(|_| age));
+                hops += usize::from(feel.hops);
+            }
+            assert!(went.len() == rings && hops == 1 - rings && went.iter().all(|age| *age < 0.1), "{most}: {went:?} {hops}");
         }
-        assert!(went.len() == 1 && went[0] < 0.1, "{went:?}");
     }
 
     #[test]
@@ -243,6 +246,6 @@ mod tests {
         let (feel, went) = plays(5.0, &[39.0], 0.8, 60);
         assert!(feel.tender() > 0.3 && feel.drive() < 0.5 && went[0][1] < 0.6, "{} {} {went:?}", feel.tender(), feel.drive());
         let (feel, went) = plays(0.5, &[39.0], 0.8, 60);
-        assert!(feel.tender() == 0.0 && feel.drive() > 0.9 && went[0][1] > 0.75);
+        assert!(feel.tender() == 0.0 && feel.drive() > 0.9 && went[0][1] > 0.6);
     }
 }

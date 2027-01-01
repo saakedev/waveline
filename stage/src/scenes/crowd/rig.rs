@@ -53,6 +53,8 @@ pub struct Rig {
     round: f64,
     rounds: f64,
     chapter: i64,
+    /// The one in the middle is the cold one. It changes at once: halfway between them lies a brown.
+    cold: bool,
     colours: [V3; LAMPS],
     /// Goes to how hard the floor was hit, and is gone in half a second: they are wide open, and white.
     flare: f64,
@@ -127,6 +129,7 @@ impl Rig {
             round: 0.0,
             rounds: 0.0,
             chapter: 0,
+            cold: false,
             colours: [[1.0, 0.4, 0.1]; LAMPS],
             flare: 0.0,
             passes: 1.0,
@@ -167,6 +170,7 @@ impl Rig {
         }
         self.passes = (self.passes + dt * if frame.bpm > 30.0 { frame.bpm / 60.0 } else { 2.0 } / 6.0).min(1.0);
         let three = chosen(stops, self.chapter);
+        self.cold = cue.ballad > if self.cold { 0.3 } else { 0.7 };
         toward(&mut self.round, self.rounds, ease(dt, 0.18));
 
         let mut told = Told::default();
@@ -227,8 +231,8 @@ impl Rig {
             glide(&mut lamp.light, lit, dt, 0.04, if cue.hold > 0.3 && cue.dark == 0.0 && !middle { 0.35 } else { 0.07 });
 
             let colour = three[[2, 1, 0, 0, 1, 0, 1, 2][i]];
-            let colour = if middle { blend(colour, three[2], cue.ballad) } else { colour };
-            self.colours[i] = blend(self.colours[i], colour, ease(dt, 0.3));
+            let colour = if middle && self.cold { three[2] } else { colour };
+            self.colours[i] = blend(self.colours[i], colour, ease(dt, 0.15));
             let alone = if middle { (1.0 - (self.on - 1.0)).clamp(0.0, 1.0) } else { 0.0 };
             let wide = mix(0.085 + 0.06 * self.open + 0.09 * rolled + 0.22 * self.flare * roll, mix(0.13, mix(0.23, 0.075, cue.waits), cue.pit), alone);
             let turn = TAU * i as f64 / OVER;
