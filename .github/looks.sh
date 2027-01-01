@@ -339,17 +339,17 @@ for name in $wanted; do
       ;;
     wall)
       # The picture in a second window, for a TV: switched on in the settings, and off again. With one screen it is
-      # a window to drag there. It is the third line there, after the wallpaper and the small player.
+      # a window to drag there. It is the last switch there, at the end of the list.
       been wall
-      visit wall 400 "2 key T;$(stir 4 4.75 822 38)5 click 822,38;6.5 shot 0-settings.png;7 move 830,361;8 click 830,361;11 shot 1-main.png;\
-11.2 wall 1-wall.png;11.6 screen $home/screen-1.png;12 state wall;12.4 move 776,361;13 click 776,361;15 shot 2-closed.png;\
+      visit wall 400 "2 key T;$(stir 4 4.75 822 38)5 click 822,38;6 move 640,300;6.2 scroll 0,-900;7.2 shot 0-settings.png;7.4 move 839,344;8 click 839,344;11 shot 1-main.png;\
+11.2 wall 1-wall.png;11.6 screen $home/screen-1.png;12 state wall;12.4 move 793,344;13 click 793,344;15 shot 2-closed.png;\
 15.2 screen $home/screen-2.png;15.4 state closed;15.6 count wall;15.8 quit"
       said wall "1-wall.png is lit"
       ;;
     beside)
       # A second screen that is made up: the other window goes there by itself and fills it.
       been beside
-      visit beside 600 "0.5 beside 1280x720;1.5 screens;2 key T;$(stir 4 4.75 822 38)5 click 822,38;7 move 830,361;8 click 830,361;12 shot 1-main.png;\
+      visit beside 600 "0.5 beside 1280x720;1.5 screens;2 key T;$(stir 4 4.75 822 38)5 click 822,38;6 move 640,300;6.2 scroll 0,-900;7.4 move 839,344;8 click 839,344;12 shot 1-main.png;\
 12.2 wall 1-wall.png;12.6 screen $home/screen-1.png $home/screen-2.png;13 state beside;13.4 count beside;13.6 quit"
       said beside "1-wall.png is lit"
       ;;

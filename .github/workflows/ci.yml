@@ -43,6 +43,35 @@ jobs:
       - run: cargo clippy -p waveline -p studio -p stage -p bench -p page --all-targets -- -D warnings
       # With the rehearsal feature nothing is played aloud.
       - run: cargo test -p waveline --features rehearsal
+      # GitHub's Windows has no graphics card, so Mesa works the picture out on the processor. It shows how the window
+      # looks and never how fast it is.
+      - name: Open it and keep what it shows
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MESA: 26.2.8
+          SUM: e4d6da116961fc5ab94c0b94ec3717a2f1c6fb93571d39f7544a20bb56c13c53
+        run: |
+          cargo build -p waveline --features rehearsal
+          gh release download "$MESA" -R pal1000/mesa-dist-win -p "mesa3d-$MESA-release-msvc.7z" -O mesa.7z
+          echo "$SUM  mesa.7z" | sha256sum -c
+          7z x -y mesa.7z -omesa x64 > /dev/null
+          cp mesa/x64/*.dll target/debug/
+          mkdir -p seen && cd seen
+          export GALLIUM_DRIVER=llvmpipe LIBGL_ALWAYS_SOFTWARE=1 WAVELINE_TEST=tone WAVELINE_TEST_PATIENT=1 WAVELINE_TEST_SIZE=1152x870
+          WAVELINE_TEST_PROFILE="$(cygpath -w "$PWD/profile")"
+          export WAVELINE_TEST_PROFILE WAVELINE_TEST_SONG="Paper Lanterns/Mira Vale/201;Northern Sky/The Night Passengers/212"
+          export WAVELINE_TEST_SCRIPT="0.5 listen spotify;4 move 600,400;5 shot main.png;5.5 key Q;8 shot song.png;8.5 key Escape;9 key L;11 shot scenes.png;12 quit"
+          timeout 400 ../target/debug/waveline.exe | tee out.txt
+          test -s main.png
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: seen-windows
+          path: |
+            seen/*.png
+            seen/out.txt
+          retention-days: 14
   # GitHub has few Macs to lend, and a pull request should not wait for one: it is tried there once it is merged, and by
   # hand with `gh workflow run ci.yml --ref my-branch`. A release tests it on the Mac that builds it.
   mac:
