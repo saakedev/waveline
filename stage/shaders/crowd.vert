@@ -209,12 +209,14 @@ void main() {
   tilt += sin(swing + .7) * (.10 + .13 * thump) * (1. - hops) * (1. - held);
   lift = clamp(lift + vec2(pulse, pop) * party * keen, 0., 1.);
   float jump = (.17 * thump * keen + .03 * tune) * (1. - held) + .012 * sin(time * 1.3 + id * 40.) * quiet * (1. - held);
-  jump -= .75 * ducks;
   jump += hops * pop * party * (.35 + deep * .50) * (1. - robot);
   // In the air knees come up and arms go round looking for something to hold. On the floor the knees take it.
   jump = mix(jump, 0., step(1e-3, flies) * step(flies, .999)) + air;
   knees += .85 * midair + .75 * gives; lean += .35 * gives;
+  // Whoever ducks goes down on their knees, with the head in and the arms down, and their feet stay on the floor.
+  knees = mix(knees, max(knees, 1.45), ducks); lean += .25 * ducks; nod += .35 * ducks; jump *= 1. - ducks;
   lift = mix(lift, .55 + .45 * sin(flung.x * 11. + vec2(0., 2.2) + id * 30.), midair * .85);
+  lift *= 1. - .9 * ducks;
   // Whoever looks at you looks up or down to where you are.
   nod = mix(nod, clamp(atan(1.62 * tall - you.y, max(.3, close)), -.7, .9) * .85, it);
 
