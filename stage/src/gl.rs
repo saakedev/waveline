@@ -391,6 +391,8 @@ pub struct Mesh {
     gl: Gl,
     place: glow::VertexArray,
     buffers: Vec<glow::Buffer>,
+    /// Where the copies stand, and at which number the shader finds it.
+    stands: Option<(u32, glow::Buffer)>,
     count: i32,
     bytes: i64,
 }
@@ -418,7 +420,7 @@ impl Mesh {
             gl.bind_vertex_array(None);
             let bytes = (parts.iter().map(|(_, values)| values.len()).sum::<usize>() + corners.len()) as i64 * 4;
             keep(0, 0, bytes);
-            Self { gl: gl.clone(), place, buffers, count: corners.len() as i32, bytes }
+            Self { gl: gl.clone(), place, buffers, stands: None, count: corners.len() as i32, bytes }
         }
     }
 
@@ -443,6 +445,36 @@ impl Mesh {
         unsafe {
             self.gl.bind_vertex_array(Some(self.place));
             self.gl.draw_elements_instanced(glow::TRIANGLES, count, glow::UNSIGNED_INT, first * 4, copies);
+            self.gl.bind_vertex_array(None);
+        }
+    }
+
+    /// Says where every copy stands: two numbers each, that the shader finds at this number of its own.
+    pub fn stand(&mut self, at: u32, places: &[f32]) {
+        unsafe {
+            self.gl.bind_vertex_array(Some(self.place));
+            if self.stands.is_none() {
+                let buffer = self.gl.create_buffer().expect("a buffer");
+                self.buffers.push(buffer);
+                self.gl.enable_vertex_attrib_array(at);
+                self.gl.vertex_attrib_divisor(at, 1);
+                self.stands = Some((at, buffer));
+            }
+            let buffer = self.stands.map(|(_, buffer)| buffer);
+            self.gl.bind_buffer(glow::ARRAY_BUFFER, buffer);
+            self.gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, floats(places), glow::STREAM_DRAW);
+            self.gl.bind_vertex_array(None);
+        }
+    }
+
+    /// As `some`, for the copies that stand in so many of those places, from the one with this number on.
+    pub fn there(&self, first: i32, count: i32, from: usize, copies: usize) {
+        let Some((at, buffer)) = self.stands else { return };
+        unsafe {
+            self.gl.bind_vertex_array(Some(self.place));
+            self.gl.bind_buffer(glow::ARRAY_BUFFER, Some(buffer));
+            self.gl.vertex_attrib_pointer_f32(at, 2, glow::FLOAT, false, 0, from as i32 * 8);
+            self.gl.draw_elements_instanced(glow::TRIANGLES, count, glow::UNSIGNED_INT, first * 4, copies as i32);
             self.gl.bind_vertex_array(None);
         }
     }
