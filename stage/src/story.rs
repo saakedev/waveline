@@ -1,6 +1,8 @@
 //! Where the song is in its story. Volume says how loud a moment is; this says whether something is building, has just
 //! broken loose, or has turned into another part.
 
+use std::collections::VecDeque;
+
 use crate::frame::{ease, Frame};
 use crate::math::{glide, smoothstep};
 
@@ -260,81 +262,167 @@ impl BassBreak {
     }
 }
 
-/// The deepest octave can return under a sustained chord or voice. Track its
-/// peaks separately from the wider bass average that decides chapter changes.
+/// A low piano key can be as loud as a kick. A nearly pure tone alone should move the stage without breaking a chapter.
 #[derive(Default)]
-struct Impact {
-    // Peaks in tenths of a second, newest first. Leave the attack itself out
-    // of the comparison, even when a slow screen sees it over two pictures.
-    peaks: [f64; 14],
-    elapsed: f64,
-    full: f64,
+struct Body {
     valley: f64,
-    level: f64,
     attack: f64,
-    kick: f64,
+}
+
+impl Body {
+    fn read(&mut self, frame: &Frame, dt: f64) -> bool {
+        let bands = &frame.spectrum[..9];
+        let deep = f64::from(bands.iter().copied().fold(0.0, f32::max) * 0.7 + bands.iter().sum::<f32>() / 30.0);
+        let rise = deep - self.valley;
+        self.valley = deep.min(self.valley + dt * 0.23);
+        self.attack = rise.max(self.attack - dt * 0.4);
+        !frame.knows_hits || deep > 0.44 && self.attack > 0.18 && frame.tonal < 0.88
+    }
+}
+
+/// Counts in steps of a sixtieth of a second, whatever the screen does, so a slow and a fast one hear the same.
+const TICK: f64 = 1.0 / 60.0;
+
+/// What is asked about a bass note to tell a real return from one more note: how deep the lowest octave was in the
+/// last 0.3, 1.2, 2.4 and 5 seconds, how deep it is now, how much louder the mix got, how quiet it was just before,
+/// how open the top is, how often the song leaves such a gap, and how much the middle rose with it.
+const ASKED: usize = 10;
+
+/// How much each answer counts, and how much it takes to be sure. Learned from real songs marked by hand, each judged
+/// only by what the others taught. The first is for the picture after the note began, the second for three later.
+const WEIGHTS: [([f64; ASKED], f64); 2] = [
+    ([-4.585, -4.132, -1.406, 1.860, 4.628, 4.780, 3.254, 3.442, -0.723, -8.788], 5.001 + 1.75),
+    ([-3.652, -4.246, -1.541, 2.095, 4.935, 3.895, 0.721, 4.948, -0.947, -2.110], 5.376 + 0.75),
+];
+
+/// A low note that has just begun.
+struct Note {
+    age: usize,
+    /// The answers that are known from before it.
+    before: [f64; 4],
+    full: f64,
+    /// The level and the middle it rose from, and the quietest moment right before.
+    level: f64,
+    middle: f64,
+    hush: f64,
+    often: f64,
+    gap: f64,
+}
+
+/// Every low note could be the one the floor should go for. A kick that comes back after a gap is one, the same kick
+/// a beat later is none.
+struct Impact {
+    /// The lowest octave, the level and the middle of the last twelve seconds, newest first.
+    past: VecDeque<[f64; 3]>,
+    /// How long ago each low note of the last 25 seconds began, in ticks, and how long the gap before it was.
+    gaps: VecDeque<(usize, f64)>,
+    /// How long the lowest octave has been away at each of the last three ticks.
+    away: [f64; 3],
+    note: Option<Note>,
     since: f64,
-    interval: f64,
-    pending: f64,
-    bright: f64,
-    loud: f64,
+    /// After an impact the next one has to be surer, for about ten seconds.
+    sated: f64,
+    left: f64,
+    awake: f64,
+    /// How much is known about the weight of the one that just began: it is told at once and corrected for a moment.
+    fresh: Option<(usize, f64, f64)>,
+}
+
+impl Default for Impact {
+    fn default() -> Self {
+        Self {
+            past: VecDeque::with_capacity(722),
+            gaps: VecDeque::with_capacity(128),
+            away: [15.0; 3],
+            note: None,
+            since: 99.0,
+            sated: 0.0,
+            left: 0.0,
+            awake: 0.0,
+            fresh: None,
+        }
+    }
 }
 
 impl Impact {
-    fn read(&mut self, frame: &Frame, dt: f64) -> (bool, f64) {
-        let bands = &frame.spectrum[..9];
-        let peak = bands.iter().copied().fold(0.0, f32::max);
-        let deep = f64::from(peak * 0.7 + bands.iter().sum::<f32>() / 30.0);
-        self.elapsed += dt;
-        if self.elapsed >= 0.1 {
-            self.peaks.rotate_right(1);
-            self.peaks[0] = 0.0;
-            self.elapsed -= 0.1;
+    /// The strongest of one meter between two moments, in ticks ago.
+    fn most(&self, which: usize, from: usize, to: usize) -> f64 {
+        self.past.range(from.min(self.past.len())..to.min(self.past.len())).map(|v| v[which]).fold(0.0, f64::max)
+    }
+
+    /// How heavy the impact is that begins right now, 0 to 1, if one does.
+    fn read(&mut self, [sub, level, middle, high]: [f64; 4], tonal: f64, dt: f64) -> Option<f64> {
+        let now = [sub, level, middle];
+        self.left += dt.min(0.25);
+        let mut found = None;
+        while self.left > 0.5 * TICK {
+            self.left -= TICK;
+            found = self.tick(now, high, tonal).or(found);
         }
-        let before = self.peaks[2..].iter().copied().fold(0.0, f64::max);
-        self.peaks[0] = self.peaks[0].max(deep);
-        self.full = deep.max(self.full - dt * 0.008);
-        self.kick = frame.hits.low.max(self.kick - dt * 2.0);
-        let rise = deep - self.valley;
-        let cut = self.level < 0.085 && self.valley < 0.10 && rise > 0.26 && deep > 0.39 && frame.hits.low > 0.20;
-        self.valley = deep.min(self.valley + dt * 0.23);
-        self.level = frame.level.min(self.level + dt * 0.35);
-        // A low piano key can be as loud as a kick. A nearly pure tone alone
-        // should still move the stage, without throwing it into a drop.
-        let drums = frame.tonal < 0.88;
-        self.attack = rise.max(self.attack - dt * 0.4);
-        let body = !frame.knows_hits || (deep > 0.44 && self.attack > 0.18 && drums);
-        let strong = deep > 0.60 && deep > self.full - 0.16 && rise > 0.18;
-        let soft =
-            deep > 0.47 && self.full < 0.66 && deep > self.full - 0.08 && frame.level > 0.44 && (self.kick > 0.4 || frame.hits.bass > 0.2) && rise > 0.12;
-        // A chorus can open out above an unbroken bass line.
-        let top = f64::from(frame.spectrum[40..].iter().sum::<f32>()) / 24.0;
-        let chorus = before > 0.48 && deep > 0.58 && top > self.bright + 0.17 && frame.level > self.loud + 0.14 && frame.level > 0.52;
-        self.bright = top.max(self.bright - dt * 0.075);
-        self.loud = frame.level.max(self.loud - dt * 0.12);
-        let punch = self.valley < 0.10 && deep > 0.68 && self.kick > 0.55;
-        let entrance = drums && (cut || punch || chorus || (strong || soft) && deep > before + 0.105);
-        self.since += dt;
-        let mut weight = 0.0;
-        if entrance && self.since > 1.0 && self.pending == 0.0 {
-            self.pending = dt;
-        } else if deep < 0.36 {
-            self.pending = 0.0;
-        } else if self.pending > 0.0 {
-            self.pending += dt;
+        found
+    }
+
+    fn tick(&mut self, now: [f64; 3], high: f64, tonal: f64) -> Option<f64> {
+        self.awake += TICK;
+        self.since += TICK;
+        self.sated *= (-TICK / 10.0).exp();
+        self.gaps.iter_mut().for_each(|gap| gap.0 += 1);
+        while self.gaps.front().is_some_and(|gap| gap.0 >= 1500) {
+            self.gaps.pop_front();
         }
-        if self.pending >= 0.05 {
-            self.pending = 0.0;
-            // Learn a repeated space between notes even during the hold-off.
-            let groove = self.since < 4.5 && (self.since - self.interval).abs() < 0.15 * self.since;
-            self.interval = self.since;
-            self.since = 0.0;
-            if !groove {
-                weight = unit(0.18 + 0.42 * rise + 0.2 * self.kick + 0.28 * frame.owed);
+        self.past.push_front(now);
+        self.past.truncate(721);
+        let [sub, level, middle] = now;
+        let full = self.most(0, 6, 721).max(0.03);
+        let gap = self.away[2];
+        let valley = self.past.range(1.min(self.past.len())..6.min(self.past.len())).map(|v| v[0]).fold(f64::INFINITY, f64::min);
+        let begins = sub > (0.13 * full).max(0.018) && valley.is_finite() && sub > 1.45 * valley + 0.004;
+        if begins && self.gaps.back().is_none_or(|last| last.0 > 12) {
+            let often = self.gaps.iter().filter(|other| other.1 > 0.75 * gap).count() as f64;
+            self.gaps.push_back((0, gap));
+            self.note = Some(Note {
+                age: 0,
+                before: [19, 73, 145, 301].map(|to| (self.most(0, 6, to) / full).min(1.0)),
+                full,
+                level: self.most(1, 5, 61),
+                middle: self.most(2, 5, 61),
+                hush: self.past.range(..31.min(self.past.len())).map(|v| v[1]).fold(f64::INFINITY, f64::min),
+                often: (often + 1.0).ln(),
+                gap,
+            });
+        }
+        let gone = if sub > 0.45 * full { 0.0 } else { self.away[0] };
+        self.away = [(gone + TICK).min(15.0), self.away[0], self.away[1]];
+        if let Some((age, most, rest)) = &mut self.fresh {
+            *age += 1;
+            *most = most.max(unit(*rest + 0.28 * (sub / full).min(1.0)));
+            if *age > 6 {
+                self.fresh = None;
             }
         }
-
-        (body, weight)
+        let note = self.note.as_mut()?;
+        let step = match note.age {
+            1 => Some(0),
+            4 => Some(1),
+            _ => None,
+        };
+        note.age += 1;
+        let (weights, least) = WEIGHTS[step?];
+        let strength = (sub / note.full).min(2.0);
+        let [a, b, c, d] = note.before;
+        let asked = [a, b, c, d, strength, level - note.level, note.hush, high, note.often, middle - note.middle];
+        let sure: f64 = asked.iter().zip(weights).map(|(asked, weight)| asked * weight).sum();
+        let rest = 0.16 + 0.34 * (1.0 - b) + 0.22 * unit(note.gap / 4.0);
+        let heavy = unit(rest + 0.28 * strength.min(1.0));
+        // The lowest key of a piano that plays alone is as deep as a drum, and nothing in it is noise.
+        if tonal < 0.97 && sure > least + self.sated && self.awake > 1.65 && self.since > 2.5 {
+            self.note = None;
+            self.since = 0.0;
+            self.sated += 1.0;
+            self.fresh = Some((0, heavy, rest));
+            return Some(heavy);
+        }
+        None
     }
 }
 
@@ -347,7 +435,10 @@ pub struct Story {
     floor: f64,
     high: [f64; 2],
     since_drop: f64,
+    /// The lowest octave, the level, the middle and the top, before anybody's taste made them stronger or softer.
+    heard: [f64; 4],
     impact: Impact,
+    body: Body,
     since_chapter: f64,
     awake: f64,
     chapters: Option<i64>,
@@ -369,13 +460,21 @@ impl Story {
             floor: 0.0,
             high: [0.0; 2],
             since_drop: 99.0,
+            heard: [0.0; 4],
             impact: Impact::default(),
+            body: Body::default(),
             since_chapter: 0.0,
             awake: 0.0,
             chapters: None,
             calmed: 0.0,
             coming: f64::INFINITY,
         }
+    }
+
+    /// What was heard, before the strength somebody chose changes it: that is for the picture, not for what the song did.
+    pub fn hear(&mut self, frame: &Frame, level: f64) {
+        let mean = |bands: &[f32]| f64::from(bands.iter().sum::<f32>()) / bands.len() as f64;
+        self.heard = [frame.sub, level, mean(&frame.spectrum[14..40]), mean(&frame.spectrum[40..])];
     }
 
     pub fn update(&mut self, frame: &mut Frame, dt: f64) {
@@ -438,7 +537,8 @@ impl Story {
         if self.bass_break.hush == 0.0 {
             self.floor += (low.max(low_before) - self.floor) * ease(dt, if low > self.floor { 0.5 } else { 3.5 });
         }
-        let (body, impact) = self.impact.read(frame, dt);
+        let body = self.body.read(frame, dt);
+        let impact = self.impact.read(self.heard, frame.tonal, dt);
         let falls = if due {
             self.since_drop > 5.0
         } else {
@@ -469,9 +569,13 @@ impl Story {
         // An impact can lift the room without starting a chapter. A kick after a cut
         // can lead the slower bass reading, so count the two as one entrance.
         frame.slam_age += dt;
-        if (falls && frame.slam_age > 1.0) || (impact > 0.0 && self.awake > 1.65 && frame.slam_age > 2.5 && ahead > 1.0) {
-            frame.slam = if falls { frame.heavy } else { impact };
-            frame.slam_age = 0.0;
+        let told = falls && (due || !frame.knows_hits);
+        if told && frame.slam_age > 1.0 {
+            (frame.slam, frame.slam_age) = (frame.heavy, 0.0);
+        } else if let Some(heavy) = impact.filter(|_| frame.slam_age > 2.5 && ahead > 1.0) {
+            (frame.slam, frame.slam_age) = (heavy, 0.0);
+        } else if let Some((_, heavy, _)) = self.impact.fresh.filter(|_| frame.slam_age < 0.15) {
+            frame.slam = frame.slam.max(heavy);
         }
         glide(&mut frame.owed, if falls { 0.0 } else { self.bass_break.owed(beat) }, dt, 0.30, 0.09);
         self.chapters = Some(chapters);
@@ -489,6 +593,7 @@ impl Story {
     pub fn rest(&mut self, frame: &mut Frame, dt: f64) {
         self.awake = 0.0;
         self.impact = Impact::default();
+        self.body = Body::default();
         frame.slam = 0.0;
         frame.slam_age = f64::INFINITY;
         self.bass_break = BassBreak::default();

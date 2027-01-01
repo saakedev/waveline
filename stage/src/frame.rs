@@ -13,6 +13,22 @@ pub struct Hits {
     pub finger: Option<f64>,
 }
 
+/// What a soft song gives a scene to work with where no drum carries it: everything here is 0 while one does, so it can
+/// simply be added to what moves with the beat.
+#[derive(Clone, Copy, Default)]
+pub struct Quiet {
+    /// How much of this moment is only voice, keys or strings.
+    pub amount: f64,
+    /// How strongly the voice or the leading line sounds, and how high it is, 0 low to 1 high. It glides from note to note
+    /// and stays where it was while the line rests.
+    pub voice: f64,
+    pub line: f64,
+    /// Every key that is touched and every string that is plucked: up at once, then it fades.
+    pub touch: f64,
+    /// Rises while the line rests between two phrases, and is gone as soon as it goes on.
+    pub breath: f64,
+}
+
 #[derive(Clone)]
 pub struct Frame {
     pub time: f64,
@@ -22,6 +38,8 @@ pub struct Frame {
     /// The scale for line widths: 1 when the picture is 900 high.
     pub unit: f64,
     pub signal: bool,
+    /// Fast low-end power below 90 Hz, before the longer pitch analysis settles.
+    pub sub: f64,
     pub bass: f64,
     pub mid: f64,
     pub treble: f64,
@@ -43,6 +61,7 @@ pub struct Frame {
     /// How far each pitch stands out from the rest of the sound and from the last second or two.
     pub lift: [f32; 64],
     pub hits: Hits,
+    pub quiet: Quiet,
     /// Whoever hears the music knows the hits too. Otherwise they are guessed from the pitches.
     pub knows_hits: bool,
     pub calm: f64,
@@ -67,7 +86,8 @@ pub struct Frame {
     /// How much was let go in the last drop, 0 to 1. A bass that rested for two beats is not one that was gone for
     /// sixteen bars, so what falls, bursts or is thrown should do it this hard.
     pub heavy: f64,
-    /// Strength of the last impact, held until the next one. Zero until the first.
+    /// The floor should go now: how heavy the last impact was, held until the next one and zero until the first. It is
+    /// told within a few pictures of the hit and may still rise for a tenth of a second. It never falls or is taken back.
     pub slam: f64,
     /// Seconds since that impact, zero on its first picture and infinite before it.
     pub slam_age: f64,
@@ -85,6 +105,7 @@ impl Default for Frame {
             height: 1.0,
             unit: 1.0,
             signal: false,
+            sub: 0.0,
             bass: 0.0,
             mid: 0.0,
             treble: 0.0,
@@ -103,6 +124,7 @@ impl Default for Frame {
             right: [0.0; 1024],
             lift: [0.0; 64],
             hits: Hits::default(),
+            quiet: Quiet::default(),
             knows_hits: false,
             calm: 1.0,
             centre: 0.35,
@@ -140,13 +162,14 @@ impl Frame {
         self.right.fill(0.0);
         (self.bass, self.mid, self.treble, self.level, self.energy) = (0.16, 0.14, 0.1, 0.16, 0.16);
         (self.kick, self.beat, self.calm) = (0.0, false, 1.0);
-        self.hits = Hits::default();
+        (self.hits, self.quiet) = (Hits::default(), Quiet::default());
         self.guess(0.0);
         self.sure = 0.0;
     }
 
     /// Nobody listens, and the music is made up: the hits have to be guessed, only the beat is known.
     pub fn guess(&mut self, phase: f64) {
+        self.sub = 0.0;
         self.knows_hits = false;
         (self.phase, self.sure, self.tonal) = (phase, 1.0, 0.5);
     }
