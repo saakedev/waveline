@@ -14,7 +14,9 @@ pub fn unpack() -> Receiver<(String, ColorImage)> {
     let (send, coming) = channel();
     spawn_local(async move {
         let scenes = SCENES.iter().map(|scene| format!("scenes/{}", scene.id));
-        for id in scenes.chain(SKINS.iter().map(|skin| format!("skins/{}", skin.id))) {
+        let trails = stage::trails::TRAILS.iter().map(|t| format!("trails/{}", t.id));
+        let textures = stage::textures::TEXTURES.iter().map(|t| format!("textures/{}", t.id));
+        for id in scenes.chain(SKINS.iter().map(|skin| format!("skins/{}", skin.id))).chain(trails).chain(textures) {
             let Ok(bytes) = fetch(&format!("{id}.webp")).await else { continue };
             let Ok((size, dots)) = unfold(&bytes, None).await else { continue };
             if send.send((id, ColorImage::from_rgba_unmultiplied(size, &dots))).is_err() {

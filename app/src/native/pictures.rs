@@ -10,10 +10,12 @@ macro_rules! pictures {
 static OF_SCENES: [(&str, &[u8]); 5] = pictures!("scenes": "planet" "crowd" "strings" "melt" "stairs");
 static OF_SKINS: [(&str, &[u8]); 31] = pictures!("skins": "bare" "meltdown" "haunted" "acid" "temple" "wormhole" "seance" "window" "poster" "drowned" "glasshouse" "autopsy" "drain" "curse" "north" "reactor" "afterlife" "slaughter" "stadium" "runes" "kaleido" "heatcam" "loom" "prism" "arcade" "pelt" "infested" "pool" "copper" "slick" "tissue");
 
+static OF_TRAILS: [(&str, &[u8]); 8] = pictures!("trails": "ghosts" "mandala" "melt" "none" "rainbow" "smoke" "tunnel" "whirl");
+static OF_TEXTURES: [(&str, &[u8]); 21] = pictures!("textures": "bitmap" "cells" "clean" "etch" "film" "fur" "ghost" "glass" "glyph" "insects" "mirror" "oil" "print" "prism" "relief" "tape" "thermal" "thread" "tube" "wall" "water");
 pub fn unpack() -> Receiver<(String, ColorImage)> {
     let (send, coming) = channel();
     let _ = std::thread::Builder::new().name("pictures".into()).spawn(move || {
-        for (id, bytes) in OF_SCENES.iter().chain(&OF_SKINS) {
+        for (id, bytes) in OF_SCENES.iter().chain(&OF_SKINS).chain(&OF_TRAILS).chain(&OF_TEXTURES) {
             let Ok(picture) = image::load_from_memory(bytes) else { continue };
             let picture = picture.to_rgba8();
             let size = [picture.width() as usize, picture.height() as usize];
@@ -42,6 +44,6 @@ mod tests {
     fn everything_has_its_picture() {
         assert!(SCENES.iter().all(|scene| OF_SCENES.iter().any(|(id, _)| id.strip_prefix("scenes/") == Some(scene.id))));
         assert!(SKINS.iter().all(|skin| OF_SKINS.iter().any(|(id, _)| id.strip_prefix("skins/") == Some(skin.id))));
-        assert!(OF_SCENES.iter().chain(&OF_SKINS).all(|(_, bytes)| image::load_from_memory(bytes).is_ok()));
+        assert!(OF_SCENES.iter().chain(&OF_SKINS).chain(&OF_TRAILS).chain(&OF_TEXTURES).all(|(_, bytes)| image::load_from_memory(bytes).is_ok()));
     }
 }
