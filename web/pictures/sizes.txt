@@ -23,7 +23,7 @@
 35264 docs/images/melt.webp
 21812 docs/images/north.webp
 23468 docs/images/pool.webp
-53444 docs/images/scene-crowd.webp
+102576 docs/images/scene-crowd.webp
 31904 docs/images/scene-melt.webp
 40834 docs/images/scene-stairs.webp
 78854 docs/images/scene-strings.webp
