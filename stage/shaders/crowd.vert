@@ -11,7 +11,7 @@ const float ROW = 0.66, APART = .6, ROUND = 24., NEAR = .05, FAR = 40., PI = 3.1
 // How soon they come down. A little softer than on Earth, or nobody would see it.
 const float FALLS = 6.6;
 uniform vec3 eye, ahead_, right, up;
-uniform float zoom, arms, still, step_, beatAge, roll, sure, tender, waits;
+uniform float zoom, arms, still, step_, beatAge, roll, sure, tender, waits, stars;
 // How far the floor is bent under the lens, now and every twentieth of a second before; how much smaller the ring is
 // for being squeezed. crowd/ring.rs has the same numbers.
 uniform float bends[12], small;
@@ -116,9 +116,9 @@ void main() {
   float it = step(abs(col - looker.x), .5) * step(abs(row - looker.y), .5) * looker.z;
   // Nobody stands right at the lens: they make way, as a crowd does for somebody who walks through it. Everybody
   // moves out a little for it, those close by the most, so that they are no thicker round you than anywhere else.
-  // Before a heavy one they all step back from the piece of floor in front of you.
+  // Before a heavy one they all step back from the piece of floor round you.
   vec2 free_ = jitter - you.xz - vec2(0., pit.y); float off = length(free_);
-  jitter += free_ / max(off, 1e-3) * (sqrt(off * off + 3.4 * pit.x) - off);
+  jitter += free_ / max(off, 1e-3) * (sqrt(off * off + 4.4 * pit.x) - off);
   float close = length(you.xz - jitter), room_ = sqrt(close * close + 2.4);
   jitter += (jitter - you.xz) / max(close, 1e-3) * (room_ - close);
   close = room_;
@@ -167,7 +167,7 @@ void main() {
   shrug = (.6 * thump + .4 * tune) * (1. - held);
   // A drop throws them off the floor, those round you first. How fast somebody leaves it is all there is to know: how
   // high they get and how long they are gone follows from it. It is away from you or to the side, never into the lens.
-  float fast = flung.y * (1.0 + 2.9 * fract(id * 73.1)) * smoothstep(.8, 2.4, close) * (1. - it);
+  float high_ = fract(id * 73.1), fast = flung.y * (1.0 + 3.1 * high_ * high_ * high_) * smoothstep(.8, 2.4, close) * (1. - it);
   float since = flung.x - close * .020 - .05 * fract(id * 19.), gone_ = 2. * fast / FALLS;
   float flies = clamp(since / max(gone_, 1e-3), 0., 1.), landed = max(0., since - gone_);
   float air = 4. * flies * (1. - flies) * fast * fast / (2. * FALLS), midair = sin(PI * flies) * smoothstep(1., 2.6, fast);
@@ -180,13 +180,13 @@ void main() {
   jitter += way_ * fast * .13 * flies * exp(-landed * .8);
   thrown = clamp(arms - 1., 0., .3) / .3;
   vec2 one = vec2(fract(id * 7.3), fract(id * 7.3 + .37)) * .9;
-  lift = max(max(smoothstep(one, one + .25, vec2(arms + tune * .9)) * (1. - held), vec2(clap)), vec2(thrown));
+  lift = max(max(smoothstep(one, one + .25, vec2(arms + tune * .9)) * (1. - held), vec2(clap)), thrown * vec2(1., fract(id * 57.) < .35 ? .25 : 1.));
   // The longer they wait the more of them reach up to the light, one after the other, and look at it.
   float reach = .12 + .8 * fract(id * 77.3), reaches = held * smoothstep(reach, reach + .14, waits * 1.1);
   lift = max(lift, reaches * vec2(.80 + .2 * fract(id * 31.), step(.6, fract(id * 15.)) * .9));
   nod -= held * waits * (.25 + .5 * fract(id * 21.)); lean *= 1. - .35 * reaches;
   // When it is quiet they stand and breathe. In a tender song they all sway together, slowly, and some hold a light up.
-  float quiet = max(smoothstep(.35, .8, rest), tender), holds = step(.66, fract(id * 91.)) * quiet;
+  float quiet = max(smoothstep(.35, .8, rest), tender), holds = smoothstep(0., .04, stars * 1.04 - fract(id * 91.));
   lift.x = max(lift.x, holds * (.86 + .1 * fract(id * 33.))); lift.y *= 1. - .8 * tender;
   // Down there they rock from side to side, all of them, and the longer it takes the less they can keep still.
   sway += held * (sin(step_ * PI + id) * (.5 + .9 * waits) + waits * .35 * sin(time * 31. + id * 80.));

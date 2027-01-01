@@ -25,7 +25,7 @@ use feel::Feel;
 use glow::HasContext;
 use looker::Looker;
 use rig::{Cue, Rig, AWAY};
-use ring::{Pit, Ring, APART, PEOPLE, ROW};
+use ring::{Pit, Ring, APART, MIDDLE, PEOPLE, ROW};
 
 /// How many different people there are: models/people.py makes them.
 const CAST: i64 = 8;
@@ -63,14 +63,19 @@ struct Crowd {
     /// Goes up when the floor goes and falls back: everybody leaves it. How long ago that was, and how hard.
     leap: f64,
     dropped: f64,
+    /// It went, and the song has not let go of it yet.
+    spent: bool,
     force: f64,
     still: f64,
     /// How long they have been down there, 0 to 1: everything draws together.
     waits: f64,
     arms: f64,
     tender: f64,
+    /// How many of them hold a light up, 0 to 1.
+    stars: f64,
     /// How much the floor comes up at both sides.
     bowl: f64,
+    fold: f64,
     /// Seconds since a beat hit the front row.
     beat_age: f64,
     z: f64,
@@ -105,12 +110,15 @@ pub fn make(kit: &Kit) -> Box<dyn Scene> {
         step: 0.0,
         leap: 0.0,
         dropped: 99.0,
+        spent: false,
         force: 0.0,
         still: 0.0,
         waits: 0.0,
         arms: 0.4,
         tender: 0.0,
+        stars: 0.0,
         bowl: 0.0,
+        fold: 0.0,
         beat_age: 10.0,
         z: 0.0,
         speed: 0.3,
@@ -202,9 +210,11 @@ impl Scene for Crowd {
         let frame = &kit.frame;
         let (dt, travel, tension, drop, kick, energy) = (frame.dt, frame.travel, frame.tension, frame.drop, frame.kick, frame.energy);
         let ease = |seconds: f64| ease(dt, seconds);
+        // What they waited for is worth more, also in the moment it comes and they stop waiting.
+        self.feel.waited = if self.dropped < 1.0 { self.feel.waited } else { self.waits };
         let slam = self.feel.step(frame);
         if let Some(force) = slam {
-            (self.leap, self.dropped, self.force) = (force, 0.0, force);
+            (self.leap, self.dropped, self.force, self.spent) = (force, 0.0, force, true);
         } else if let Some(force) = self.feel.grows(frame) {
             self.leap += (force - self.force).max(0.0);
             self.force = self.force.max(force);
@@ -229,11 +239,14 @@ impl Scene for Crowd {
             (self.wild, self.waited, self.mode) = (false, 0.0, (self.mode + 1) % PARTS);
         }
         let (wild, mode) = (self.wild && self.dropped > 0.0, self.mode);
-        let waits = if self.dropped < 1.5 { 0.0 } else { hold };
-        glide(&mut self.still, waits, dt, 0.6, 0.14);
+        // What they waited for has come: they dance before they wait for the next.
+        self.spent &= hold > 0.25 && self.dropped < 9.0 || self.dropped < 1.5;
+        let hold = if self.spent { 0.0 } else { hold };
+        glide(&mut self.still, hold, dt, 0.6, 0.14);
         toward(&mut self.leap, 0.0, ease(0.42));
         toward(&mut self.tender, tender, ease(1.2));
-        glide(&mut self.waits, if self.still > 0.5 { 1.0 } else { 0.0 }, dt, 6.0, 0.3);
+        // Steadily, so that every bar of it is more than the one before.
+        self.waits = if self.still > 0.5 { (self.waits + dt / 10.0).min(1.0) } else { self.waits * (-dt / 0.3).exp() };
         self.pit.step(dt, self.still, slam.is_some());
         let speed = if frame.bpm > 30.0 { frame.bpm / 60.0 } else { 1.9 };
         self.step += dt * speed * (0.3 + 0.7 * (1.0 - frame.rest));
@@ -254,8 +267,17 @@ impl Scene for Crowd {
         // Between two hits the floor is a shallow bowl, and the drum runs through it.
         toward(&mut self.bowl, (0.5 - 0.5 * (travel * 0.2).cos()) * (1.0 - hold), ease(0.7));
         let push = if kit.reduced_motion { 0.0 } else { self.bump * 0.015 };
-        self.ring.step(dt, slam, 0.006 + 0.022 * self.bowl + push, frame.hits.low, kit.reduced_motion);
+        // In a tender song the floor already comes up round them while they wait, and all those lights with it.
+        glide(&mut self.fold, self.waits * self.feel.ballad(), dt, 1.5, 1.0);
+        self.ring.step(dt, slam, 0.006 + 0.022 * self.bowl + 0.042 * self.fold + push, frame.hits.low, kit.reduced_motion);
         let roll = self.ring.roll() * if kit.reduced_motion { 0.14 } else { 1.0 };
+        // In a tender song some hold a light up, and while it holds its breath one after the other joins them. They stay
+        // on all the way round the ring.
+        let ballad = self.feel.ballad();
+        let stars = tender * mix(0.25, 0.42 + 0.58 * self.waits, ballad);
+        let stars = stars.max(0.34 * ((frame.rest - 0.35) / 0.45).clamp(0.0, 1.0));
+        let stars = if roll > 0.05 && ballad > 0.3 { self.stars.max(stars) } else { stars };
+        glide(&mut self.stars, stars, dt, 1.0, 2.0);
         let (s, c) = ((travel * 0.17).sin(), (travel * 0.131).cos());
 
         // Standing among them, or walking through them to the stage; faster once they are wild, and a drop pushes
@@ -301,7 +323,18 @@ impl Scene for Crowd {
         let shake = if wild { 0.0 } else { self.bump * 0.045 * (1.0 - hold) };
         let eye = [self.side + self.lean, self.height + shake + 2.65 * roll * roll, self.z];
 
-        let cue = Cue { hold: self.still, waits: self.waits, drive, full: self.feel.full().max(f64::from(u8::from(wild))), tender: self.tender, slam, dark: self.feel.dark(frame) * self.pit.open, pit: self.pit.open, calm: kit.reduced_motion };
+        let cue = Cue {
+            hold: self.still,
+            waits: self.waits,
+            drive,
+            full: self.feel.full().max(f64::from(u8::from(wild))),
+            tender: self.tender,
+            ballad: self.feel.ballad(),
+            slam,
+            dark: self.feel.dark(frame) * self.pit.open,
+            pit: self.pit.open,
+            calm: kit.reduced_motion,
+        };
         let mut lamps = self.rig.step(frame, &kit.colours(), &cue, &self.ring);
         lamps.from.iter_mut().for_each(|from| from[2] += self.z);
 
@@ -333,12 +366,13 @@ impl Scene for Crowd {
             .f("zoom", zoom)
             .list1("bends", &self.ring.moments())
             .f("small", self.ring.small())
-            .v2("pit", [self.pit.open, AWAY])
+            .v2("pit", [self.pit.open, MIDDLE])
             .f("step_", self.step % 64.0)
             .f("beatAge", self.beat_age.min(10.0))
             .f("roll", roll)
             .f("sure", frame.sure)
             .f("tender", self.tender)
+            .f("stars", self.stars)
             .v3("looker", self.looker.tell())
             // Seconds since the floor threw them, and how hard.
             .v2("flung", [self.dropped.min(60.0), force])

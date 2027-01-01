@@ -26,11 +26,12 @@ void main() {
     if (bright < .004) continue;
     vec3 w = ro - lampAt[i], D = lampTo[i];
     // Smoke that is hardly lit is a deeper colour, not a muddy one.
-    vec3 thick = mix(tint[i], tint[i] * tint[i] / bright, .5);
+    vec3 thick = mix(tint[i], tint[i] * tint[i] / bright, .75);
     if (floor_) {
       vec3 q = on - lampAt[i]; float a = dot(q, D), off = length(q - D * a) / (.06 + a * lamp[i].x);
-      float worn = .7 + .3 * noise(on.xz * vec2(9., 2.3)) * noise(on.xz * 31.);
-      col += tint[i] * smoothstep(1.1, .5, off) * worn * .17 * pit.x;
+      // Boards, scuffed by everybody who danced on them.
+      float worn = (.45 + .9 * noise(on.xz * 2.1) * noise(on.xz * vec2(23., 5.)) + .35 * noise(on.xz * 47.)) * (.35 + .65 * smoothstep(.0, .05, abs(fract(on.x * 3.3) - .5)));
+      col += thick * (exp(-off * off * 2.6) * smoothstep(1.5, .9, off) + .03) * worn * .25 * pit.x;
     }
     // The glass of the lamp, as far as nobody stands in front of it.
     float far = length(w), glass = length(w + rd * dot(-w, rd));

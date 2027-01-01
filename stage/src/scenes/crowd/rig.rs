@@ -13,8 +13,9 @@ const BEHIND: usize = 7;
 const OVER: f64 = 7.0;
 /// Where they hang: across the room, how high, and how far ahead of the lens. The one in the middle is the one that
 /// stays when all others go.
-const HANG: [V3; LAMPS] = [[-8.5, 6.0, 5.0], [-6.0, 6.6, 11.0], [-3.2, 4.8, 17.0], [0.0, 7.4, 8.0], [3.2, 4.8, 17.0], [6.0, 6.6, 11.0], [8.5, 6.0, 5.0], [0.0, 5.0, -4.5]];
-/// How far ahead of the lens the middle of the floor is that they leave free.
+const HANG: [V3; LAMPS] =
+    [[-8.5, 6.0, 5.0], [-6.0, 6.6, 11.0], [-3.2, 4.8, 17.0], [0.0, 7.4, 8.0], [3.2, 4.8, 17.0], [6.0, 6.6, 11.0], [8.5, 6.0, 5.0], [0.0, 5.0, -4.5]];
+/// How far ahead of the lens the one lamp falls on the floor that they leave free.
 pub const AWAY: f64 = 2.5;
 /// Which of them comes on when.
 const ORDER: [f64; LAMPS] = [5.0, 3.0, 1.0, 0.0, 2.0, 4.0, 6.0, 9.0];
@@ -79,6 +80,8 @@ pub struct Cue {
     pub drive: f64,
     pub full: f64,
     pub tender: f64,
+    /// A tender song: the one lamp is the cold one, against all the warm lights in their hands.
+    pub ballad: f64,
     pub slam: Option<f64>,
     /// The last beat before it has to come: no light at all.
     pub dark: f64,
@@ -111,7 +114,24 @@ impl Rig {
     pub fn new() -> Self {
         let mut lamps = [Lamp::default(); LAMPS];
         lamps.iter_mut().enumerate().for_each(|(i, lamp)| lamp.aim = [HANG[i][0] * 0.6, 1.2, 7.0]);
-        Self { lamps, look: 0, bars: 0.0, beats: 0, others: false, was: 0.0, open: 0.0, on: 1.0, burst: 0.0, round: 0.0, rounds: 0.0, chapter: 0, colours: [[1.0, 0.4, 0.1]; LAMPS], flare: 0.0, passes: 1.0, way: 1.0 }
+        Self {
+            lamps,
+            look: 0,
+            bars: 0.0,
+            beats: 0,
+            others: false,
+            was: 0.0,
+            open: 0.0,
+            on: 1.0,
+            burst: 0.0,
+            round: 0.0,
+            rounds: 0.0,
+            chapter: 0,
+            colours: [[1.0, 0.4, 0.1]; LAMPS],
+            flare: 0.0,
+            passes: 1.0,
+            way: 1.0,
+        }
     }
 
     pub fn step(&mut self, frame: &Frame, stops: &[V3; 5], cue: &Cue, ring: &Ring) -> Told {
@@ -206,19 +226,20 @@ impl Rig {
             glide(&mut lamp.light, lit, dt, 0.04, if cue.hold > 0.3 && cue.dark == 0.0 && !middle { 0.35 } else { 0.07 });
 
             let colour = three[[2, 1, 0, 0, 1, 0, 1, 2][i]];
+            let colour = if middle { blend(colour, three[2], cue.ballad) } else { colour };
             self.colours[i] = blend(self.colours[i], colour, ease(dt, 0.3));
             let alone = if middle { (1.0 - (self.on - 1.0)).clamp(0.0, 1.0) } else { 0.0 };
-            let wide = mix(0.085 + 0.06 * self.open + 0.09 * rolled + 0.22 * self.flare * roll, mix(0.13, mix(0.20, 0.095, cue.waits), cue.pit), alone);
+            let wide = mix(0.085 + 0.06 * self.open + 0.09 * rolled + 0.22 * self.flare * roll, mix(0.13, mix(0.23, 0.075, cue.waits), cue.pit), alone);
             let turn = TAU * i as f64 / OVER;
             let round = ring.bent(HANG[i][2])[1].min(9.0);
             let from = if behind { HANG[i] } else { blend(HANG[i], [2.3 * turn.cos(), round + 2.3 * turn.sin(), DEEP[i][0]], rolled) };
             let to = ring.place(lamp.aim[0], lamp.aim[1], lamp.aim[2]);
             told.from[i] = from;
             told.along[i] = normal(sub(to, from));
-            let bright = lamp.light * mix(1.0, 1.15, alone);
+            let bright = lamp.light * mix(1.0, 1.5, alone);
             told.beam[i] = [wide, length(sub(to, from))];
             // White is only for the hit.
-            told.tint[i] = blend(self.colours[i], [1.0, 0.92, 0.84], 0.5 * self.flare).map(|part| part * bright);
+            told.tint[i] = blend(self.colours[i], [1.0, 0.92, 0.84], 0.38 * self.flare).map(|part| part * bright);
         }
         told
     }
@@ -249,7 +270,7 @@ mod tests {
         told.tint[..BEHIND].iter().map(|tint| tint.iter().copied().fold(0.0, f64::max)).collect()
     }
 
-    const QUIET: Cue = Cue { hold: 0.0, waits: 0.0, drive: 0.0, full: 0.0, tender: 1.0, slam: None, dark: 0.0, pit: 0.0, calm: false };
+    const QUIET: Cue = Cue { hold: 0.0, waits: 0.0, drive: 0.0, full: 0.0, tender: 1.0, ballad: 0.0, slam: None, dark: 0.0, pit: 0.0, calm: false };
 
     #[test]
     fn a_voice_alone_has_one_light_and_a_chorus_all_of_them() {
@@ -264,7 +285,8 @@ mod tests {
         for light in crate::lights::lights() {
             for part in 0..5 {
                 let [first, second, third] = chosen(&light.stops, part);
-                assert!(length(sub(first, second)) > 0.3, "{}", light.id);
+                // Silver is silver, and has no second colour.
+                assert!(length(sub(first, second)) > 0.3 || light.id == "silver", "{}", light.id);
                 assert!([first, second, third].iter().all(|colour| colour.iter().copied().fold(0.0, f64::max) > 0.9), "{}", light.id);
             }
         }

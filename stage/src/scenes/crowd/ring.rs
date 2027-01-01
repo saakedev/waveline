@@ -118,7 +118,10 @@ impl Ring {
     }
 }
 
-/// The piece of floor they leave free in front of you, before a heavy one. Everybody moves out as far as leaves them as
+/// How far ahead of the lens the middle of it is: you stand on it yourself, near its edge.
+pub const MIDDLE: f64 = 1.2;
+
+/// The piece of floor they leave free round you, before a heavy one. Everybody moves out as far as leaves them as
 /// close together as before.
 #[derive(Default)]
 pub struct Pit {

@@ -15,19 +15,26 @@ pub struct Feel {
     since: f64,
     /// A hit that may still grow into one.
     open: bool,
-    /// Seconds since the drum was last heard, and how long a beat was while it was there.
+    /// Seconds since the drum was last there, how long a beat was then, and since the last low note of any kind. A few
+    /// of those in a break are not the drum: it is back when they come one beat after the other.
     gone: f64,
+    /// How long they have waited for it, 0 to 1.
+    pub waited: f64,
+    struck: f64,
+    run: f64,
     beat: f64,
 }
 
 /// The floor stays where it is for less than this.
 const LEAST: f64 = 0.33;
+/// No drum has been there since the floor last went.
+const NEVER: f64 = 999.0;
 /// For so many seconds a hit can turn out to be harder than it began.
 const GROWS: f64 = 0.15;
 
 impl Feel {
     pub fn new() -> Self {
-        Self { drive: 0.0, song: 0.5, quick: 0.0, slow: 0.0, low: 0.0, since: 99.0, open: false, gone: 0.0, beat: 0.5 }
+        Self { drive: 0.0, song: 0.5, quick: 0.0, slow: 0.0, low: 0.0, since: 99.0, open: false, gone: NEVER, waited: 0.0, struck: 9.0, run: 0.0, beat: 0.5 }
     }
 
     /// The floor should go now, and how hard, if it should.
@@ -35,9 +42,17 @@ impl Feel {
         let dt = frame.dt;
         let strikes = frame.hits.low > self.low + 0.25;
         self.low = frame.hits.low;
-        self.gone = if strikes { 0.0 } else { self.gone + dt };
-        if self.drive > 0.8 && frame.bpm > 30.0 {
-            toward(&mut self.beat, 60.0 / frame.bpm, ease(dt, 1.0));
+        (self.gone, self.struck) = (self.gone + dt, self.struck + dt);
+        if strikes && self.struck > 0.7 * self.beat {
+            self.run = if self.struck < 1.35 * self.beat { self.run + 1.0 } else { 0.0 };
+            self.struck = 0.0;
+        }
+        if self.run >= 3.0 && self.struck == 0.0 {
+            self.gone = 0.0;
+            // Only while it is there: with no drum to go by the beat is often read wrong.
+            if frame.bpm > 30.0 {
+                self.beat = mix(self.beat, 60.0 / frame.bpm, 0.25);
+            }
         }
         self.drive = (self.drive * (-dt / 2.2).exp() + if strikes { 0.42 } else { 0.0 }).min(1.6);
         let drive = self.drive();
@@ -49,7 +64,7 @@ impl Feel {
         self.since += dt;
         let slams = self.slam(frame);
         if slams.is_some() {
-            self.since = 0.0;
+            (self.since, self.gone) = (0.0, NEVER);
         }
         slams
     }
@@ -65,8 +80,9 @@ impl Feel {
         goes.then(|| self.force(frame))
     }
 
+    /// The longer they waited for it the more it is, 0 to 1.
     fn force(&self, frame: &Frame) -> f64 {
-        frame.slam * (0.5 + 0.5 * smoothstep(0.25, 0.7, self.song))
+        (frame.slam + 0.35 * self.waited).min(1.0) * (0.5 + 0.5 * smoothstep(0.25, 0.7, self.song))
     }
 
     /// The bass may still be arriving when the floor goes: for a moment it can turn out to be harder than it began.
@@ -79,14 +95,12 @@ impl Feel {
     /// light does again.
     pub fn dark(&self, frame: &Frame) -> f64 {
         let beat = self.beat.max(0.3);
-        let left = if frame.ahead < 60.0 {
-            frame.ahead / beat
-        } else {
-            // The first beat that is missing comes one after the last that was there.
-            let gone = self.gone / beat - 1.0;
-            [8.0, 16.0, 32.0].into_iter().map(|whole| whole - gone).find(|left| *left > 0.0).unwrap_or(99.0)
-        };
-        smoothstep(1.05, 0.85, left) * smoothstep(0.0, 0.05, left)
+        if frame.ahead < 60.0 {
+            return smoothstep(1.05, 0.85, frame.ahead / beat);
+        }
+        // Counted from the last that was there or from the first that is missing: songs do both.
+        let gone = self.gone / beat;
+        [8.0, 16.0, 32.0].into_iter().map(|whole| smoothstep(whole - 1.05, whole - 0.85, gone) * smoothstep(whole + 1.2, whole + 1.1, gone)).sum()
     }
 
     pub fn drive(&self) -> f64 {
@@ -96,6 +110,11 @@ impl Feel {
     /// Nothing but a voice and a few notes: this is when the lights in the hands go up.
     pub fn tender(&self) -> f64 {
         smoothstep(0.5, 0.15, self.drive)
+    }
+
+    /// This is a song for them, and not just the break of one that drives.
+    pub fn ballad(&self) -> f64 {
+        smoothstep(0.75, 0.45, self.song)
     }
 
     /// 0 in a thin part, 1 where everybody plays.
@@ -151,15 +170,18 @@ mod tests {
         let mut dark = vec![];
         for i in 0..60 * 40 {
             let at = i as f64 / 60.0;
-            frame.hits.low = if at < 20.0 { (-(at % 0.5) * 9.0).exp() } else { 0.0 };
+            // A low note here and there in the break is not the drum.
+            let strays = [25.3f64, 30.0, 30.6, 34.1];
+            let last = strays.iter().filter(|stray| **stray <= at).fold(-9.0, |_, stray| *stray);
+            frame.hits.low = if at < 20.0 { (-(at % 0.5) * 9.0).exp() } else { (-(at - last) * 9.0).exp() };
             feel.step(&frame);
             if feel.dark(&frame) > 0.9 {
                 dark.push(at);
             }
         }
-        // The last one was at 19.5: it is due at 24, 28 and 36.
-        assert!(dark.iter().all(|at| [24.0, 28.0, 36.0].iter().any(|due| (due - 0.55..*due).contains(at))), "{dark:?}");
-        assert!(dark.len() > 50, "{}", dark.len());
+        // The last one was at 19.5: it is due 8, 16 or 32 beats after that, or one later.
+        assert!(dark.iter().all(|at| [23.5, 27.5, 35.5].iter().any(|due| (due - 0.55..due + 0.62).contains(at))), "{dark:?}");
+        assert!(dark.iter().any(|at| *at > 35.0) && dark.len() > 40, "{}", dark.len());
     }
 
     #[test]

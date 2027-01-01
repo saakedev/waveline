@@ -118,8 +118,8 @@ void main() {
   // Between them, below the hips, it is dark: a floor full of lit legs and shoes looked like a shop window.
   col *= smoothstep(mix(.62, .75, still), mix(1.25, 1.30, still), high);
   // The light somebody holds up is as small as a phone's, and never smaller than a pixel.
-  float dot_ = t / (zoom * min(size.x, size.y)), bulb = max(.030, dot_ * 2.6);
-  col += mix(vec3(1., .94, .82), hue(.5), .15) * holds * (1. - smoothstep(bulb * .6, bulb, length(palm - vec3(0., -.075, 0.)))) * (2.6 + .8 * sin(id * 90. + time * .7)) * min(1., .05 / bulb);
+  float dot_ = t / (zoom * min(size.x, size.y)), bulb = max(.042, dot_ * 2.8);
+  col += mix(vec3(1., .94, .82), hue(.5), .15) * holds * (1. - smoothstep(bulb * .6, bulb, length((palm - vec3(0., -.075, 0.)) * vec3(.55, 1., 1.)))) * (2.6 + .8 * sin(id * 90. + time * .7)) * min(1., .07 / bulb);
   // Whoever looks at you has two faint points of light to look out of, and no mouth.
   float wide = clamp(dot_ * 17., .055, .15);
   float off_ = min(distance(peer, vec3(.39, .08, .917)), distance(peer, vec3(-.39, .08, .917)));
