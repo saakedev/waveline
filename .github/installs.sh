@@ -32,6 +32,12 @@ gone "$home/ffmpeg.dll"
 soon reg query "$key" //v DisplayVersion
 end
 
+echo "It moves in silently and stays closed"
+"$setup" --silent
+cmp "$setup" "$app"
+sleep 3
+if [ -n "$(tasklist | grep -i '^Waveline.exe' || true)" ]; then echo "it is open"; exit 1; fi
+
 echo "A newer one that is not what it should be stays out"
 wait_with bad 0000
 "$app" & sleep 5

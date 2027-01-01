@@ -19,6 +19,8 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// The word a newer Waveline is started with when it moves in by itself. After it comes what to do then.
 const RENEW: &str = "--renew";
+/// What a shop or a script says to put Waveline on a computer without opening it.
+pub const SILENT: &str = "--silent";
 /// What the first Waveline for Windows, which was made another way, leaves in the folder. The last one is what tells it apart.
 const REMAINS: [&str; 22] = [
     "locales",
@@ -83,10 +85,13 @@ pub fn asked() -> Result<bool> {
             }
             Ok(true)
         }
-        None if named => {
+        // For a shop or a script that puts it on a computer: the same, without opening it.
+        None | Some(SILENT) if named => {
             super::clock::end_other();
             let app = usual()?.settle(&me)?;
-            Command::new(app).spawn()?;
+            if word.is_none() {
+                Command::new(app).spawn()?;
+            }
             Ok(true)
         }
         _ => Ok(false),

@@ -8,6 +8,11 @@ fn main() {
     match waveline_app::native::install::asked() {
         Ok(true) => return,
         Ok(false) => {}
+        // Nobody sits there to read it, so what started it gets to know.
+        Err(error) if std::env::args().nth(1).as_deref() == Some(waveline_app::native::install::SILENT) => {
+            eprintln!("Waveline could not be installed. {}", error.message());
+            std::process::exit(1);
+        }
         Err(error) => return window::excuse(&format!("Waveline could not be installed. {}", error.message())),
     }
     // Without an icon beside the clock there would be no way to a window that is not shown.
