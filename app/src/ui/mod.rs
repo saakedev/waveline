@@ -232,7 +232,7 @@ pub fn title(app: &App, ui: &mut Ui, screen: Rect, dark: bool, note: Option<f32>
     let edge = edge_of(screen);
     let long = song.title.chars().count() > 22;
     let size = if long { (screen.width() * 0.06).clamp(38.0, 104.0) } else { (screen.width() * 0.105).clamp(52.0, 190.0) };
-    let voice = crate::theme::voice(size, 620.0, 122.0, -0.055).line(0.92);
+    let drawn = |size| crate::theme::voice(size, 620.0, 122.0, -0.055).line(0.92);
     let letters: Vec<char> = song.title.chars().collect();
     let mut job = LayoutJob::default();
     // In a narrow window what is open covers all of it.
@@ -243,6 +243,9 @@ pub fn title(app: &App, ui: &mut Ui, screen: Rect, dark: bool, note: Option<f32>
     let right = if open { panel::place(app, screen).left() - 16.0 } else { screen.right() - edge };
     let room = right - screen.left() - edge;
     job.wrap.max_width = room;
+    // A word is never broken: where the longest does not fit, all of it is smaller.
+    let widest = song.title.split_whitespace().map(|word| parts::size_of(ui, drawn(size).job(word, crate::theme::WHITE)).x).fold(1.0, f32::max);
+    let voice = drawn((size * ((room - 4.0) / widest).min(1.0)).max(24.0));
     // Joined scripts must stay whole, so only letters that stand alone are lit one by one.
     if song.title.chars().all(alone) {
         for (i, letter) in letters.iter().enumerate() {

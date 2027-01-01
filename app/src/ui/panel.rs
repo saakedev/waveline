@@ -260,8 +260,8 @@ fn mix(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     let names: Vec<_> = TEXTURES.iter().map(|texture| (texture.name, texture.id == settings.texture)).collect();
     let (pressed, end) = chips(ui, Rect::from_min_max(pos2(from.left(), y), from.max), &names, face.now);
     settings.texture = pressed.map_or(settings.texture, |at| TEXTURES[at].id);
-    y = put(ui, pos2(from.left(), end + 20.0), Align2::LEFT_TOP, LABEL.job("Strength", WHITE)).bottom() + 4.0;
-    if let Some(value) = slider(ui, Rect::from_min_size(pos2(from.left(), y), vec2(from.width(), 28.0)), "Strength", settings.intensity) {
+    y = put(ui, pos2(from.left(), end + 20.0), Align2::LEFT_TOP, LABEL.job("Music response", WHITE)).bottom() + 4.0;
+    if let Some(value) = slider(ui, Rect::from_min_size(pos2(from.left(), y), vec2(from.width(), 28.0)), "Music response", settings.intensity) {
         settings.intensity = value;
     }
     y += 40.0;
@@ -315,7 +315,17 @@ fn colors(app: &mut App, ui: &Ui, from: Rect) -> f32 {
 }
 
 /// A page is always the newest one, so only the app has a number.
-const NAME: &str = if WEB { "Waveline" } else { concat!("Waveline ", env!("CARGO_PKG_VERSION")) };
+#[cfg(not(target_arch = "wasm32"))]
+const TRIAL: bool = crate::native::TRIAL;
+#[cfg(target_arch = "wasm32")]
+const TRIAL: bool = false;
+const NAME: &str = if WEB {
+    "Waveline"
+} else if TRIAL {
+    concat!("Waveline test ", env!("CARGO_PKG_VERSION"))
+} else {
+    concat!("Waveline ", env!("CARGO_PKG_VERSION"))
+};
 /// What listening to one pair of speakers means.
 const ONE: &str = if MAC {
     "Only what plays there, also when the Mac uses another one for the rest."
@@ -508,15 +518,13 @@ fn more(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     if let Some(on) = spooky {
         app.show.set_spooky(on);
     }
-    let flash = chip(ui, pos2(left, end + 14.0), None, if app.show.strobe { "Strobe is on" } else { "Strobe" }, app.show.strobe, face.now);
-    if flash.clicked() {
-        if app.show.strobe {
-            app.show.strobe = false;
-        } else {
-            app.ask = Some(Ask::Strobe);
-        }
+    let (flash, end) = switch(ui, from, end + 14.0, "Strobe", "Off at every start. Hard flashing can cause seizures.", ["Off", "On"], app.show.strobe);
+    match flash {
+        Some(true) => app.ask = Some(Ask::Strobe),
+        Some(false) => app.show.strobe = false,
+        None => {}
     }
-    y = text(ui, pos2(left, flash.rect.bottom() + 6.0), from.width(), SMALL, SOFT, "Off each visit. Hard flashing can cause seizures.") + 24.0;
+    y = end + 24.0;
     if !WEB {
         y = home(face, app, ui, from.with_min_y(y)) + 26.0;
     }
@@ -736,6 +744,20 @@ fn hear(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
         }
         y += 62.0;
     }
+    if app.is_on() {
+        // Beside Pause nobody could tell what a sign for this would stop.
+        let (name, about) = if app.is_own() {
+            ("Close your songs", "Back to the start. They stay in the queue")
+        } else {
+            ("Stop listening", "The music goes on, only Waveline rests")
+        };
+        if row(ui, Rect::from_min_size(pos2(from.left(), y), vec2(from.width(), 58.0)), Icon::Stop, name, about, false, face.now).clicked() {
+            app.leave();
+            app.panel = Panel::None;
+            return y;
+        }
+        y += 62.0;
+    }
     if WEB {
         return y;
     }
@@ -799,6 +821,7 @@ fn external(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     let on = app.on();
     let current = on.as_ref().and_then(|on| on.song.as_ref());
     if let Some(on) = &on {
+        let (mut beside, mut under) = (left, y);
         if let Some(song) = current {
             if let Some(cover) = &song.cover {
                 if face.cover.as_ref().is_none_or(|(id, _)| id != &song.id) {
@@ -806,23 +829,25 @@ fn external(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
                     face.cover = Some((song.id.clone(), ui.ctx().load_texture("cover", picture, TextureOptions::LINEAR)));
                 }
                 if let Some((_, texture)) = &face.cover {
-                    let area = Rect::from_min_size(from.min, egui::Vec2::splat(160.0));
+                    let area = Rect::from_min_size(from.min, egui::Vec2::splat(112.0));
                     egui::Image::new(texture).corner_radius(10.0).paint_at(ui, area);
-                    y = area.bottom() + 14.0;
+                    (beside, under) = (area.right() + 16.0, area.bottom());
                 }
             }
         }
-        let mut title = voice(24.0, 650.0, 106.0, -0.02).wrapped(&on.title, WHITE, from.width());
-        title.wrap.max_rows = 3;
-        y = put(ui, pos2(left, y), Align2::LEFT_TOP, title).bottom() + 4.0;
-        y = text(ui, pos2(left, y), from.width(), BODY, SOFT, &on.detail) + 14.0;
+        let room = from.right() - beside;
+        let mut title = voice(20.0, 650.0, 106.0, -0.02).wrapped(&on.title, WHITE, room);
+        title.wrap.max_rows = 2;
+        y = put(ui, pos2(beside, y), Align2::LEFT_TOP, title).bottom() + 2.0;
+        y = put(ui, pos2(beside, y), Align2::LEFT_TOP, BODY.cut(&on.detail, SOFT, room)).bottom() + 10.0;
         if let Some(name) = current.and_then(|song| song.raise.as_deref()) {
-            let open = chip(ui, pos2(left, y), Some(Icon::Out), &format!("Open {name}"), false, face.now);
+            let open = chip(ui, pos2(beside, y), Some(Icon::Out), &format!("Open {name}"), false, face.now);
             if open.clicked() {
                 app.press(Press::Raise);
             }
-            y = open.rect.bottom() + 14.0;
+            y = open.rect.bottom();
         }
+        y = y.max(under) + 12.0;
     }
     y = heading(ui, pos2(left, y + 6.0), "Played before") + 10.0;
     let mut earlier = app.recent.iter().skip(usize::from(current.is_some_and(|s| app.recent.first().is_some_and(|last| s.id == last.id)))).take(30).peekable();

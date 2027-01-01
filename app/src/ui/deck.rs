@@ -187,8 +187,7 @@ pub fn height(screen: Rect) -> f32 {
 /// How far the buttons beside the big one reach.
 fn side(on: &On) -> f32 {
     match &on.song {
-        Some(song) if song.next && song.toggles => 100.0,
-        Some(song) if song.next || song.previous || song.toggles => 52.0,
+        Some(song) if song.next || song.previous => 52.0,
         _ => 0.0,
     }
 }
@@ -278,15 +277,8 @@ fn transport(app: &mut App, ui: &Ui, middle: egui::Pos2, on: &On, now: Color32) 
     if song.previous && round(ui, middle - vec2(62.0, 0.0), 44.0, Icon::Back, "Previous song", false).clicked() {
         app.press(Press::Previous);
     }
-    let mut x = middle.x + 62.0;
-    if song.next {
-        if round(ui, pos2(x, middle.y), 44.0, Icon::Next, "Next song", false).clicked() {
-            app.press(Press::Next);
-        }
-        x += 48.0;
-    }
-    if toggles && round(ui, pos2(x, middle.y), 44.0, Icon::Close, if song.own { "Stop" } else { "Stop listening" }, false).clicked() {
-        app.leave();
+    if song.next && round(ui, middle + vec2(62.0, 0.0), 44.0, Icon::Next, "Next song", false).clicked() {
+        app.press(Press::Next);
     }
 }
 
