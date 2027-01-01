@@ -36,6 +36,7 @@ pub struct Found {
 
 /// The song that is being opened.
 struct Opening {
+    resume: Option<f64>,
     id: u64,
     play: bool,
     /// It came up in its turn: when it can't be opened, the next one gets a try.
@@ -175,6 +176,23 @@ impl Songs {
         }
     }
 
+    /// A one-time handoff from the previous executable, after the saved queue is read.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub fn resume(&mut self, handoff: &str) -> bool {
+        let mut fields = handoff.split(',');
+        let Some(id) = fields.next().and_then(|v| v.parse::<u64>().ok()) else { return false };
+        let Some(at) = fields.next().and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite() && *v >= 0.0) else { return false };
+        let Some(play) = fields.next().and_then(|v| v.parse::<bool>().ok()) else { return false };
+        if fields.next().is_some() || self.queue.current().is_none_or(|t| t.id != id) {
+            return false;
+        }
+        self.open(play, false);
+        if let Some(opening) = &mut self.opening {
+            opening.resume = Some(at);
+        }
+        true
+    }
+
     /// Goes on where it was, or begins with the current song.
     pub fn play(&mut self) {
         self.open(true, false);
@@ -255,7 +273,7 @@ impl Songs {
             self.loaded = None;
             self.crew.open(track.id, track.kind);
         }
-        self.opening = Some(Opening { id: track.id, play, onward });
+        self.opening = Some(Opening { id: track.id, play, onward, resume: None });
     }
 
     /// Once a picture. Gives what has to be said about it, and whether music began.
@@ -282,7 +300,11 @@ impl Songs {
                     match supply {
                         Ok(supply) => {
                             self.failures = 0;
-                            self.player.load(Some(supply), opening.play);
+                            self.player.load(Some(supply), opening.play && opening.resume.is_none());
+                            if let Some(at) = opening.resume {
+                                self.player.seek(at);
+                                self.player.play(opening.play);
+                            }
                             self.loaded = Some(id);
                         }
                         Err(why) => said.push(self.missed(&opening, &why)),
@@ -415,7 +437,7 @@ mod tests {
         let mut songs = Songs::new(Arc::new(Mutex::new(Tail::new(64))), Paper::none(), Box::new(|| 0.5));
         let first = songs.queue.current().unwrap().clone();
         assert!(!songs.holds_update());
-        songs.opening = Some(Opening { id: first.id, play: false, onward: false });
+        songs.opening = Some(Opening { id: first.id, play: false, onward: false, resume: None });
         assert!(songs.holds_update());
         songs.opening = None;
         songs.loaded = Some(first.id);
@@ -426,6 +448,18 @@ mod tests {
         songs.queue.add(vec![Track { kind: Kind::File("mine.wav".into()), ..first.clone() }]);
         assert_eq!(songs.queue.current(), Some(&first));
         assert!(songs.holds_update());
+    }
+
+    #[cfg(all(target_os = "linux", target_arch = "x86_64", feature = "rehearsal"))]
+    #[test]
+    fn restart_only_resumes_the_current_track_at_a_valid_position() {
+        let mut songs = Songs::new(Arc::new(Mutex::new(Tail::new(64))), Paper::none(), Box::new(|| 0.5));
+        let id = songs.queue.current().unwrap().id;
+        assert!(!songs.resume(&format!("{id},NaN,true")));
+        assert!(!songs.resume(&format!("{},2,true", id + 1)));
+        assert!(songs.resume(&format!("{id},12.5,false")));
+        assert_eq!(songs.opening.as_ref().unwrap().resume, Some(12.5));
+        assert!(!songs.playing());
     }
 
     #[test]

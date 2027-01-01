@@ -472,9 +472,8 @@ fn home(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
                 to = check.rect.bottom();
             }
         }
-        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
         if let Some(version) = app.home.newer.clone() {
-            let name = format!("Restart as Waveline {version}");
+            let name = if cfg!(target_os = "linux") { "Restart now".into() } else { format!("Restart as Waveline {version}") };
             let (pressed, below) = chips(ui, Rect::from_min_max(pos2(left, to + 10.0), from.max), &[(&name, true)], face.now);
             if pressed.is_some() {
                 app.wishes.push(Wish::Renew);

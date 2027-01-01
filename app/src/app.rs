@@ -288,6 +288,11 @@ impl App {
             app.songs.add(given, true);
             return app;
         }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        if std::env::var("WAVELINE_RESUME").is_ok_and(|handoff| app.songs.resume(&handoff)) {
+            app.turn_to_songs();
+            return app;
+        }
         // Somebody who opened it to see the music has already said so once.
         // Where somebody is asked first, that must not happen out of nowhere.
         if let Some(source) = Source::from_kept(&app.show.settings.hears).filter(|source| !ASKS && unasked(source)) {

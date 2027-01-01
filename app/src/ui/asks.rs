@@ -27,7 +27,7 @@ pub fn note(app: &mut App, ui: &Ui, screen: Rect) -> Option<f32> {
     let name = match &note.offer {
         Some(Offer::Undo) => "Undo",
         Some(Offer::Show(_)) => "Show in folder",
-        Some(Offer::Renew) => "Restart",
+        Some(Offer::Renew) => "Restart now",
         Some(Offer::News) => "What's new",
         Some(Offer::Allow(_)) => "Open Settings",
         None => "",

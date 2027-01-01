@@ -368,7 +368,11 @@ impl Open {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         if let Some(watch) = &mut self.around.portable {
             let home = &mut self.app.home;
+            let waiting = home.newer.is_some();
             watch.poll(self.app.show.settings.own.newer, std::mem::take(&mut home.check_now), &mut home.update_status, &mut home.newer);
+            if !waiting && home.newer.is_some() {
+                self.app.note = Some(Note { text: home.update_status.clone(), until: Instant::now() + Duration::from_secs(15), offer: Some(Offer::Renew) });
+            }
             return;
         }
         if !self.app.show.settings.own.newer {
@@ -431,6 +435,18 @@ impl Open {
 
     /// Starts the newer one, which waits until this one has ended, takes its place and comes back.
     pub fn renew(&mut self, after: After) {
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        if self.around.portable.is_some() && self.app.home.newer.is_some() && matches!(after, After::Open) {
+            self.remember();
+            self.app.close_book();
+            let songs = &self.app.songs;
+            let resume = songs.queue.current().filter(|_| self.app.is_own()).map(|t| (t.id, songs.position(), songs.playing()));
+            if let Err(error) = self.around.portable.as_ref().unwrap().restart(resume) {
+                eprintln!("Could not restart Waveline: {error}");
+                self.app.say("Couldn’t restart. The update will open next time.");
+            }
+            return;
+        }
         let Some(newer) = self.around.newer.take() else { return };
         // It has its chance now. If that fails, the old one opens as usual.
         newer.forbid();

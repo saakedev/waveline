@@ -287,6 +287,21 @@ impl Watch {
         Some(Self { exe, home, next: Instant::now() + Duration::from_secs(20), failures: 0, worker: None })
     }
 
+    /// Only a user click reaches here. Replacing this process releases its bus
+    /// name and audio connections before the new program starts.
+    pub fn restart(&self, resume: Option<(u64, f64, bool)>) -> Result<()> {
+        use std::os::unix::process::CommandExt;
+        let installed = portable(&self.exe, &self.home)?;
+        let running = fs::metadata("/proc/self/exe")?;
+        require((installed.dev(), installed.ino()) != (running.dev(), running.ino()))?;
+        let mut command = Command::new(&self.exe);
+        command.env_remove("WAVELINE_RESUME");
+        if let Some((id, at, play)) = resume {
+            command.env("WAVELINE_RESUME", format!("{id},{at},{play}"));
+        }
+        Err(command.exec())
+    }
+
     // Called from the frame loop. Never wait for the network or the disk.
     pub fn poll(&mut self, on: bool, now: bool, status: &mut String, installed: &mut Option<String>) {
         if installed.is_some() {
@@ -307,7 +322,7 @@ impl Watch {
             let previous = std::mem::take(&mut self.failures);
             *status = match result {
                 Ok(Some(name)) => {
-                    let text = format!("Waveline {name} will open next time.");
+                    let text = format!("Waveline {name} is ready. Restart when you like.");
                     *installed = Some(name);
                     text
                 }
