@@ -13,10 +13,10 @@ Windows and recent portable Linux builds can update themselves. On a Mac, downlo
 **Crowd**
 
 - On a big hit the floor rolls up until it closes over your head, all the way round.
-- Before a big drop the crowd gets low and leaves you alone on an empty floor under one lamp. Then they all rush in.
+- Before a big drop the crowd gets low and only one lamp stays on. Nobody slides out of their place any more: whoever is in your way ducks.
 - The stage lights now fall on the people. You can see their shirts, their hair and their skin in the colors of the lamps.
 - In quiet songs, small lights go up across the room one by one.
-- The dark figure is gone. In Spooky mode, one dancer at a time may look over their shoulder at you.
+- The dark figure no longer comes here. In Spooky mode, one dancer at a time may look over their shoulder at you.
 
 **The music**
 
