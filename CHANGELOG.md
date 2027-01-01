@@ -15,6 +15,7 @@ Windows and recent portable Linux builds can update themselves. On a Mac, downlo
 - The ten things people change most are in front. Scenes, skins and trails open as pictures, and the scene behind changes as you pick. Everything else is under **More**.
 - **Hold still** is called **Freeze picture** now, and each switch says what you will see.
 - TV mode has larger hints and tells you the name of the scene or skin you switch to.
+- **Stop listening** moved from the bar into **Listen to**, because nobody could tell what the X would stop.
 
 **Linux and Windows**
 
