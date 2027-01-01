@@ -34,6 +34,9 @@ pub struct Feeler {
     ring: Ring,
     low: Ring,
     thin: Thin,
+    sub: Thin,
+    power: f64,
+    follow: f64,
     skip: f64,
     quick: Look,
     /// The shortest of all, for what is there only for a moment.
@@ -77,6 +80,10 @@ impl Feeler {
         let step = hop as f64 / rate;
         let (quick, skip) = (Look::new(1024 * more, 0.0), 8 * more);
         let each = rate / quick.size() as f64;
+        // Thin cuts at 0.3 of the output rate. The bass stream is already
+        // downsampled, so a second pass to 300 Hz is inexpensive.
+        let low_rate = rate / skip as f64;
+        let stride = (low_rate / 300.0).round().max(1.0) as usize;
         let long = Look::new(4096 * more, (-2.0 * step / 0.022).exp());
         let deep = Look::new(1024, 0.0);
         let snap = Look::new(256 * more, 0.0);
@@ -84,6 +91,9 @@ impl Feeler {
             ring: Ring::new(long.size()),
             low: Ring::new(deep.size()),
             thin: Thin::new(rate, skip),
+            sub: Thin::new(low_rate, stride),
+            power: 0.0,
+            follow: 1.0 - (-(stride as f64) / (low_rate * 0.012)).exp(),
             skip: skip as f64,
             soft: vec![0.0; quick.size() / 2],
             // Ears hear little of the lowest and highest, and most of what a voice says.
@@ -129,6 +139,8 @@ impl Feeler {
     pub fn forget(&mut self) {
         [&mut self.quick, &mut self.snap, &mut self.long, &mut self.deep].into_iter().for_each(Look::forget);
         [&mut self.ring, &mut self.low].into_iter().for_each(Ring::forget);
+        self.power = 0.0;
+        self.sub.forget();
         self.pulse.forget();
         self.strikes.forget();
         self.loud.forget();
@@ -176,6 +188,9 @@ impl Feeler {
         self.ring.push(value);
         if let Some(value) = self.thin.push(value) {
             self.low.push(value);
+            if let Some(low) = self.sub.push(value) {
+                self.power += (f64::from(low).powi(2) - self.power) * self.follow;
+            }
         }
         self.waiting += 1;
         if self.waiting == self.hop {
@@ -264,7 +279,9 @@ impl Feeler {
         };
         let count = 1024 * more;
         let power: f64 = (0..count).map(|by| tail.both(by).powi(2)).sum::<f64>() / count as f64;
-        let level = (power.sqrt() * 10f64.powf(missing / 20.0) * 2.6).clamp(0.0, 1.0) * shown;
+        let gain = 10f64.powf(missing / 20.0);
+        frame.sub = self.power.sqrt() * gain * shown;
+        let level = (power.sqrt() * gain * 2.6).clamp(0.0, 1.0) * shown;
         let aims = if silent { [0.0; 4] } else { [mean(0, 24), mean(24, 128), mean(128, 384), level] };
         for (value, aim) in self.levels.iter_mut().zip(aims) {
             *value += (aim - *value) * part(if aim > *value { 0.012 } else { 0.12 });

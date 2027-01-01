@@ -4,6 +4,8 @@
 //! counts what was found, what was missed, what was made up and how late it came. `--keep file.json` writes the numbers
 //! down, `--against file.json` shows them beside older ones. `--songs folder` adds songs nobody wrote the answers down
 //! for, where only the drops can be compared, with those found by reading the whole file. `--quick` stops after the music.
+//! `--marks file.tsv` runs only the live impact check. Each line is a song path relative to the list, a tab and
+//! space-separated impact times in seconds. Leave the times empty for a song with no impacts. `--at 30` sets the fps.
 //! `--dice 120` adds so many pieces on instruments set by dice, for choosing between two ways.
 //! `--held` also plays pieces nobody may tune it on, and shows only the sums: once, when a change is done.
 
@@ -300,6 +302,10 @@ fn apart_from(shares: &[[f64; 5]; 5]) -> [f64; 2] {
 
 pub fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     let flag = |name: &str| args.iter().position(|arg| arg == name).and_then(|i| args.get(i + 1));
+    if let Some(file) = flag("--marks") {
+        let fps = flag("--at").map(|v| v.parse::<u32>()).transpose()?.unwrap_or(USUAL as u32);
+        return marked(Path::new(file), fps);
+    }
     let mut numbers = Numbers::new();
     let mut note = |name: &str, value: f64| {
         numbers.insert(name.into(), (value * 100.0).round() / 100.0);
@@ -516,6 +522,45 @@ pub fn play(name: &str, from: Rc<Cell<f64>>) -> Result<impl FnMut(&mut Frame, f6
         frame.beat = beat;
         true
     })
+}
+
+/// Give each mark one match, measuring when a scene first sees the event.
+/// Allow for one short bass analysis window and a few pictures to confirm it.
+fn marked(list: &Path, fps: u32) -> Result<(), Box<dyn Error>> {
+    if !(10..=240).contains(&fps) {
+        return Err("expected 10 to 240 pictures a second".into());
+    }
+    let mut total = Score::default();
+    let show = |name: &str, score: &Score| {
+        let delay = |fraction| (part(score.late.clone(), fraction) * 1000.0).round();
+        println!("{name:32} {:6} {:6} {:6} {:6} {:7} {:7}", score.right + score.missed, score.right, score.missed, score.wrong, delay(0.5), delay(0.9));
+    };
+    println!("{:32}  marks  found missed  false  p50 ms  p90 ms", "Live impacts");
+    for line in std::fs::read_to_string(list)?.lines().filter(|line| !line.is_empty() && !line.starts_with('#')) {
+        let (name, times) = line.split_once('\t').ok_or("expected a song path and a tab before its marks")?;
+        let marks = times.split_whitespace().map(str::parse::<f64>).collect::<Result<Vec<_>, _>>()?;
+        let clip = open(&list.parent().unwrap_or(Path::new(".")).join(name))?;
+        if marks.iter().any(|t| !(0.0..clip.seconds()).contains(t)) || marks.windows(2).any(|pair| pair[0] >= pair[1]) {
+            return Err(format!("check the order and range of the marks for {name}").into());
+        }
+        // A note may grow into one a few pictures after it began. Weaker ones only make somebody hop.
+        let (mut events, mut hops, mut strong) = (vec![], 0, false);
+        listen(&clip, f64::from(fps), |frame, at| {
+            if frame.slam_age == 0.0 && frame.slam > 0.0 {
+                (strong, hops) = (false, hops + 1);
+            }
+            if frame.slam >= 0.6 && !strong {
+                (strong, hops) = (true, hops - 1);
+                events.push(at);
+            }
+        });
+        let score = Score::within(0.25, &events, &marks, &[]);
+        show(name, &score);
+        println!("  {hops} hops, heard at {}", events.iter().map(|t| format!("{t:.3}")).collect::<Vec<_>>().join(" "));
+        total.add(score);
+    }
+    show("All", &total);
+    Ok(())
 }
 
 /// Songs without answers: what the live hearing says beside what reading the file to its end says.

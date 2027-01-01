@@ -168,6 +168,11 @@ impl Thin {
         }
     }
 
+    pub fn forget(&mut self) {
+        self.count = 0;
+        self.memory = [[0.0; 4]; 2];
+    }
+
     pub fn push(&mut self, value: f32) -> Option<f32> {
         let mut x = f64::from(value);
         let [b0, b1, b2, a1, a2] = self.parts;
