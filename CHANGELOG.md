@@ -2,6 +2,25 @@
 
 Windows and recent portable Linux builds can update themselves. On a Mac, download the new app. On Debian and Ubuntu, install the new package. The website updates separately.
 
+## 1.6.3: The right song
+
+**Your music comes first**
+
+- Play a song while a stream or a talk is open and Waveline goes to the song, whichever was there first. Play, pause, next and back work on the player you see, and only the buttons it can do are there.
+- On Linux, Waveline now hears one app at a time. A stream in another window no longer gets mixed into your song. The bar says what it hears: **Hearing Spotify**.
+- Click the song for **Now playing**: its cover, a button that opens the player, and the last 30 songs since you opened Waveline. Your own queue shows up when you play your own files.
+
+**Settings**
+
+- The ten things people change most are in front. Scenes, skins and trails open as pictures, and the scene behind changes as you pick. Everything else is under **More**.
+- **Hold still** is called **Freeze picture** now, and each switch says what you will see.
+- TV mode has larger hints and tells you the name of the scene or skin you switch to.
+
+**Linux and Windows**
+
+- After an update on Linux, **Restart now** opens the new version in the same place, with your song where it was. It never restarts by itself.
+- `Waveline-Setup.exe --silent` installs on Windows without opening the window.
+
 ## 1.6.2: Catch the next drop
 
 **The music**
