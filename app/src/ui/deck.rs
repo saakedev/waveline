@@ -161,7 +161,15 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect, down: f32
     let tools_y = if small { y + 60.0 } else { y };
     tools(face, app, ui, Rect::from_x_y_ranges(from..=screen.right() - edge, tools_y..=tools_y), small);
     let until = if narrow { screen.right() - edge } else { middle - 44.0 - if reach > 44.0 { 48.0 } else { 0.0 } };
-    song(face, ui, Rect::from_min_max(pos2(screen.left() + edge, song_y - 28.0), pos2(until, song_y + 28.0)), &on);
+    let info = Rect::from_min_max(pos2(screen.left() + edge, song_y - 28.0), pos2(until, song_y + 28.0));
+    song(face, ui, info, &on);
+    if info.width() >= 44.0 && on.song.is_some() {
+        let response = press(ui, info, "song details", if on.song.as_ref().is_some_and(|s| s.own) { "Open queue" } else { "Show song details" });
+        ring(ui, &response, 6.0);
+        if response.clicked() {
+            app.open(Panel::Queue);
+        }
+    }
 }
 
 /// The least the tools take: four signs, what is listened to, and the full screen.
@@ -341,10 +349,11 @@ fn tools(face: &Face, app: &mut App, ui: &Ui, room: Rect, small: bool) {
     let buttons = 50.0 * (tools.len() - first) as f32;
     let named = long.iter().skip(usize::from(app.clip.is_none())).sum::<f32>() + buttons + volume < x - room.left();
     let fits = fits(x - room.left() - buttons - if app.clip.is_some() { long[0] } else { 0.0 }, long[4], loud);
+    let scene_label = x - room.left() - buttons - volume - if fits { long[4] } else { 0.0 } - if app.clip.is_some() { long[0] } else { 0.0 } >= long[2];
     for (i, (icon, name, open)) in tools.into_iter().enumerate().skip(first) {
         // What is listened to is written out whenever there is room for it.
         // So is how long a clip still takes; what it is called otherwise shows when it is pointed at.
-        let written = (named && i > 0) || (i == 4 && fits) || (i == 0 && app.clip.is_some());
+        let written = (i == 2 && scene_label) || (named && i > 0) || (i == 4 && fits) || (i == 0 && app.clip.is_some());
         let area = Rect::from_min_max(pos2(x - 44.0 - if written { long[i] } else { 0.0 }, y - 20.0), pos2(x, y + 20.0));
         let label = match i {
             4 if own => "Listen to something else".to_string(),

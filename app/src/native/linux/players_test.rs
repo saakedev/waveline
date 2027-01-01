@@ -19,6 +19,8 @@ impl Bus {
             .unwrap()
             .name(format!("org.mpris.MediaPlayer2.{name}"))
             .unwrap()
+            .serve_at(PATH, Root(name, keys.clone()))
+            .unwrap()
             .serve_at("/org/mpris/MediaPlayer2", Fake { name, url, title, keys: keys.clone() })
             .unwrap()
             .build()
@@ -29,6 +31,22 @@ impl Drop for Bus {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
+    }
+}
+
+struct Root(&'static str, Sender<&'static str>);
+#[zbus::interface(name = "org.mpris.MediaPlayer2")]
+impl Root {
+    #[zbus(property)]
+    fn can_raise(&self) -> bool {
+        self.0 == "spotify"
+    }
+    #[zbus(property)]
+    fn identity(&self) -> &str {
+        "Spotify"
+    }
+    fn raise(&self) {
+        self.1.send("raised").unwrap();
     }
 }
 
@@ -124,7 +142,10 @@ fn late_music_takes_over_from_a_mirrored_stream() {
     after.press(&client, &after.song.id, &Press::Previous);
     after.press(&client, &after.song.id, &Press::Toggle);
     after.press(&client, &after.song.id, &Press::Next);
-    assert_eq!(pressed.try_iter().collect::<Vec<_>>(), ["spotify", "spotify"]);
+    assert_eq!(after.song.raise.as_deref(), Some("Spotify"));
+    assert!(before.song.raise.is_none());
+    after.press(&client, &after.song.id, &Press::Raise);
+    assert_eq!(pressed.try_iter().collect::<Vec<_>>(), ["spotify", "spotify", "raised"]);
     let manual = choose(sessions(&client, Some("chromium.instance1")).unwrap(), None).unwrap();
     assert_eq!(manual.song.title, "Live");
     let mirror = choose(sessions(&client, Some("plasma-browser-integration")).unwrap(), None).unwrap();

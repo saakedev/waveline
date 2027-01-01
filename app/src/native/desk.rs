@@ -77,7 +77,11 @@ impl Desk {
     pub fn now(&self) -> Option<Song> {
         #[cfg(feature = "rehearsal")]
         if let Ok(words) = std::env::var("WAVELINE_TEST_SONG") {
-            return Song::made_up(&words);
+            // Several are played one after the other, a second and a half each, and the last one stays.
+            static BEGAN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+            let at = (BEGAN.get_or_init(std::time::Instant::now).elapsed().as_secs_f32() / 1.5) as usize;
+            let songs: Vec<_> = words.split(';').collect();
+            return Song::made_up(songs[at.min(songs.len() - 1)]);
         }
         self.now.lock().unwrap_or_else(PoisonError::into_inner).song.clone()
     }

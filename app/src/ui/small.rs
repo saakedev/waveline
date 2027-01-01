@@ -50,6 +50,9 @@ pub fn show(app: &mut App, ui: &mut Ui, screen: Rect, awake: f32, now: Color32) 
             for (i, ((icon, name), press)) in
                 [((Icon::Back, "Previous song"), Press::Previous), (play, Press::Toggle), ((Icon::Next, "Next song"), Press::Next)].into_iter().enumerate()
             {
+                if ![song.previous, song.toggles, song.next][i] {
+                    continue;
+                }
                 let size = if i == 1 { 54.0 } else { 42.0 };
                 if round(ui, middle + vec2((i as f32 - 1.0) * 58.0, 0.0), size, icon, name, false).clicked() {
                     app.press(press);
