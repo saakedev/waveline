@@ -972,11 +972,10 @@ use super::bus::awake;
 #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 fn awake(_: bool) {}
 
-/// The name of the file in the applications menu. By it the desktop finds the icon, and knows whose window this is.
 #[cfg(target_os = "linux")]
 fn named(looks: winit::window::WindowAttributes) -> winit::window::WindowAttributes {
     // The same call goes to X11 and to Wayland.
-    winit::platform::wayland::WindowAttributesExtWayland::with_name(looks, "dev.saake.Waveline", "waveline")
+    winit::platform::wayland::WindowAttributesExtWayland::with_name(looks, super::bus::WINDOW, "waveline")
 }
 
 /// Windows without a driver for its graphics card only has OpenGL 1.1, and gives it without a word. The first thing it

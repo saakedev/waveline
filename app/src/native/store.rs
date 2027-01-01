@@ -14,7 +14,10 @@ pub struct Store {
 
 impl Store {
     pub fn new() -> Self {
-        let folder = std::env::var_os("WAVELINE_TEST_PROFILE").map(PathBuf::from).or_else(shelf).map(|folder| folder.join("saake.dev").join("Waveline"));
+        let folder = std::env::var_os("WAVELINE_TEST_PROFILE")
+            .map(PathBuf::from)
+            .or_else(shelf)
+            .map(|folder| folder.join("saake.dev").join(if super::TRIAL { "Waveline test" } else { "Waveline" }));
         Self::at(folder.map(|folder| folder.join("settings.json")))
     }
 

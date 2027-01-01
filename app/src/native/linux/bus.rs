@@ -16,7 +16,9 @@ use zbus::zvariant::{ObjectPath, Value};
 use zbus::{block_on, interface};
 
 /// A test must never talk to the Waveline somebody uses, so it goes by another name.
-const NAME: &str = if cfg!(feature = "rehearsal") { "dev.saake.WavelineRehearsal" } else { "dev.saake.Waveline" };
+const NAME: &str = if cfg!(feature = "rehearsal") { "dev.saake.WavelineRehearsal" } else { WINDOW };
+/// The name of the file in the applications menu. By it the desktop finds the icon, and knows whose window this is.
+pub const WINDOW: &str = if crate::native::TRIAL { "dev.saake.WavelineTest" } else { "dev.saake.Waveline" };
 const DOOR: &str = "/dev/saake/Waveline";
 const PLAYER: &str = "/org/mpris/MediaPlayer2";
 const PLAYER_NAME: &str = "org.mpris.MediaPlayer2.waveline";
@@ -330,7 +332,7 @@ impl Root {
     }
     #[zbus(property)]
     fn desktop_entry(&self) -> &str {
-        "dev.saake.Waveline"
+        WINDOW
     }
     #[zbus(property)]
     fn supported_uri_schemes(&self) -> Vec<String> {

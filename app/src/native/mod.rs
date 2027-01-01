@@ -47,6 +47,10 @@ mod update;
 pub mod window;
 
 /// On a Mac some of it is still to come.
+/// A Waveline to try beside the one that is installed: built with `WAVELINE_TRIAL=1`, it has its own settings and its own
+/// window, and neither of the two takes the other for itself.
+pub const TRIAL: bool = option_env!("WAVELINE_TRIAL").is_some();
+
 pub const CAN: crate::app::Can = crate::app::Can {
     starts: cfg!(windows),
     stays: cfg!(windows),
