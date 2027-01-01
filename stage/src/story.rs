@@ -260,6 +260,84 @@ impl BassBreak {
     }
 }
 
+/// The deepest octave can return under a sustained chord or voice. Track its
+/// peaks separately from the wider bass average that decides chapter changes.
+#[derive(Default)]
+struct Impact {
+    // Peaks in tenths of a second, newest first. Leave the attack itself out
+    // of the comparison, even when a slow screen sees it over two pictures.
+    peaks: [f64; 14],
+    elapsed: f64,
+    full: f64,
+    valley: f64,
+    level: f64,
+    attack: f64,
+    kick: f64,
+    since: f64,
+    interval: f64,
+    pending: f64,
+    bright: f64,
+    loud: f64,
+}
+
+impl Impact {
+    fn read(&mut self, frame: &Frame, dt: f64) -> (bool, f64) {
+        let bands = &frame.spectrum[..9];
+        let peak = bands.iter().copied().fold(0.0, f32::max);
+        let deep = f64::from(peak * 0.7 + bands.iter().sum::<f32>() / 30.0);
+        self.elapsed += dt;
+        if self.elapsed >= 0.1 {
+            self.peaks.rotate_right(1);
+            self.peaks[0] = 0.0;
+            self.elapsed -= 0.1;
+        }
+        let before = self.peaks[2..].iter().copied().fold(0.0, f64::max);
+        self.peaks[0] = self.peaks[0].max(deep);
+        self.full = deep.max(self.full - dt * 0.008);
+        self.kick = frame.hits.low.max(self.kick - dt * 2.0);
+        let rise = deep - self.valley;
+        let cut = self.level < 0.085 && self.valley < 0.10 && rise > 0.26 && deep > 0.39 && frame.hits.low > 0.20;
+        self.valley = deep.min(self.valley + dt * 0.23);
+        self.level = frame.level.min(self.level + dt * 0.35);
+        // A low piano key can be as loud as a kick. A nearly pure tone alone
+        // should still move the stage, without throwing it into a drop.
+        let drums = frame.tonal < 0.88;
+        self.attack = rise.max(self.attack - dt * 0.4);
+        let body = !frame.knows_hits || (deep > 0.44 && self.attack > 0.18 && drums);
+        let strong = deep > 0.60 && deep > self.full - 0.16 && rise > 0.18;
+        let soft =
+            deep > 0.47 && self.full < 0.66 && deep > self.full - 0.08 && frame.level > 0.44 && (self.kick > 0.4 || frame.hits.bass > 0.2) && rise > 0.12;
+        // A chorus can open out above an unbroken bass line.
+        let top = f64::from(frame.spectrum[40..].iter().sum::<f32>()) / 24.0;
+        let chorus = before > 0.48 && deep > 0.58 && top > self.bright + 0.17 && frame.level > self.loud + 0.14 && frame.level > 0.52;
+        self.bright = top.max(self.bright - dt * 0.075);
+        self.loud = frame.level.max(self.loud - dt * 0.12);
+        let punch = self.valley < 0.10 && deep > 0.68 && self.kick > 0.55;
+        let entrance = drums && (cut || punch || chorus || (strong || soft) && deep > before + 0.105);
+        self.since += dt;
+        let mut weight = 0.0;
+        if entrance && self.since > 1.0 && self.pending == 0.0 {
+            self.pending = dt;
+        } else if deep < 0.36 {
+            self.pending = 0.0;
+        } else if self.pending > 0.0 {
+            self.pending += dt;
+        }
+        if self.pending >= 0.05 {
+            self.pending = 0.0;
+            // Learn a repeated space between notes even during the hold-off.
+            let groove = self.since < 4.5 && (self.since - self.interval).abs() < 0.15 * self.since;
+            self.interval = self.since;
+            self.since = 0.0;
+            if !groove {
+                weight = unit(0.18 + 0.42 * rise + 0.2 * self.kick + 0.28 * frame.owed);
+            }
+        }
+
+        (body, weight)
+    }
+}
+
 pub struct Story {
     bass_break: BassBreak,
     quick: [f32; GROUPS + 1],
@@ -269,7 +347,7 @@ pub struct Story {
     floor: f64,
     high: [f64; 2],
     since_drop: f64,
-    gap: f64,
+    impact: Impact,
     since_chapter: f64,
     awake: f64,
     chapters: Option<i64>,
@@ -291,7 +369,7 @@ impl Story {
             floor: 0.0,
             high: [0.0; 2],
             since_drop: 99.0,
-            gap: 0.0,
+            impact: Impact::default(),
             since_chapter: 0.0,
             awake: 0.0,
             chapters: None,
@@ -360,11 +438,18 @@ impl Story {
         if self.bass_break.hush == 0.0 {
             self.floor += (low.max(low_before) - self.floor) * ease(dt, if low > self.floor { 0.5 } else { 3.5 });
         }
+        let (body, impact) = self.impact.read(frame, dt);
         let falls = if due {
             self.since_drop > 5.0
         } else {
-            let swell = self.since_drop > 7.0 && jump > 0.16 && low > 0.34 && self.calmed > 0.22 && !groove && self.bass_break.there;
-            ahead > 5.0 && self.awake > 3.0 && (swell || returns && self.since_drop > 4.0)
+            let swell = self.since_drop > 7.0
+                && jump > 0.16
+                && low > 0.34
+                && self.calmed > 0.22
+                && (!frame.knows_hits || frame.tension > 0.28)
+                && !groove
+                && self.bass_break.there;
+            ahead > 5.0 && self.awake > 3.0 && body && (swell || returns && self.since_drop > 4.0)
         };
         if falls {
             // As hard as the wait was long, the climb steep and the bass that came back strong.
@@ -384,14 +469,10 @@ impl Story {
         // An impact can lift the room without starting a chapter. A kick after a cut
         // can lead the slower bass reading, so count the two as one entrance.
         frame.slam_age += dt;
-        let attack = frame.hits.low.max(frame.hits.bass);
-        let after_gap = self.gap >= 0.35 && attack > 0.45 && frame.level > 0.32;
-        let chorus = low > 0.4 && low > low_before + 0.16 && high > high_before + 0.05 && frame.level > 0.45;
-        if self.awake > 2.0 && frame.slam_age > 3.0 * beat && (falls || returns || after_gap || chorus) {
-            frame.slam = if falls { frame.heavy } else { (0.25 + frame.owed * 0.4 + attack * 0.2 + jump * 0.3).clamp(0.25, 1.0) };
+        if (falls && frame.slam_age > 1.0) || (impact > 0.0 && self.awake > 1.65 && frame.slam_age > 2.5 && ahead > 1.0) {
+            frame.slam = if falls { frame.heavy } else { impact };
             frame.slam_age = 0.0;
         }
-        self.gap = if frame.level < 0.12 { self.gap + dt } else { 0.0 };
         glide(&mut frame.owed, if falls { 0.0 } else { self.bass_break.owed(beat) }, dt, 0.30, 0.09);
         self.chapters = Some(chapters);
         frame.chapters = chapters;
@@ -407,7 +488,7 @@ impl Story {
     /// Nothing plays: time still moves, slowly.
     pub fn rest(&mut self, frame: &mut Frame, dt: f64) {
         self.awake = 0.0;
-        self.gap = 0.0;
+        self.impact = Impact::default();
         frame.slam = 0.0;
         frame.slam_age = f64::INFINITY;
         self.bass_break = BassBreak::default();

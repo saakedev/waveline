@@ -18,12 +18,13 @@ pub struct Ear {
     usual: [f32; BANDS],
     parts: [Part; 3],
     slow: f64,
+    drums: f64,
     awake: bool,
 }
 
 impl Ear {
     pub fn new() -> Self {
-        Self { usual: [0.0; BANDS], parts: [Part::default(); 3], slow: 0.0, awake: false }
+        Self { usual: [0.0; BANDS], parts: [Part::default(); 3], slow: 0.0, drums: 0.0, awake: false }
     }
 
     pub fn reset(&mut self) {
@@ -35,6 +36,7 @@ impl Ear {
         if !self.awake {
             self.usual = frame.spectrum;
             self.slow = frame.level;
+            self.drums = 0.0;
         }
         let heard = |i: usize| f64::from(frame.spectrum[i]);
         let mut sum: f64 = (0..NEAR).map(heard).sum();
@@ -81,6 +83,16 @@ impl Ear {
                 tune: mean(22, 45),
                 finger: None,
             };
+        }
+        // The broad bass meter also contains the lower notes of a voice. In
+        // sparse passages follow the line and the touch of individual notes
+        // above and below the recent level, without inventing drum hits.
+        if frame.knows_hits {
+            let deep = f64::from(frame.spectrum[..9].iter().copied().fold(0.0, f32::max));
+            self.drums = deep.max(frame.hits.low).max(self.drums - dt * 0.5);
+            let sparse = ((0.62 - self.drums) * 3.0).clamp(0.0, 1.0) * ((frame.tonal - 0.35) * 3.0).clamp(0.0, 1.0);
+            let phrase = (frame.level - self.slow) * 0.8 + frame.hits.tune * 0.18;
+            frame.energy = (frame.energy + sparse * phrase).clamp(0.0, 1.0);
         }
         self.awake = true;
         self.slow += (frame.level - self.slow) * ease(dt, if frame.level > self.slow { 0.5 } else { 1.4 });
