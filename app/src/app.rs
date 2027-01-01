@@ -234,6 +234,7 @@ pub struct App {
     pub trouble: Option<(Source, Trouble)>,
     players: Players,
     song: Option<Song>,
+    pub recent: Vec<Song>,
     cover: String,
     /// The song whose name is up in large letters, and since when.
     pub title: Option<(Song, Instant)>,
@@ -279,6 +280,7 @@ impl App {
             trouble: None,
             players: Players::default(),
             song: None,
+            recent: vec![],
             cover: String::new(),
             title: None,
             titled: String::new(),
@@ -384,7 +386,6 @@ impl App {
     }
 
     /// The same, and what is on makes room for it.
-    #[cfg(target_arch = "wasm32")]
     pub fn choose_instead(&mut self) {
         self.choose(false);
         self.plays = true;
@@ -399,7 +400,7 @@ impl App {
 
     /// Files or folders were let go over the window.
     pub fn dropped(&mut self, places: Vec<Place>) {
-        self.songs.add(places, self.panel != Panel::Queue);
+        self.songs.add(places, self.panel != Panel::Queue || (self.is_on() && !self.is_own()));
     }
 
     pub fn loud(&mut self, volume: f64) {
@@ -661,11 +662,18 @@ impl App {
         if self.ear.follow_song(self.song.as_ref(), &mut self.players) {
             self.hearing.borrow_mut().forget();
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         crate::native::desk::showing(
             self.song.as_ref().filter(|song| self.ear.source().is_some() && song.shown_from_app(self.silent)).map(|song| song.id.as_str()),
         );
         let now = self.song.clone().filter(|song| song.playing);
+        if let Some(song) = now.as_ref().filter(|s| !s.own && self.recent.first().is_none_or(|last| last.id != s.id)) {
+            // History lives only for this visit. Do not retain artwork or a player connection.
+            let mut entry = song.clone();
+            entry.cover = None;
+            self.recent.insert(0, entry);
+            self.recent.truncate(7);
+        }
         if let Some(song) = &self.song {
             // The cover can come a moment after the name.
             let worn = format!("{}{}", song.id, song.cover.is_some());

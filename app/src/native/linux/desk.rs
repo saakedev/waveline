@@ -19,6 +19,7 @@ struct Session {
     owner: String,
     track: Option<OwnedObjectPath>,
     score: u8,
+    artwork: String,
     song: Song,
 }
 
@@ -53,6 +54,9 @@ pub fn run(inbox: &Receiver<Order>, tell: impl Fn(Option<&str>, Option<Song>)) {
                         None
                     }
                 };
+                if let Some(session) = &mut shown {
+                    cover(session);
+                }
                 tell(only.as_deref(), shown.as_ref().map(|s| s.song.clone()));
                 due = Instant::now() + POLL;
             }
@@ -114,6 +118,7 @@ fn read(bus: &Connection, name: &str) -> Option<Session> {
         return None;
     }
     let album = text("xesam:album");
+    let artwork = text("mpris:artUrl");
     let url = text("xesam:url");
     let artist = meta.remove("xesam:artist").and_then(|v| Vec::<String>::try_from(v).ok()).map(|v| clean(v.join(", "))).unwrap_or_default();
     let seconds = |value: Option<&OwnedValue>| {
@@ -143,7 +148,7 @@ fn read(bus: &Connection, name: &str) -> Option<Session> {
         seeks: can("CanSeek") && duration > 0.0 && track.is_some(),
         own: false,
     };
-    Some(Session { name: name.into(), owner, track, score, song })
+    Some(Session { name: name.into(), owner, track, score, artwork, song })
 }
 
 impl Session {
@@ -192,3 +197,50 @@ pub(crate) fn is(player: &str, program: &str) -> bool {
 #[cfg(test)]
 #[path = "players_test.rs"]
 mod players_test;
+
+static ART: std::sync::Mutex<Option<super::art::Art>> = std::sync::Mutex::new(None);
+
+pub fn showing(id: Option<&str>) {
+    ART.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get_or_insert_default().show(id);
+}
+
+fn cover(session: &mut Session) {
+    let id = session.song.id.clone();
+    let mut guard = ART.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(art) = guard.as_mut() else { return };
+    session.song.cover = art.for_song(&id);
+    let address = session.artwork.clone();
+    if address.is_empty() || !art.ask(&id) {
+        return;
+    }
+    let spotify = is(&session.name, "spotify");
+    let _ = std::thread::Builder::new().name("player cover".into()).spawn(move || {
+        if let Some(cover) = picture(&address, spotify).and_then(|bytes| crate::native::pictures::cover(&bytes)) {
+            if let Some(art) = ART.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_mut() {
+                art.finish(&id, cover);
+            }
+        }
+    });
+}
+
+fn picture(url: &str, spotify: bool) -> Option<Vec<u8>> {
+    if let Some(path) = url.strip_prefix("file://").filter(|p| p.starts_with('/')) {
+        use std::io::Read;
+        let meta = std::fs::metadata(path).ok()?;
+        if !meta.is_file() || meta.len() > 4_000_000 {
+            return None;
+        }
+        let mut bytes = vec![];
+        std::fs::File::open(path).ok()?.take(4_000_000).read_to_end(&mut bytes).ok()?;
+        return Some(bytes);
+    }
+    if !spotify || !studio::spotify::trusted_picture(url) {
+        return None;
+    }
+    let got = std::process::Command::new("/usr/bin/curl")
+        .env_clear()
+        .args(["-q", "-gsf", "--proto", "=https", "--max-time", "6", "--max-filesize", "4000000", "--", url])
+        .output()
+        .ok()?;
+    got.status.success().then_some(got.stdout)
+}

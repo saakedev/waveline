@@ -326,7 +326,7 @@ fn tools(face: &Face, app: &mut App, ui: &Ui, room: Rect, small: bool) {
         (Icon::Clip, clip, app.clip.is_some()),
         (Icon::Tv, "TV".to_string(), false),
         (Icon::Look, "Scenes".to_string(), matches!(app.panel, Panel::Look | Panel::Mix)),
-        (Icon::Queue, "Queue".to_string(), app.panel == Panel::Queue),
+        (Icon::Queue, if own { "Queue" } else { "Now playing" }.to_string(), app.panel == Panel::Queue),
         (if own { Icon::App } else { Icon::Loud }, heard, matches!(app.panel, Panel::Hear | Panel::Music)),
     ];
     let word = |name: &str, colour| voice(14.0, 520.0, 100.0, 0.0).cut(name, colour, 130.0);

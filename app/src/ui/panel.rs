@@ -7,7 +7,7 @@ use crate::here::ear::{can, ABOUT, REST};
 use crate::here::CAN;
 use crate::icons::Icon;
 use crate::keys::SHORTCUTS;
-use crate::playing::COVER;
+use crate::playing::{Press, COVER};
 use crate::sound::{Source, Way};
 use crate::theme::{film, voice, Voice, BODY, FAINT, HEAD, LABEL, SMALL, SOFT, WHITE};
 use crate::{MAC, WEB};
@@ -66,7 +66,7 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect, aside: f3
     let top = match app.panel {
         Panel::Look | Panel::Mix => tabs(app, ui, inside, &[(Panel::Look, "Scenes"), (Panel::Mix, "Mix")]),
         Panel::Hear => put(ui, inside.min, Align2::LEFT_TOP, HEAD.job("Listen to", WHITE)).bottom(),
-        Panel::Queue => put(ui, inside.min, Align2::LEFT_TOP, HEAD.job("Queue", WHITE)).bottom(),
+        Panel::Queue => put(ui, inside.min, Align2::LEFT_TOP, HEAD.job(if app.is_on() && !app.is_own() { "Now playing" } else { "Queue" }, WHITE)).bottom(),
         _ => tabs(app, ui, inside, &[(Panel::Settings, "Settings"), (Panel::Keys, "Shortcuts")]),
     } + 14.0;
     if round(ui, pos2(area.right() - 34.0, area.top() + 34.0), 44.0, Icon::Close, "Close", false).clicked() {
@@ -584,20 +584,67 @@ pub struct Rows {
     pub seen: bool,
 }
 
+/// An outside player owns its queue. Only display what it actually told us.
+fn external(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
+    let mut y = from.top();
+    let left = from.left();
+    if let Some(on) = app.on() {
+        let song = on.song.as_ref();
+        if let Some((id, texture)) = &face.cover {
+            if song.is_some_and(|s| s.id == *id && s.cover.is_some()) {
+                let area = Rect::from_min_size(from.min, egui::Vec2::splat(112.0));
+                egui::Image::new(texture).corner_radius(10.0).paint_at(ui, area);
+                y = area.bottom() + 14.0;
+            }
+        }
+        let mut title = voice(24.0, 650.0, 106.0, -0.02).wrapped(&on.title, WHITE, from.width());
+        title.wrap.max_rows = 3;
+        y = put(ui, pos2(left, y), Align2::LEFT_TOP, title).bottom() + 4.0;
+        y = text(ui, pos2(left, y), from.width(), BODY, SOFT, &on.detail) + 14.0;
+        if let Some(song) = song {
+            let mut controls = vec![];
+            if song.previous {
+                controls.push((Some(Icon::Back), "Previous", false, Press::Previous));
+            }
+            if song.toggles {
+                let (icon, label) = if song.playing { (Icon::Pause, "Pause") } else { (Icon::Play, "Play") };
+                controls.push((Some(icon), label, true, Press::Toggle));
+            }
+            if song.next {
+                controls.push((Some(Icon::Next), "Next", false, Press::Next));
+            }
+            if !controls.is_empty() {
+                let labels: Vec<_> = controls.iter().map(|(i, n, on, _)| (*i, *n, *on)).collect();
+                let (clicked, end) = signs(ui, from.with_min_y(y), &labels, face.now);
+                if let Some(i) = clicked {
+                    app.press(controls[i].3.clone());
+                }
+                y = end + 16.0;
+            }
+            y = text(ui, pos2(left, y), from.width(), SMALL, FAINT, "See what’s next in the app playing this song.") + 18.0;
+            let mut earlier = app.recent.iter().skip_while(|s| s.id == song.id).take(6).peekable();
+            if earlier.peek().is_some() {
+                y = heading(ui, pos2(left, y), "Earlier this session") + 10.0;
+                for old in earlier {
+                    put(ui, pos2(left, y), Align2::LEFT_TOP, LABEL.cut(&old.title, WHITE, from.width()));
+                    put(ui, pos2(left, y + 20.0), Align2::LEFT_TOP, SMALL.cut(&old.artist, SOFT, from.width()));
+                    y += 50.0;
+                }
+            }
+        }
+    }
+    let open = chip(ui, pos2(left, y), Some(Icon::Add), "Play your files", false, face.now);
+    if open.clicked() {
+        app.choose_instead();
+    }
+    open.rect.bottom()
+}
+
 fn queue(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     let mut y = from.top();
     let own = app.is_own();
     if app.is_on() && !own {
-        let words = match (app.ear.source(), app.on().filter(|on| on.song.is_some())) {
-            (Some(Source::Device(device)), _) if device.way != Way::Out => {
-                format!("Waveline hears what comes in on {}. Nothing there says which song it is or what comes next.", device.parts().0)
-            }
-            (Some(Source::Microphone), _) => "Waveline hears the room, so it cannot know the song or what comes next.".to_string(),
-            (_, Some(on)) => format!("“{}” is playing. What comes next stays in the app that plays it.", on.title),
-            _ => "Waveline hears the sound, but nothing says which song it is or what comes next.".to_string(),
-        };
-        y = text(ui, pos2(from.left(), y), from.width(), SMALL, FAINT, &words) + 18.0;
-        y = heading(ui, pos2(from.left(), y), "Your songs") + 12.0;
+        return external(face, app, ui, from);
     }
     let ways = [(Some(Icon::Add), "Add songs", false), (Some(Icon::Add), "Add a folder", false)];
     let (pressed, end) = signs(ui, Rect::from_min_max(pos2(from.left(), y), from.max), &ways, face.now);

@@ -67,7 +67,7 @@ pub fn drop_here(app: &App, ui: &Ui, screen: Rect, now: Color32) {
     let area = screen.shrink(14.0);
     ui.painter().rect_filled(area, 28.0, Color32::from_black_alpha(170));
     ui.painter().rect_stroke(area, 28.0, Stroke::new(3.0, now), StrokeKind::Inside);
-    let words = if app.panel == Panel::Queue { "Drop to add" } else { "Drop to play" };
+    let words = if app.panel == Panel::Queue && (!app.is_on() || app.is_own()) { "Drop to add" } else { "Drop to play" };
     let size = (screen.width() * 0.08).clamp(40.0, 120.0);
     put(ui, screen.center(), Align2::CENTER_CENTER, voice(size, 600.0, 120.0, -0.05).job(words, WHITE));
 }

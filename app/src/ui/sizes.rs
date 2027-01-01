@@ -42,6 +42,7 @@ impl Test {
     }
 
     fn songs(mut self, many: u64) -> Self {
+        self.app.turn_to_songs();
         let track = |id| Track {
             id: 0,
             kind: Kind::File(format!("/{id}.wav")),
@@ -145,6 +146,16 @@ fn every_button_has_its_place() {
         say("TV".into(), &test.rest(), test.screen);
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+#[test]
+fn an_external_player_has_no_local_queue_controls() {
+    let mut test = Test::plays(vec2(1100.0, 850.0));
+    test.app.panel = Panel::Queue;
+    let buttons = test.rest();
+    assert!(buttons.iter().any(|(name, _)| name == "Play your files"));
+    assert!(!buttons.iter().any(|(name, _)| name == "Shuffle" || name == "Add songs"));
+    assert!(buttons.iter().any(|(name, _)| name == "Previous"));
 }
 
 #[test]
