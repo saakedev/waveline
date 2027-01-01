@@ -16,11 +16,13 @@ This distinction draws on [spectral novelty](https://www.audiolabs-erlangen.de/r
 
 In Crowd, let the music establish a shared pulse. Distribute weight, timing and effort across bodies. One person lands as a neighbor is still coming up. Small departures from a predictable rhythm give the dance character. Witek and colleagues found that participants in [their groove study](https://journals.plos.org/plosone/article?id=10.1371%2Fjournal.pone.0094446) most wanted to move with intermediate syncopation. The idea of varying the dancers is a design inference from that work.
 
+A drop means more when the room has waited for it. In Crowd the dancers get low and leave an empty piece of floor round you. One lamp is left, and it draws in while hands go up one by one. On the last beat even that lamp is out. Then they all rush in and the floor rolls up until it closes overhead. In a quiet song small lights come on across the room during the wait, and the ring is full of them.
+
 ## The part you did not expect
 
 A figure turns around in a room where everyone faces the stage. The camera moves. That figure stays interested in you. Once the crowd has established what is ordinary, it takes a small violation to make the room feel wrong. The [Freud Museum’s account of the uncanny](https://www.freud.org.uk/2019/09/18/the-uncanny/) offers one way to read this. The figure is more interesting when you are allowed to notice it yourself. Eye contact here is a visual effect calculated from the virtual camera. It does not access a viewer’s camera.
 
-The timing is part of the effect. The whole crowd turns when you switch on Spooky mode, then the dance resumes. One still figure keeps tracking the camera until it passes. The next one steps into view with space between encounters. For a different lens on what a gaze can communicate, see [Hietanen’s review of eye contact](https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2018.01587/full). These are choices for the scene. Listeners can experience them differently.
+The timing is part of the effect. In Spooky mode at most one dancer at a time looks over their shoulder, keeps dancing, and turns back. There are long gaps between them. For a different lens on what a gaze can communicate, see [Hietanen’s review of eye contact](https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2018.01587/full). These are choices for the scene. Listeners can experience them differently.
 
 ## Three ways to draw a line
 

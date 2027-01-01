@@ -596,23 +596,23 @@ mod tests {
     #[test]
     fn a_skin_stays_with_the_scene_it_was_put_on() {
         let mut show = show();
-        show.set_scene("crowd");
-        assert_eq!(show.settings.light, "acid");
+        show.set_scene("stairs");
+        assert_eq!(show.settings.light, "infra");
         show.wear(&SKINS[4]);
         // The first moment only notices the new skin; from then on time counts.
         show.age(0.0);
         show.age(KEPT);
         show.set_scene("planet");
         assert_eq!((show.settings.light, show.settings.texture, show.settings.trail), ("heat", "clean", "none"));
-        show.set_scene("crowd");
+        show.set_scene("stairs");
         assert_eq!(show.skin().map(|skin| skin.id), Some(SKINS[4].id));
         // A skin that was only tried on is gone when the scene comes back.
         show.wear(&SKINS[7]);
         show.age(0.0);
         show.age(KEPT / 2.0);
         show.set_scene("planet");
-        show.set_scene("crowd");
-        assert_eq!((show.settings.light, show.settings.texture, show.settings.trail), ("acid", "clean", "none"));
+        show.set_scene("stairs");
+        assert_eq!((show.settings.light, show.settings.texture, show.settings.trail), ("infra", "clean", "none"));
     }
 
     #[test]
@@ -631,12 +631,12 @@ mod tests {
     #[test]
     fn the_planet_is_up_front_whatever_was_chosen_for_the_music() {
         let mut show = show();
-        show.set_scene("crowd");
+        show.set_scene("stairs");
         show.front = Some(show.lead());
         assert_eq!((show.wanted().scene, show.wanted().light, show.light().id), ("planet", "heat", "heat"));
-        assert_eq!((show.settings.scene, show.settings.light), ("crowd", "acid"));
+        assert_eq!((show.settings.scene, show.settings.light), ("stairs", "infra"));
         show.front = None;
-        assert_eq!((show.wanted().scene, show.light().id), ("crowd", "acid"));
+        assert_eq!((show.wanted().scene, show.light().id), ("stairs", "infra"));
         // The planet's own skin is kept.
         show.set_scene("planet");
         show.wear(&SKINS[4]);
