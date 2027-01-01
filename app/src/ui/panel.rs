@@ -35,7 +35,7 @@ pub struct Pictures {
 impl Pictures {
     fn take(&mut self, ui: &Ui) {
         let coming = self.coming.get_or_insert_with(crate::here::pictures::unpack);
-        for (id, picture) in coming.try_iter().take(2) {
+        for (id, picture) in coming.try_iter().take(8) {
             let texture = ui.ctx().load_texture(&id, picture, TextureOptions::LINEAR);
             self.made.insert(id, texture);
         }
@@ -63,7 +63,24 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect, aside: f3
     ui.painter().rect_filled(area, 24.0, Color32::from_rgb(14, 13, 13));
     ui.painter().rect_stroke(area, 24.0, Stroke::new(1.0, film(0.15)), StrokeKind::Inside);
     let inside = area.shrink(22.0);
+    if app.panel != Panel::Settings {
+        face.setting = None;
+    }
     let top = match app.panel {
+        Panel::Settings if face.setting.is_some() => {
+            let which = face.setting.unwrap();
+            let back = chip(ui, inside.min, None, "← Back", false, face.now);
+            if back.clicked() {
+                face.setting = if which == Setting::Texture { Some(Setting::More) } else { None };
+            }
+            put(
+                ui,
+                pos2(back.rect.right() + 14.0, back.rect.center().y),
+                Align2::LEFT_CENTER,
+                HEAD.cut(which.label(), WHITE, inside.right() - back.rect.right() - 56.0),
+            );
+            back.rect.bottom()
+        }
         Panel::Look | Panel::Mix => tabs(app, ui, inside, &[(Panel::Look, "Scenes"), (Panel::Mix, "Mix")]),
         Panel::Hear => put(ui, inside.min, Align2::LEFT_TOP, HEAD.job("Listen to", WHITE)).bottom(),
         Panel::Queue => put(ui, inside.min, Align2::LEFT_TOP, HEAD.job(if app.is_on() && !app.is_own() { "Now playing" } else { "Queue" }, WHITE)).bottom(),
@@ -104,7 +121,7 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect, aside: f3
     // Wide enough that the ring around a card is not cut off.
     let list = Rect::from_min_max(pos2(area.left() + 10.0, top), pos2(area.right() - 8.0, foot));
     let mut part = ui.new_child(UiBuilder::new().max_rect(list));
-    ScrollArea::vertical().id_salt(app.panel as u8).auto_shrink(false).show(&mut part, |ui| {
+    ScrollArea::vertical().id_salt((app.panel as u8, face.setting)).auto_shrink(false).show(&mut part, |ui| {
         let left = ui.max_rect().left() + 12.0;
         let from = Rect::from_min_max(pos2(left, ui.max_rect().top() + 4.0), pos2(left + inside.width(), f32::INFINITY));
         let end = match app.panel {
@@ -189,7 +206,7 @@ fn cards<'a>(face: &mut Face, ui: &Ui, from: Rect, row: usize, all: impl Iterato
 fn looks(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     let spooky = app.show.settings.spooky;
     let about = if app.show.settings.scene == "crowd" {
-        "The room curls around you. Some dancers stop and turn to watch."
+        "The room curls around you. A dancer may turn to look your way."
     } else {
         "Unlock darker skins and scenes. Watch for figures in the shadows."
     };
@@ -232,29 +249,8 @@ fn switch(ui: &Ui, from: Rect, y: f32, name: &str, about: &str, ways: [&str; 2],
 }
 
 fn mix(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
-    let mut y = heading(ui, from.min, "Light") + 14.0;
-    let mut all = lights();
-    all.extend(app.show.cover.clone());
-    let wide = (from.width() - 16.0) / 3.0;
-    let now = app.show.light().id;
-    for (i, light) in all.iter().enumerate() {
-        let at = pos2(from.left() + (i % 3) as f32 * (wide + 8.0), y + (i / 3) as f32 * 68.0);
-        let area = Rect::from_min_size(at, vec2(wide, 60.0));
-        let on = light.id == now;
-        let response = press_on(ui, area, ("light", light.id), light.name, on);
-        let bar = Rect::from_min_size(at + vec2(4.0, 4.0), vec2(wide - 8.0, 30.0));
-        if on {
-            ui.painter().rect_stroke(bar.expand(2.0), 11.0, Stroke::new(2.0, WHITE), StrokeKind::Outside);
-        }
-        rainbow(ui, bar, 9.0, &light.stops);
-        let warm = warmth(ui, &response).max(if on { 1.0 } else { 0.0 });
-        put(ui, at + vec2(4.0, 39.0), Align2::LEFT_TOP, SMALL.cut(light.name, super::parts::mix(SOFT, WHITE, warm), wide - 8.0));
-        ring(ui, &response, 12.0);
-        if response.clicked() {
-            app.show.settings.light = light.id;
-        }
-    }
-    y += all.len().div_ceil(3) as f32 * 68.0 + 8.0;
+    let y = heading(ui, from.min, "Light") + 14.0;
+    let mut y = colors(app, ui, from.with_min_y(y));
     y = heading(ui, pos2(from.left(), y), "Trails") + 12.0;
     let settings = &mut app.show.settings;
     let names: Vec<_> = TRAILS.iter().map(|trail| (trail.name, trail.id == settings.trail)).collect();
@@ -292,6 +288,32 @@ fn mix(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
         .max(y + 36.0)
 }
 
+fn colors(app: &mut App, ui: &Ui, from: Rect) -> f32 {
+    let y = from.top();
+    let mut all = lights();
+    all.extend(app.show.cover.clone());
+    let wide = (from.width() - 16.0) / 3.0;
+    let now = app.show.light().id;
+    for (i, light) in all.iter().enumerate() {
+        let at = pos2(from.left() + (i % 3) as f32 * (wide + 8.0), y + (i / 3) as f32 * 68.0);
+        let area = Rect::from_min_size(at, vec2(wide, 60.0));
+        let on = light.id == now;
+        let response = press_on(ui, area, ("light", light.id), light.name, on);
+        let bar = Rect::from_min_size(at + vec2(4.0, 4.0), vec2(wide - 8.0, 30.0));
+        if on {
+            ui.painter().rect_stroke(bar.expand(2.0), 11.0, Stroke::new(2.0, WHITE), StrokeKind::Outside);
+        }
+        rainbow(ui, bar, 9.0, &light.stops);
+        let warm = warmth(ui, &response).max(if on { 1.0 } else { 0.0 });
+        put(ui, at + vec2(4.0, 39.0), Align2::LEFT_TOP, SMALL.cut(light.name, super::parts::mix(SOFT, WHITE, warm), wide - 8.0));
+        ring(ui, &response, 12.0);
+        if response.clicked() {
+            app.show.settings.light = light.id;
+        }
+    }
+    y + all.len().div_ceil(3) as f32 * 68.0 + 8.0
+}
+
 /// A page is always the newest one, so only the app has a number.
 const NAME: &str = if WEB { "Waveline" } else { concat!("Waveline ", env!("CARGO_PKG_VERSION")) };
 /// What listening to one pair of speakers means.
@@ -303,17 +325,202 @@ const ONE: &str = if MAC {
     "Only what plays there, also when Windows uses another one for the rest."
 };
 
-/// What Waveline does, on the computer it is installed on and on other screens.
-fn settings(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
-    let (left, mut y) = (from.left(), from.top());
-    if !WEB {
-        y = home(face, app, ui, from) + 26.0;
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum Setting {
+    Listen,
+    Scene,
+    Skin,
+    Colors,
+    Trails,
+    Texture,
+    Auto,
+    More,
+}
+
+impl Setting {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Listen => "Listen to",
+            Self::Scene => "Scene",
+            Self::Skin => "Skin",
+            Self::Colors => "Colors",
+            Self::Trails => "Trails",
+            Self::Texture => "Texture",
+            Self::Auto => "Auto-switch",
+            Self::More => "More",
+        }
     }
-    let wall = app.show.wall;
-    let (pressed, end) = switch(ui, from, y, "Another screen", "A second window with only the picture, for a TV or a projector.", ["Off", "Show"], wall);
-    if pressed.is_some() {
+}
+
+fn detail(face: &mut Face, ui: &Ui, from: Rect, y: f32, which: Setting, value: &str) -> f32 {
+    let area = Rect::from_min_size(pos2(from.left(), y), vec2(from.width(), 38.0));
+    let response = super::parts::press(ui, area, which, &format!("{}: {value}", which.label()));
+    let mid = area.center().y;
+    let warm = warmth(ui, &response);
+    ui.painter().rect_filled(area, 10.0, film(0.08 * warm));
+    put(ui, pos2(area.left(), mid), Align2::LEFT_CENTER, LABEL.job(which.label(), WHITE));
+    let room = (from.width() - 138.0).max(70.0);
+    put(ui, pos2(area.right() - 24.0, mid), Align2::RIGHT_CENTER, BODY.cut(value, SOFT, room));
+    let right = area.right() - 6.0;
+    ui.painter().line_segment([pos2(right - 4.0, mid - 4.0), pos2(right, mid)], Stroke::new(1.5, FAINT));
+    ui.painter().line_segment([pos2(right, mid), pos2(right - 4.0, mid + 4.0)], Stroke::new(1.5, FAINT));
+    ring(ui, &response, 10.0);
+    if response.clicked() {
+        face.setting = Some(which);
+    }
+    area.bottom()
+}
+
+fn settings(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
+    use Setting::*;
+    face.pictures.take(ui);
+    let (left, mut y) = (from.left(), from.top());
+    let settings = &app.show.settings;
+    let columns = if from.width() < 350.0 { 2 } else { 3 };
+    match face.setting {
+        Some(Listen) => return hear(face, app, ui, from),
+        Some(Scene) => {
+            let items = SCENES.iter().filter(|s| settings.spooky || !s.spooky || s.id == settings.scene).map(|s| Card {
+                folder: "scenes",
+                id: s.id,
+                name: s.name,
+                on: s.id == settings.scene,
+            });
+            let (picked, end) = cards(face, ui, from, 2, items);
+            if let Some(id) = picked {
+                app.show.set_scene(id);
+            }
+            return end;
+        }
+        Some(Skin) => {
+            let worn = app.show.skin().map(|s| s.id);
+            let items = SKINS.iter().filter(|s| settings.spooky || !s.spooky || Some(s.id) == worn).map(|s| Card {
+                folder: "skins",
+                id: s.id,
+                name: s.name,
+                on: Some(s.id) == worn,
+            });
+            let (picked, end) = cards(face, ui, from, columns, items);
+            if let Some(skin) = SKINS.iter().find(|s| Some(s.id) == picked) {
+                app.show.wear(skin);
+            }
+            return end;
+        }
+        Some(Colors) => return colors(app, ui, from),
+        Some(Trails) => {
+            let items = TRAILS.iter().map(|t| Card { folder: "trails", id: t.id, name: t.name, on: t.id == settings.trail });
+            let (picked, end) = cards(face, ui, from, columns, items);
+            if let Some(id) = picked {
+                app.show.settings.trail = id;
+            }
+            return end;
+        }
+        Some(Texture) => {
+            let items = TEXTURES.iter().map(|t| Card { folder: "textures", id: t.id, name: t.name, on: t.id == settings.texture });
+            let (picked, end) = cards(face, ui, from, columns, items);
+            if let Some(id) = picked {
+                app.show.settings.texture = id;
+            }
+            return end;
+        }
+        Some(Auto) => {
+            y = text(ui, from.min, from.width(), SMALL, SOFT, "Change scenes and skins with the music.") + 12.0;
+            for (pace, name) in std::iter::once((None, "Off")).chain(Pace::ALL.map(|(pace, name)| (Some(pace), name))) {
+                let area = Rect::from_min_size(pos2(left, y), vec2(from.width(), 56.0));
+                let description = pace.map_or_else(
+                    || "Keep my choices".into(),
+                    |p| {
+                        let (min, max) = p.bounds();
+                        format!("{min}–{max} seconds per scene")
+                    },
+                );
+                if row(ui, area, Icon::Look, name, &description, app.show.settings.auto == pace, face.now).clicked() {
+                    app.show.set_auto(pace);
+                }
+                y += 60.0;
+            }
+            return y;
+        }
+        Some(More) => return more(face, app, ui, from),
+        None => {}
+    }
+    if app.home.newer.is_some() {
+        let ready = chip(ui, pos2(left, y), None, "Update ready. Restart now", true, face.now);
+        if ready.clicked() {
+            app.wishes.push(Wish::Renew);
+        }
+        y = ready.rect.bottom() + 8.0;
+    }
+    let source = match app.ear.source() {
+        Some(Source::Mix) => "Everything".into(),
+        Some(Source::App(program)) => format!("Only {}", app.called(program)),
+        Some(Source::Everything) if WEB => "Computer".into(),
+        Some(Source::Everything) => "Automatic".into(),
+        Some(Source::Here) => "Spotify".into(),
+        Some(Source::Microphone) => "Microphone".into(),
+        Some(Source::Device(device)) => device.name.clone(),
+        Some(Source::Tab) => "Browser tab".into(),
+        None if app.is_own() => "Your files".into(),
+        None => "Choose audio".into(),
+    };
+    y = detail(face, ui, from, y, Listen, &source);
+    y = detail(face, ui, from, y, Scene, app.show.scene().name);
+    y = detail(face, ui, from, y, Skin, app.show.skin().map_or("Custom", |s| s.name));
+    let light = app.show.light();
+    let right = from.right() - 38.0 - size_of(ui, BODY.job(light.name, SOFT)).x;
+    if right > left + 155.0 {
+        rainbow(ui, Rect::from_min_size(pos2(right - 68.0, y + 15.0), vec2(68.0, 12.0)), 6.0, &light.stops);
+    }
+    y = detail(face, ui, from, y, Colors, light.name);
+    y = detail(face, ui, from, y, Trails, TRAILS.iter().find(|t| t.id == settings.trail).map_or("None", |t| t.name));
+    y = detail(face, ui, from, y, Auto, Pace::ALL.iter().find(|(p, _)| Some(*p) == settings.auto).map_or("Off", |(_, n)| *n));
+    ui.painter().hline(from.x_range(), y + 4.0, Stroke::new(1.0, film(0.13)));
+    y += 12.0;
+    let name = "Music response";
+    put(ui, pos2(left, y + 17.0), Align2::LEFT_CENTER, LABEL.job(name, WHITE));
+    let width = (from.width() - 136.0).clamp(78.0, 186.0);
+    let area = Rect::from_min_size(pos2(from.right() - width, y + 2.0), vec2(width, 30.0));
+    if let Some(n) = slider(ui, area, name, app.show.settings.intensity) {
+        app.show.settings.intensity = n;
+    }
+    y = text(ui, pos2(left, y + 34.0), from.width(), SMALL, SOFT, "How strongly the picture reacts to the beat.") + 9.0;
+    let ways = ["Off", "On"];
+    let (gentle, end) = switch(ui, from, y, "Gentle motion", "Soften camera turns and zooms.", ways, app.show.settings.gentle);
+    if let Some(on) = gentle {
+        app.show.settings.gentle = on;
+    }
+    let (held, end) = switch(ui, from, end + 9.0, "Freeze picture", "Hold one frame while the music keeps playing.", ways, app.show.settings.held);
+    if let Some(on) = held {
+        app.show.settings.held = on;
+    }
+    let (wall, end) = switch(ui, from, end + 9.0, "Second screen", "Open a picture-only window for a TV or projector.", ways, app.show.wall);
+    if wall.is_some() {
         app.toggle_wall();
     }
+    detail(face, ui, from, end + 10.0, More, "")
+}
+
+fn more(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
+    let left = from.left();
+    let mut y =
+        detail(face, ui, from, from.top(), Setting::Texture, TEXTURES.iter().find(|t| t.id == app.show.settings.texture).map_or("Clean", |t| t.name)) + 14.0;
+    let (spooky, end) = switch(ui, from, y, "Spooky mode", "Include darker scenes and skins.", ["Off", "On"], app.show.settings.spooky);
+    if let Some(on) = spooky {
+        app.show.set_spooky(on);
+    }
+    let flash = chip(ui, pos2(left, end + 14.0), None, if app.show.strobe { "Strobe is on" } else { "Strobe" }, app.show.strobe, face.now);
+    if flash.clicked() {
+        if app.show.strobe {
+            app.show.strobe = false;
+        } else {
+            app.ask = Some(Ask::Strobe);
+        }
+    }
+    y = text(ui, pos2(left, flash.rect.bottom() + 6.0), from.width(), SMALL, SOFT, "Off each visit. Hard flashing can cause seizures.") + 24.0;
+    if !WEB {
+        y = home(face, app, ui, from.with_min_y(y)) + 26.0;
+    }
+    let end = y - 14.0;
     y = text(
         ui,
         pos2(left, heading(ui, pos2(left, end + 26.0), "Take a trip") + 4.0),

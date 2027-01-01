@@ -126,13 +126,22 @@ fn every_button_has_its_place() {
         let before = test.rest();
         say("song".into(), &before, test.screen);
         for panel in [Panel::Look, Panel::Mix, Panel::Hear, Panel::Queue, Panel::Settings, Panel::Keys] {
-            let mut test = Test::plays(size).songs(4);
+            let mut test = Test::plays(size);
             test.app.panel = panel;
             let mut seen = new(test.rest(), &before);
             // The list goes on under the foot of the panel and below the window, and is cut off there.
             seen.retain(|(name, _)| !name.starts_with("Auto-switch"));
             let place = super::panel::place(&test.app, test.screen).shrink2(vec2(8.0, 0.0));
             say(format!("panel {}", panel as u8), &seen, place.with_max_y(f32::INFINITY));
+        }
+        use super::panel::Setting;
+        for which in [Setting::Listen, Setting::Scene, Setting::Skin, Setting::Colors, Setting::Trails, Setting::Texture, Setting::Auto, Setting::More] {
+            let mut test = Test::plays(size);
+            test.app.panel = Panel::Settings;
+            test.face.setting = Some(which);
+            let seen = new(test.rest(), &before);
+            let place = super::panel::place(&test.app, test.screen).shrink2(vec2(8.0, 0.0));
+            say(format!("settings {which:?}"), &seen, place.with_max_y(f32::INFINITY));
         }
         for ask in [Ask::Dark(None), Ask::Dark(Some(30)), Ask::Strobe, Ask::Wall] {
             let mut test = Test::plays(size);

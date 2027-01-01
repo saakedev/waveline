@@ -68,6 +68,7 @@ pub struct Face {
     line: deck::Line,
     mark: top::Mark,
     pictures: panel::Pictures,
+    setting: Option<panel::Setting>,
     cover: Option<(String, egui::TextureHandle)>,
     songs: panel::Rows,
     /// A screen reader is there. For it everything stays, however faint: it can't reach for what is gone.
@@ -88,6 +89,7 @@ impl Face {
             line: deck::Line::default(),
             mark: top::Mark::default(),
             pictures: panel::Pictures::default(),
+            setting: None,
             cover: None,
             songs: panel::Rows::default(),
             read: false,
@@ -109,6 +111,9 @@ impl Face {
 
     pub fn show(&mut self, app: &mut App, ui: &mut Ui) {
         let screen = ui.max_rect();
+        if app.panel != Panel::Settings {
+            self.setting = None;
+        }
         self.listen(app, ui);
         self.now = tint(&app.stops, app.frame.centre);
         let (rest, dark) = (!app.is_on(), app.show.dark);
@@ -174,6 +179,10 @@ impl Face {
             match event {
                 Event::PointerMoved(_) | Event::PointerButton { .. } | Event::MouseWheel { .. } => self.moved = Instant::now(),
                 Event::Key { key, pressed: true, repeat, modifiers, .. } => {
+                    if key == egui::Key::Escape && self.setting.is_some() && app.ask.is_none() {
+                        self.setting = if self.setting == Some(panel::Setting::Texture) { Some(panel::Setting::More) } else { None };
+                        continue;
+                    }
                     // Whatever Tab has reached keeps the keys that press it.
                     let taken = ui.memory(|memory| memory.focused().is_some());
                     if key == egui::Key::Escape && taken && app.panel == Panel::None && app.ask.is_none() {
