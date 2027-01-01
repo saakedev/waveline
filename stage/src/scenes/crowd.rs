@@ -2,9 +2,9 @@
 //! has a face: they dance. The drum is in their knees, the snare brings their hands together over their heads, each of
 //! them answers a pitch of their own with their arms, and all of it runs through the room like a wave. Seven lamps fall
 //! on them and do what the song does (`crowd/rig.rs`). In a tender song they sway together and hold small lights up.
-//! As the song winds up they get down and make room, until you stand alone on an empty piece of floor under the last
-//! lamp. When it lets go they all come in at once, and the floor rolls up round you until it is closed
-//! (`crowd/ring.rs`): a heavy one turns them over in the air, a light one only makes them hop.
+//! As the song winds up they get down, until only the last lamp is on. When it lets go the floor rolls up round you
+//! until it is closed (`crowd/ring.rs`): a heavy one turns them over in the air, a light one only makes them hop.
+//! Everybody stands where they stand, and only you move.
 //! When somebody is feeling spooky, one of the dancers looks over their shoulder at you now and then.
 //! Parts: standing among them, looking about; walking through them to the stage.
 
@@ -25,7 +25,7 @@ use feel::Feel;
 use glow::HasContext;
 use looker::Looker;
 use rig::{Cue, Rig, AWAY};
-use ring::{Pit, Ring, APART, MIDDLE, PEOPLE, ROW};
+use ring::{Pit, Ring, APART, PEOPLE, ROW};
 
 /// How many different people there are: models/people.py makes them.
 const CAST: i64 = 8;
@@ -34,6 +34,8 @@ const CAST: i64 = 8;
 const REACH: [[i64; 2]; 3] = [[3, 3], [10, 11], [32, PEOPLE]];
 /// How many parts it goes through.
 const PARTS: i64 = 2;
+/// How much floor they leave free round you before a heavy one: none, because to make room they would have to slide.
+const FREE: f64 = 0.0;
 /// Nobody further away than this is seen.
 const SEEN: f64 = 22.5;
 
@@ -253,6 +255,7 @@ impl Scene for Crowd {
         // Steadily, so that every bar of it is more than the one before.
         self.waits = if self.still > 0.5 { (self.waits + dt / 10.0).min(1.0) } else { self.waits * (-dt / 0.3).exp() };
         self.pit.step(dt, self.still, slam.is_some());
+        let free = FREE * self.pit.open;
         let speed = if frame.bpm > 30.0 { frame.bpm / 60.0 } else { 1.9 };
         self.step += dt * speed * (0.3 + 0.7 * (1.0 - frame.rest));
         // Pull the sway into phase without snapping to a new tempo.
@@ -270,7 +273,7 @@ impl Scene for Crowd {
         toward(&mut self.bump, kick, ease(0.05));
 
         // Between two hits the floor is a shallow bowl, and the drum runs through it.
-        toward(&mut self.bowl, (0.5 - 0.5 * (travel * 0.2).cos()) * (1.0 - hold), ease(0.7));
+        toward(&mut self.bowl, 0.5, ease(0.7));
         let push = if kit.reduced_motion { 0.0 } else { self.bump * 0.015 };
         // In a tender song the floor already comes up round them while they wait, and all those lights with it.
         glide(&mut self.fold, self.waits * self.feel.ballad(), dt, 1.5, 1.0);
@@ -297,27 +300,27 @@ impl Scene for Crowd {
         let aim = if mode == 0 {
             // Among them, looking about.
             Aim {
-                height: 1.80 + 0.10 * w + dip,
-                side: 0.6 * u,
-                ahead: [0.42 * (travel * 0.29).sin() + 0.2 * s, 0.01 - 0.04 * w, 1.0],
+                height: 1.92 + 0.06 * w + dip,
+                side: 0.22 * u,
+                ahead: [0.14 * (travel * 0.29).sin() + 0.06 * s, 0.01 - 0.04 * w, 1.0],
                 top: [0.12 * (travel * 0.31 + 2.0).sin(), 1.0, 0.0],
                 zoom: (1.12 + 0.18 * u) * (1.0 + 0.10 * self.leap),
             }
         } else {
             // Walking through them, with more of the room in the picture.
             Aim {
-                height: 1.86 + 0.06 * c + dip,
-                side: 0.35 * s,
-                ahead: [0.28 * s, 0.03 + 0.03 * w, 1.0],
+                height: 1.96 + 0.06 * c + dip,
+                side: 0.2 * s,
+                ahead: [0.12 * s, 0.03 + 0.03 * w, 1.0],
                 top: [0.07 * s, 1.0, 0.0],
                 zoom: 0.98 * (1.0 + 0.10 * self.leap),
             }
         };
         toward(&mut self.height, aim.height, ease(if wild { 0.8 } else { 0.6 }));
-        toward(&mut self.side, aim.side * (1.0 - self.pit.open), ease(0.8));
+        toward(&mut self.side, aim.side * (1.0 - free), ease(0.8));
         // In the ring it looks up a little, to where the floor comes together, and straight ahead.
         let looks = blend(aim.ahead, [0.0, 0.10, 1.0], roll);
-        let looks = blend(looks, [0.0, -0.10, 1.0], self.pit.open * (1.0 - roll));
+        let looks = blend(looks, [0.0, -0.10, 1.0], free * (1.0 - roll));
         self.ahead = normal(blend(self.ahead, looks, ease(if roll > 0.1 { 0.25 } else { 0.7 })));
         self.top = blend(self.top, aim.top, ease(0.8));
         toward(&mut self.lean, (travel * 0.9).sin() * 0.03 * energy, ease(0.3));
@@ -337,7 +340,7 @@ impl Scene for Crowd {
             ballad: self.feel.ballad(),
             slam,
             dark: self.feel.dark(frame) * self.pit.open,
-            pit: self.pit.open,
+            pit: free,
             calm: kit.reduced_motion,
         };
         let mut lamps = self.rig.step(frame, &kit.colours(), &cue, &self.ring);
@@ -373,7 +376,6 @@ impl Scene for Crowd {
             .f("zoom", zoom)
             .list1("bends", &self.ring.moments())
             .f("small", self.ring.small())
-            .v2("pit", [self.pit.open, MIDDLE])
             .f("step_", self.step % 64.0)
             .f("beatAge", self.beat_age.min(10.0))
             .f("roll", roll)
@@ -391,7 +393,7 @@ impl Scene for Crowd {
             .list3("lampTo", &lamps.along)
             .list2("lamp", &lamps.beam)
             .list3("tint", &lamps.tint)
-            .v4("pool", [0.0, 0.1, self.z + AWAY, 1.5 * self.pit.open])
+            .v4("pool", [0.0, 0.1, self.z + AWAY, 1.5 * free])
             .list3("joint", &self.joints);
         for size in 0..REACH.len() {
             for [first, count, whose, _] in self.sizes.iter().filter(|piece| piece[3] as usize == size) {
@@ -411,7 +413,7 @@ impl Scene for Crowd {
             .v3("right", right)
             .v3("up", up)
             .f("zoom", zoom)
-            .v2("pit", [self.pit.open, AWAY])
+            .v2("pit", [free, AWAY])
             .f("waits", self.waits)
             .list3("lampAt", &lamps.from)
             .list3("lampTo", &lamps.along)

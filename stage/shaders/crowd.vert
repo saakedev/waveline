@@ -17,8 +17,6 @@ uniform float zoom, arms, still, step_, beatAge, roll, sure, tender, waits, star
 uniform float bends[12], small;
 // Seconds since the floor threw them, and how hard. And who looks: their column, their row, how far they came round.
 uniform vec2 flung; uniform vec3 looker;
-// How much of a piece of floor they have left free in front of you, and how far ahead its middle is.
-uniform vec2 pit;
 // Whose body they have: the first or the second.
 uniform float body;
 // Where every bone turns, for both bodies one after the other.
@@ -117,14 +115,9 @@ void main() {
   vec2 jitter = vec2(id - .5, fract(id * 17.) - .5) * vec2(.3, .34);
   vec3 you = vec3(dot(eye.xy - base, across), dot(eye.xy - base, upward), eye.z - row * ROW);
   float it = step(abs(col - looker.x), .5) * step(abs(row - looker.y), .5) * looker.z;
-  // Nobody stands right at the lens: they make way, as a crowd does for somebody who walks through it. Everybody
-  // moves out a little for it, those close by the most, so that they are no thicker round you than anywhere else.
-  // Before a heavy one they all step back from the piece of floor round you.
-  vec2 free_ = jitter - you.xz - vec2(0., pit.y); float off = length(free_);
-  jitter += free_ / max(off, 1e-3) * (sqrt(off * off + 4.4 * pit.x) - off);
-  float close = length(you.xz - jitter), room_ = sqrt(close * close + 2.4);
-  jitter += (jitter - you.xz) / max(close, 1e-3) * (room_ - close);
-  close = room_;
+  // Everybody stands where they stand, and only we move. Whoever is right in the way of the lens does not step aside,
+  // which looked like sliding: they duck, and come up again behind it.
+  float close = length(you.xz - jitter), ducks = smoothstep(1.25, .45, close) * smoothstep(3.2, 2.2, you.y);
   // Put the angular seam behind the camera. A viewer moving past a
   // dancer no longer makes the head spin around at the -PI / PI cut.
   float to_you = PI + atan(jitter.x - you.x, jitter.y - you.z);
@@ -179,8 +172,8 @@ void main() {
   float over_ = step(2.7, fast) * (1. + step(4.1, fast)) * (fract(id * 63.) < .6 ? 1. : -1.) * flies * 2. * PI;
   float gives = exp(-landed * 5.) * step(gone_, since) * clamp(fast / 4., 0., 1.);
   vec2 way_ = vec2(cos(id * 40.), abs(sin(id * 40.)));
-  // They come down a little further off, and walk back.
-  jitter += way_ * fast * .13 * flies * exp(-landed * .8);
+  // They come down where they stood.
+  jitter += way_ * fast * .3 * flies * (1. - flies);
   thrown = clamp(arms - 1., 0., .3) / .3;
   vec2 one = vec2(fract(id * 7.3), fract(id * 7.3 + .37)) * .9;
   lift = max(max(smoothstep(one, one + .25, vec2(arms + tune * .9)) * (1. - held), vec2(clap)), thrown * vec2(1., fract(id * 57.) < .35 ? .25 : 1.));
@@ -216,6 +209,7 @@ void main() {
   tilt += sin(swing + .7) * (.10 + .13 * thump) * (1. - hops) * (1. - held);
   lift = clamp(lift + vec2(pulse, pop) * party * keen, 0., 1.);
   float jump = (.17 * thump * keen + .03 * tune) * (1. - held) + .012 * sin(time * 1.3 + id * 40.) * quiet * (1. - held);
+  jump -= .75 * ducks;
   jump += hops * pop * party * (.35 + deep * .50) * (1. - robot);
   // In the air knees come up and arms go round looking for something to hold. On the floor the knees take it.
   jump = mix(jump, 0., step(1e-3, flies) * step(flies, .999)) + air;
@@ -242,7 +236,8 @@ void main() {
   vec3 n = both * faces;
   // Bent knees bring the whole of them down, and hips that go out to one side take them along.
   p.y -= .78 * (1. - cos(knees));
-  p += about_y(round_) * vec3(sway * .035, 0., 0.);
+  // Their feet stay where they are.
+  p += about_y(round_) * vec3(sway * .035 * clamp(p.y, 0., 1.), 0., 0.);
   // Some are broad and some are slight.
   float broad = .93 + .17 * fract(id * 31.);
   vec3 q = p * vec3(broad, tall, broad);
@@ -279,13 +274,14 @@ void main() {
   // Where a lamp falls everybody throws some of it on, and whoever stands close by gets a little of its colour. And the
   // lamp itself is seen from everywhere: that is the line round everybody who stands against it. Both change so little
   // from one dot to the next that it is enough to know them at the corners.
-  thrown_ = edged = vec3(0.);
+  thrown_ = edged = vec3(0.); float soft_ = max(still, tender) * (1. - roll);
   vec3 sees = normalize(eye - at);
   for (int i = ZERO; i < 8; i++) {
     float bright = max(tint[i].x, max(tint[i].y, tint[i].z));
     if (bright < .004) continue;
     vec3 patch_ = lampAt[i] + lampTo[i] * (lamp[i].y - .3) - at; float far = dot(patch_, patch_);
-    float gives_ = (.09 + .10 * roll) / (1. + far * .12 + far * far * mix(.05, .014, roll)) * 6.;
+    // The one lamp that is left where it is soft reaches further, or there is nobody to see.
+    float gives_ = (.09 + .10 * roll + .09 * soft_) / (1. + far * .12 + far * far * mix(mix(.05, .012, soft_), .014, roll)) * 6.;
     vec3 tone = mix(tint[i], vec3(bright), .10);
     thrown_ += tone * gives_ * (.55 + .45 * dot(facing_, patch_) / sqrt(far + .01)) * .5;
     edged += tone * (gives_ * 1.3 + .36 * max(0., .2 - dot(normalize(lampAt[i] - at), sees)));
