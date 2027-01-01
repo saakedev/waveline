@@ -269,6 +269,7 @@ pub struct Story {
     floor: f64,
     high: [f64; 2],
     since_drop: f64,
+    gap: f64,
     since_chapter: f64,
     awake: f64,
     chapters: Option<i64>,
@@ -290,6 +291,7 @@ impl Story {
             floor: 0.0,
             high: [0.0; 2],
             since_drop: 99.0,
+            gap: 0.0,
             since_chapter: 0.0,
             awake: 0.0,
             chapters: None,
@@ -379,6 +381,17 @@ impl Story {
             self.since_chapter = 0.0;
             self.slow = self.quick;
         }
+        // An impact can lift the room without starting a chapter. A kick after a cut
+        // can lead the slower bass reading, so count the two as one entrance.
+        frame.slam_age += dt;
+        let attack = frame.hits.low.max(frame.hits.bass);
+        let after_gap = self.gap >= 0.35 && attack > 0.45 && frame.level > 0.32;
+        let chorus = low > 0.4 && low > low_before + 0.16 && high > high_before + 0.05 && frame.level > 0.45;
+        if self.awake > 2.0 && frame.slam_age > 3.0 * beat && (falls || returns || after_gap || chorus) {
+            frame.slam = if falls { frame.heavy } else { (0.25 + frame.owed * 0.4 + attack * 0.2 + jump * 0.3).clamp(0.25, 1.0) };
+            frame.slam_age = 0.0;
+        }
+        self.gap = if frame.level < 0.12 { self.gap + dt } else { 0.0 };
         glide(&mut frame.owed, if falls { 0.0 } else { self.bass_break.owed(beat) }, dt, 0.30, 0.09);
         self.chapters = Some(chapters);
         frame.chapters = chapters;
@@ -394,6 +407,9 @@ impl Story {
     /// Nothing plays: time still moves, slowly.
     pub fn rest(&mut self, frame: &mut Frame, dt: f64) {
         self.awake = 0.0;
+        self.gap = 0.0;
+        frame.slam = 0.0;
+        frame.slam_age = f64::INFINITY;
         self.bass_break = BassBreak::default();
         self.coming = f64::INFINITY;
         frame.tension *= (-dt).exp();

@@ -67,6 +67,10 @@ pub struct Frame {
     /// How much was let go in the last drop, 0 to 1. A bass that rested for two beats is not one that was gone for
     /// sixteen bars, so what falls, bursts or is thrown should do it this hard.
     pub heavy: f64,
+    /// Strength of the last impact, held until the next one. Zero until the first.
+    pub slam: f64,
+    /// Seconds since that impact, zero on its first picture and infinite before it.
+    pub slam_age: f64,
     /// How far the planet lies from where it usually hangs, because it is looked at from somewhere else: right, up and
     /// nearer. See [`crate::camera`].
     pub view: [f64; 3],
@@ -112,6 +116,8 @@ impl Default for Frame {
             ahead: f64::INFINITY,
             owed: 0.0,
             heavy: 1.0,
+            slam: 0.0,
+            slam_age: f64::INFINITY,
             view: [0.0; 3],
         }
     }
