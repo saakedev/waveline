@@ -86,10 +86,11 @@ pub struct Frame {
     /// How much was let go in the last drop, 0 to 1. A bass that rested for two beats is not one that was gone for
     /// sixteen bars, so what falls, bursts or is thrown should do it this hard.
     pub heavy: f64,
-    /// The floor should go now: how heavy the last impact was, held until the next one and zero until the first. It is
-    /// told within a few pictures of the hit and may still rise for a tenth of a second. It never falls or is taken back.
+    /// How much the floor should go with the low note that began [`Frame::slam_age`] ago, 0 to 1, held until the next:
+    /// from [`crate::story::STRONG`] on everything goes, below it somebody may hop. It is told within a few pictures
+    /// and may still grow for a fifth of a second. It never falls and is never taken back.
     pub slam: f64,
-    /// Seconds since that impact, zero on its first picture and infinite before it.
+    /// Seconds since that note, zero on its first picture and infinite before it.
     pub slam_age: f64,
     /// How far the planet lies from where it usually hangs, because it is looked at from somewhere else: right, up and
     /// nearer. See [`crate::camera`].

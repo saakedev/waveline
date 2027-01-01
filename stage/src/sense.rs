@@ -29,7 +29,7 @@ impl Sense {
             // Quiet recordings are lifted and loud ones settle, so every song fills the stage.
             self.peak = frame.level.max(self.peak * (-dt / 9.0).exp()).max(0.12);
             let lift = (0.62 / self.peak).clamp(0.85, 2.1);
-            self.story.hear(frame, (frame.level * lift).min(1.0));
+            self.story.hear(frame, (frame.level * lift).min(1.0), dt);
             let gain = lift * (0.5 + self.intensity);
             for value in &mut frame.spectrum {
                 *value = (f64::from(*value) * (0.62 + self.intensity * 0.76)).min(1.0) as f32;
@@ -98,10 +98,9 @@ mod tests {
         for fps in [30.0, 60.0, 144.0] {
             for intensity in [0.0, 0.5, 1.0] {
                 let all = slams(fps, intensity);
-                let back: Vec<_> = all.iter().filter(|slam| slam.0 > 5.0).collect();
+                let back: Vec<_> = all.iter().filter(|slam| slam.0 > 5.0 && slam.2 >= 0.6).collect();
                 assert_eq!(back.len(), 1, "{fps} pictures, {intensity}: {all:?}");
                 assert!((13.99..14.09).contains(&back[0].0), "{fps} pictures, {intensity}: {all:?}");
-                assert!(back[0].2 > 0.6, "{all:?}");
             }
         }
     }

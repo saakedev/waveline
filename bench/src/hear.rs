@@ -543,15 +543,20 @@ fn marked(list: &Path, fps: u32) -> Result<(), Box<dyn Error>> {
         if marks.iter().any(|t| !(0.0..clip.seconds()).contains(t)) || marks.windows(2).any(|pair| pair[0] >= pair[1]) {
             return Err(format!("check the order and range of the marks for {name}").into());
         }
-        let mut events = vec![];
+        // A note may grow into one a few pictures after it began. Weaker ones only make somebody hop.
+        let (mut events, mut hops, mut strong) = (vec![], 0, false);
         listen(&clip, f64::from(fps), |frame, at| {
             if frame.slam_age == 0.0 && frame.slam > 0.0 {
+                (strong, hops) = (false, hops + 1);
+            }
+            if frame.slam >= 0.6 && !strong {
+                (strong, hops) = (true, hops - 1);
                 events.push(at);
             }
         });
         let score = Score::within(0.25, &events, &marks, &[]);
         show(name, &score);
-        println!("  heard at {}", events.iter().map(|t| format!("{t:.3}")).collect::<Vec<_>>().join(" "));
+        println!("  {hops} hops, heard at {}", events.iter().map(|t| format!("{t:.3}")).collect::<Vec<_>>().join(" "));
         total.add(score);
     }
     show("All", &total);
