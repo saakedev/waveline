@@ -43,7 +43,7 @@ The same song looks completely different in each one. Switch during a chorus and
 
 <img src="docs/images/scene-crowd.webp" width="100%" alt="Crowd. Dark figures with raised arms under crossing violet, orange and green stage lights.">
 
-**Crowd** puts the drum in the dancers’ knees. They jump as the bass returns and the floor rolls up around you. Turn on **Spooky mode** and watch who turns around.
+**Crowd** puts the drum in the dancers’ knees. They jump as the bass returns, and on a big hit the floor rolls up and closes over your head. Turn on **Spooky mode** and now and then a dancer turns to look your way.
 
 <p align="center">
   <img src="docs/images/scene-strings.webp" width="49%" alt="Strings. Faces and hands pressing through a curtain of glowing threads.">

@@ -13,8 +13,17 @@ Windows and recent portable Linux builds can update themselves. On a Mac, downlo
 **The music**
 
 - Waveline notices far more of the big moments in a song: when the bass comes back, when a chorus opens, when everything hits after a gap. It also reacts to them sooner.
+- It tells a big moment from a small one, so a scene can answer each with the right strength.
 - It reacts to the same moments on slow and fast screens, and however strong you set the picture.
 - Soft songs move the picture more, with the voice and the touch of the keys.
+
+**Crowd**
+
+- The floor now rolls up until it closes over your head, all the way round, with no gap.
+- Before a big drop the crowd gets low and leaves you alone on an empty floor under one lamp. Then they all rush in.
+- The stage lights now fall on the people. You can see their shirts, their hair and their skin in the colours of the lamps.
+- In quiet songs, small lights go up across the room one by one.
+- Spooky mode is calmer here: one dancer at a time may look over their shoulder at you.
 
 **Settings**
 
