@@ -7,6 +7,9 @@ use crate::lights::Stops;
 use crate::Chance;
 use glow::HasContext;
 
+/// The scenes it never comes to. In the crowd somebody who only stands there looks like a mistake.
+const WITHOUT: [&str; 1] = ["crowd"];
+
 struct Level {
     /// How tall it stands on the screen, where its feet are, and how blurred it is.
     tall: f64,
@@ -67,6 +70,8 @@ impl Company {
 /// When it comes, where it stands and when it goes.
 struct Visit {
     company: Company,
+    /// The scene that is on is one it never comes to.
+    barred: bool,
     /// What the wait was meant for.
     paced: Company,
     /// How close it stood last time, so that it is not further away on another evening.
@@ -86,6 +91,7 @@ impl Visit {
     fn new() -> Self {
         Self {
             company: Company::Never,
+            barred: false,
             paced: Company::Never,
             level: 0,
             wait: 0.0,
@@ -101,6 +107,9 @@ impl Visit {
     }
 
     fn come(&mut self, chance: &mut Chance) {
+        if self.barred {
+            return;
+        }
         self.here = true;
         (self.stayed, self.fade, self.turn) = (0.0, 0.0, 0.0);
         self.level = self.level.max(self.company.far());
@@ -139,11 +148,12 @@ impl Visit {
         }
     }
 
-    /// A new scene takes it away: it belongs to the place it was seen in.
-    fn leave(&mut self, chance: &mut Chance) {
+    /// A new scene takes it away: it belongs to the place it was seen in. And some scenes it never comes to.
+    fn enter(&mut self, scene: &str, chance: &mut Chance) {
         if self.here {
             self.go(self.stayed > 5.0, chance);
         }
+        self.barred = WITHOUT.contains(&scene);
     }
 
     fn update(&mut self, frame: &Frame, chance: &mut Chance) {
@@ -154,6 +164,9 @@ impl Visit {
             return;
         }
         if !self.here {
+            if self.barred {
+                return;
+            }
             self.wait -= frame.dt;
             // It waits for a moment when nobody is looking for it: not in a drop, not in the middle of a build-up.
             if self.wait < 0.0 && frame.drop < 0.15 && frame.tension < 0.45 {
@@ -195,8 +208,9 @@ impl Guest {
         self.visit.come(chance);
     }
 
-    pub fn leave(&mut self, chance: &mut Chance) {
-        self.visit.leave(chance);
+    /// Another scene is on: `scene` is its name.
+    pub fn enter(&mut self, scene: &str, chance: &mut Chance) {
+        self.visit.enter(scene, chance);
     }
 
     pub fn update(&mut self, frame: &Frame, chance: &mut Chance) {
@@ -277,6 +291,36 @@ mod tests {
         let came = hours(Company::Often, 1200, |_, _, _| {});
         assert!((50..=92).contains(&came[0].0) && came[0].1 == 0, "{came:?}");
         assert!(came.len() >= 7, "{came:?}");
+    }
+
+    #[test]
+    fn it_never_comes_to_the_crowd() {
+        // The name has to be the one the scene really has.
+        assert!(crate::scenes::SCENES.iter().any(|entry| entry.id == "crowd"));
+        for company in [Company::Rarely, Company::Often] {
+            // It is there when the crowd comes on, somebody calls it, and the switch goes off and on again.
+            let came = hours(company, 6 * 3600, |visit, i, chance| {
+                if i == 0 {
+                    visit.come(chance);
+                    assert!(visit.here);
+                    visit.enter("crowd", chance);
+                }
+                if i % 1000 == 999 {
+                    visit.come(chance);
+                    visit.set(Company::Never, chance);
+                    visit.set(company, chance);
+                }
+                assert!(!visit.here);
+            });
+            assert!(came.is_empty(), "{came:?}");
+            // Every other scene still has it, also right after the crowd.
+            let came = hours(company, 2 * 3600, |visit, i, chance| match i {
+                0 => visit.enter("crowd", chance),
+                3600 => visit.enter("planet", chance),
+                _ => (),
+            });
+            assert!(came.len() > 2 && came[0].0 >= 3600, "{came:?}");
+        }
     }
 
     #[test]

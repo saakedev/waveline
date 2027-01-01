@@ -529,7 +529,7 @@ impl Engine {
         }
         self.prepare(entry);
         let Some(next) = self.next.take() else { return };
-        self.guest.leave(&mut self.chance);
+        self.guest.enter(entry.id, &mut self.chance);
         if let (Some(_), Some(scene), false) = (&self.on, &self.kit.scene, self.kit.reduced_motion) {
             // On a drop the old scene is torn away; anywhere else it takes its time.
             self.melt.begin(scene, if self.kit.frame.drop > 0.5 { 1.3 } else { 2.6 });
