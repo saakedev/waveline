@@ -352,7 +352,7 @@ const ASKED: usize = 9;
 /// real songs marked by hand, each judged only by what the others taught.
 const WEIGHTS: [(usize, [f64; ASKED], f64); 3] = [
     (1, [-2.355, -4.731, 2.544, 3.978, -0.688, 0.636, 2.972, 1.517, 0.0], 3.739 + 0.5),
-    (4, [-1.911, -4.916, 2.653, 5.020, -0.710, -0.147, 2.066, 1.369, 0.0], 4.239 + 0.25),
+    (4, [-1.911, -4.916, 2.653, 5.020, -0.710, -0.147, 2.066, 1.369, 0.0], 4.239 + 0.1),
     (10, [-1.694, -2.439, 2.210, 2.653, -0.610, -0.534, 3.633, 0.821, 3.482], 4.034 - 1.5),
 ];
 
@@ -517,6 +517,7 @@ pub struct Story {
     /// Whether there is a body to what is heard, and how heavy an entry it is.
     entered: (bool, f64),
     since_entry: f64,
+    waited: f64,
     since_chapter: f64,
     awake: f64,
     chapters: Option<i64>,
@@ -543,6 +544,7 @@ impl Story {
             entry: Entry::default(),
             entered: (true, 0.0),
             since_entry: 99.0,
+            waited: 0.0,
             since_chapter: 0.0,
             awake: 0.0,
             chapters: None,
@@ -554,7 +556,13 @@ impl Story {
     /// What was heard, before the strength somebody chose changes it: that is for the picture, not for what the song did.
     pub fn hear(&mut self, frame: &Frame, level: f64, dt: f64) {
         self.heard = [frame.sub, level];
-        self.entered = self.entry.read(frame, level, dt);
+        self.entered.1 = 0.0;
+        // A fast screen must not hear other things than a slow one, so it does not look more often either.
+        self.waited += dt;
+        if self.waited > 0.75 * TICK {
+            self.entered = self.entry.read(frame, level, self.waited);
+            self.waited = 0.0;
+        }
     }
 
     pub fn update(&mut self, frame: &mut Frame, dt: f64) {
