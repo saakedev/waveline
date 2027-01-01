@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.saake.Waveline</id>
+  <name>Waveline</name>
+  <summary>See the music playing on your computer</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="dev.saake">
+    <name>Saake</name>
+  </developer>
+  <description>
+    <p>Waveline turns music into moving light. It listens to everything your computer plays or to one app alone, a microphone or another input, and it plays songs of your own.</p>
+    <p>Pick one of five scenes and dress it in a skin. The sound stays on your device. The picture moves and changes colour fast, which can affect people with photosensitive epilepsy.</p>
+  </description>
+  <launchable type="desktop-id">dev.saake.Waveline.desktop</launchable>
+  <url type="homepage">https://wavelineapp.com/</url>
+  <url type="bugtracker">https://github.com/saakedev/waveline/issues</url>
+  <url type="vcs-browser">https://github.com/saakedev/waveline</url>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.6.3" date="2027-01-01"/>
+  </releases>
+</component>

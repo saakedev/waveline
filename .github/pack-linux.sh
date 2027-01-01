@@ -17,18 +17,19 @@ shelf=$(mktemp -d)
 trap 'rm -rf -- "$shelf"' EXIT
 folder=$shelf/Waveline
 package=$shelf/package
-mkdir -p "$out" "$folder" "$package"/{DEBIAN,usr/bin,usr/share/{applications,doc/waveline,icons/hicolor/256x256/apps}}
+mkdir -p "$out" "$folder" "$package"/{DEBIAN,usr/bin,usr/share/{applications,metainfo,doc/waveline,icons/hicolor/256x256/apps}}
 install -m755 "$program" "$folder/waveline"
 # Only the portable archive opts into self-replacement. Keep this out of the .deb.
 printf '%s\n' "$version" > "$folder/.waveline-portable"
 chmod 600 "$folder/.waveline-portable"
 install -m644 app/icons/icon.png "$folder/waveline.png"
-install -m644 app/linux/Waveline.desktop app/linux/README.md LICENSE THIRD-PARTY.md "$folder"
+install -m644 app/linux/Waveline.desktop app/linux/dev.saake.Waveline.metainfo.xml app/linux/README.md LICENSE THIRD-PARTY.md "$folder"
 install -m644 app/fonts/LICENSE "$folder/Mona-Sans-LICENSE.txt"
 echo "Built for 64-bit PCs. Needs glibc $glibc or newer." > "$folder/Requirements.txt"
 
 install -m755 "$program" "$package/usr/bin/waveline"
 install -m644 app/linux/Waveline.desktop "$package/usr/share/applications/dev.saake.Waveline.desktop"
+install -m644 app/linux/dev.saake.Waveline.metainfo.xml "$package/usr/share/metainfo/dev.saake.Waveline.metainfo.xml"
 install -m644 app/icons/icon.png "$package/usr/share/icons/hicolor/256x256/apps/waveline.png"
 install -m644 "$folder"/{README.md,THIRD-PARTY.md,Mona-Sans-LICENSE.txt,Requirements.txt} "$package/usr/share/doc/waveline"
 install -m644 LICENSE "$package/usr/share/doc/waveline/copyright"
