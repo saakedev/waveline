@@ -5,7 +5,7 @@
 
 use super::super::pictures;
 use super::art::{picture, Art};
-use super::next_order;
+use super::{next_order, Order};
 use crate::playing::{Press, Song};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -70,12 +70,14 @@ pub fn refused() -> Option<&'static str> {
     REFUSED.lock().unwrap_or_else(PoisonError::into_inner).take()
 }
 
-pub fn run(inbox: &Receiver<Press>, tell: impl Fn(Option<&str>, Option<Song>)) {
+pub fn run(inbox: &Receiver<Order>, tell: impl Fn(Option<&str>, Option<Song>)) {
     listen();
+    let mut shown: Option<(&'static App, String)> = None;
     let (mut only, mut looked) = (None, Instant::now());
     while let Some(order) = next_order(inbox) {
-        if let Some(Press::Only(program)) = order {
+        if let Some((Press::Only(program), _)) = order {
             only = program;
+            shown = None;
             continue;
         }
         if looked.elapsed() > THERE {
@@ -83,9 +85,12 @@ pub fn run(inbox: &Receiver<Press>, tell: impl Fn(Option<&str>, Option<Song>)) {
             forget_the_closed();
         }
         let now = choose(only.as_deref());
-        if let (Some(order), Some((app, _))) = (&order, &now) {
-            pass_on(order, app);
+        if let (Some((order, id)), Some((app, last))) = (&order, shown.take()) {
+            if *id == last {
+                pass_on(order, app);
+            }
         }
+        shown = None;
         tell(
             only.as_deref(),
             now.map(|(app, said)| {
@@ -94,6 +99,7 @@ pub fn run(inbox: &Receiver<Press>, tell: impl Fn(Option<&str>, Option<Song>)) {
                     fetch(&id, &said.track);
                 }
                 let cover = art().for_song(&id);
+                shown = Some((app, id.clone()));
                 Song {
                     id,
                     title: said.title,
@@ -201,7 +207,8 @@ fn forget_the_closed() {
 fn choose(only: Option<&str>) -> Option<(&'static App, Said)> {
     let said = SAID.lock().unwrap_or_else(PoisonError::into_inner).clone();
     let all = APPS.iter().zip(said).filter_map(|(app, said)| Some((app, said?)));
-    all.filter(|(app, _)| only.is_none_or(|only| only == app.name)).max_by_key(|(_, said)| (said.playing, said.when))
+    all.filter(|(app, _)| only.is_none_or(|only| only == app.name))
+        .max_by_key(|(_, said)| (said.playing, !said.track.starts_with("spotify:episode:"), said.when))
 }
 
 /// A button for the other app. The Mac may first ask whether Waveline may press it, and waits for the answer; the

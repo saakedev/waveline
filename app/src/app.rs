@@ -561,7 +561,24 @@ impl App {
 
     pub fn press(&mut self, what: Press) {
         if !self.is_own() {
+            #[cfg(target_arch = "wasm32")]
             return self.desk.press(what);
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                if let Some(song) = self.on().and_then(|on| on.song) {
+                    let allowed = match what {
+                        Press::Next => song.next,
+                        Press::Previous => song.previous,
+                        Press::Seek(_) => song.seeks,
+                        Press::Toggle | Press::Play(_) => song.toggles,
+                        Press::Only(_) => false,
+                    };
+                    if allowed {
+                        self.desk.press_for(what, &song.id);
+                    }
+                }
+                return;
+            }
         }
         match what {
             Press::Toggle => self.songs.toggle(),

@@ -6,11 +6,37 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+type Order = (Press, String);
+
+/// Compare only within the same playback state. A paused song never hides a playing video.
+fn music(program: &str, url: &str, artist: &str, album: &str, length: f64) -> u8 {
+    let url = url.to_ascii_lowercase();
+    let host = url.split_once("://").and_then(|(_, rest)| rest.split(['/', '?', '#']).next()).unwrap_or("");
+    let domain = |name: &str| host == name || host.strip_suffix(name).is_some_and(|prefix| prefix.ends_with('.'));
+    if domain("twitch.tv") || url.starts_with("spotify:episode:") || url.starts_with("https://open.spotify.com/episode/") {
+        return 0;
+    }
+    let program = program.to_ascii_lowercase();
+    let service = ["music.youtube.com", "music.apple.com", "open.spotify.com", "soundcloud.com", "bandcamp.com", "tidal.com", "deezer.com"]
+        .iter()
+        .any(|site| domain(site));
+    let player = ["spotify", "applemusic", "tidal", "deezer", "rhythmbox", "strawberry", "audacious", "amarok", "lollypop"].iter().any(|p| program.contains(p));
+    let short = (30.0..=900.0).contains(&length);
+    let tags = !artist.is_empty() && !album.is_empty();
+    if service || url.starts_with("spotify:track:") || player {
+        return 10 + u8::from(short) + u8::from(tags);
+    }
+    if domain("youtube.com") || domain("youtu.be") {
+        return u8::from(short && tags);
+    }
+    1 + u8::from(short) * 2 + u8::from(tags) * 3 + u8::from(!artist.is_empty())
+}
+
 const LOOK: Duration = Duration::from_millis(300);
 
 /// Looks a few times a second for as long as it is kept.
 pub struct Desk {
-    orders: Sender<Press>,
+    orders: Sender<Order>,
     now: Arc<Mutex<Now>>,
 }
 
@@ -57,6 +83,10 @@ impl Desk {
     }
 
     pub fn press(&self, what: Press) {
+        self.press_for(what, "");
+    }
+
+    pub fn press_for(&self, what: Press, id: &str) {
         // A test may look at what somebody is playing but never touch it.
         if cfg!(feature = "rehearsal") && !matches!(what, Press::Only(_)) {
             println!("pressed {what:?}");
@@ -65,16 +95,16 @@ impl Desk {
         if let Press::Only(only) = &what {
             self.now.lock().unwrap_or_else(PoisonError::into_inner).ask(only.clone());
         }
-        let _ = self.orders.send(what);
+        let _ = self.orders.send((what, id.to_owned()));
     }
 }
 
 /// Waits for the next look, or for a button. None means the app is closing.
-fn next_order(inbox: &Receiver<Press>) -> Option<Option<Press>> {
+fn next_order(inbox: &Receiver<Order>) -> Option<Option<Order>> {
     next_order_within(inbox, LOOK)
 }
 
-fn next_order_within(inbox: &Receiver<Press>, wait: Duration) -> Option<Option<Press>> {
+fn next_order_within(inbox: &Receiver<Order>, wait: Duration) -> Option<Option<Order>> {
     match inbox.recv_timeout(wait) {
         Ok(order) => Some(Some(order)),
         Err(RecvTimeoutError::Timeout) => Some(None),
@@ -90,7 +120,7 @@ fn is(app: &str, program: &str) -> bool {
 #[cfg(windows)]
 mod platform {
     use super::super::pictures;
-    use super::{is, next_order};
+    use super::{is, music, next_order, Order};
     use crate::playing::{Cover, Press, Song};
     use std::sync::mpsc::Receiver;
     use std::sync::Arc;
@@ -116,27 +146,42 @@ mod platform {
         looks: u32,
     }
 
-    pub fn run(inbox: &Receiver<Press>, tell: impl Fn(Option<&str>, Option<Song>)) {
+    pub fn run(inbox: &Receiver<Order>, tell: impl Fn(Option<&str>, Option<Song>)) {
         // SAFETY: once, at the start of a thread that lives as long as the app.
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         let Ok(manager) = Manager::RequestAsync().and_then(|asked| asked.join()) else { return };
         let (mut art, mut only) = (Art::default(), None);
+        let mut shown: Option<(Session, Song)> = None;
         while let Some(order) = next_order(inbox) {
-            if let Some(Press::Only(program)) = order {
+            if let Some((Press::Only(program), _)) = order {
+                shown = None;
                 only = program;
                 continue;
             }
-            let session = choose(&manager, only.as_deref());
-            if let (Some(order), Some(session)) = (&order, &session) {
-                let _ = pass_on(order, session);
+            if let (Some((order, id)), Some((session, song))) = (&order, &shown) {
+                if song.id == *id {
+                    let _ = pass_on(order, session);
+                }
             }
-            tell(only.as_deref(), session.and_then(|session| look(&session, &mut art).ok().flatten()));
+            shown = choose(&manager, only.as_deref()).and_then(|session| Some((session.clone(), look(&session, &mut art).ok()??)));
+            tell(only.as_deref(), shown.as_ref().map(|(_, song)| song.clone()));
         }
     }
 
     fn pass_on(order: &Press, session: &Session) -> Result<bool> {
         match order {
-            Press::Toggle => session.TryTogglePlayPauseAsync(),
+            Press::Toggle => {
+                let can = session.GetPlaybackInfo()?.Controls()?;
+                if can.IsPlayPauseToggleEnabled()? {
+                    session.TryTogglePlayPauseAsync()
+                } else if plays(session) && can.IsPauseEnabled()? {
+                    session.TryPauseAsync()
+                } else if !plays(session) && can.IsPlayEnabled()? {
+                    session.TryPlayAsync()
+                } else {
+                    return Ok(false);
+                }
+            }
             Press::Next => session.TrySkipNextAsync(),
             Press::Previous => session.TrySkipPreviousAsync(),
             Press::Seek(to) => session.TryChangePlaybackPositionAsync((to * TICKS) as i64),
@@ -159,11 +204,23 @@ mod platform {
             !is(&app, "waveline") && only.is_none_or(|program| is(&app, program))
         };
         let shown = manager.GetCurrentSession().ok().filter(fits);
-        if shown.as_ref().is_some_and(plays) {
-            return shown;
-        }
         let others: Vec<Session> = manager.GetSessions().map(|all| all.into_iter().filter(fits).collect()).unwrap_or_default();
-        others.iter().find(|session| plays(session)).cloned().or(shown).or_else(|| others.into_iter().next())
+        others
+            .into_iter()
+            .filter_map(|session| {
+                let about = session.TryGetMediaPropertiesAsync().ok()?.join().ok()?;
+                if about.Title().ok()?.is_empty() {
+                    return None;
+                }
+                let app = session.SourceAppUserModelId().ok()?.to_string_lossy();
+                let length = session.GetTimelineProperties().ok().and_then(|t| Some(between(t.StartTime().ok()?, t.EndTime().ok()?))).unwrap_or_default();
+                let rank =
+                    music(&app, "", &about.Artist().unwrap_or_default().to_string_lossy(), &about.AlbumTitle().unwrap_or_default().to_string_lossy(), length);
+                Some(((plays(&session), rank, shown.as_ref() == Some(&session)), session))
+            })
+            .max_by_key(|(key, _)| *key)
+            .map(|(_, s)| s)
+            .or(shown)
     }
 
     fn look(session: &Session, art: &mut Art) -> Result<Option<Song>> {
@@ -205,7 +262,7 @@ mod platform {
             position: between(start, line.Position()?),
             since: Instant::now().checked_sub(Duration::from_secs_f64(ago)).unwrap_or_else(Instant::now),
             duration: between(start, line.EndTime()?),
-            toggles: can.IsPlayPauseToggleEnabled()? || can.IsPlayEnabled()? || can.IsPauseEnabled()?,
+            toggles: can.IsPlayPauseToggleEnabled()? || if plays(session) { can.IsPauseEnabled()? } else { can.IsPlayEnabled()? },
             next: can.IsNextEnabled()?,
             previous: can.IsPreviousEnabled()?,
             seeks: can.IsPlaybackPositionEnabled()?,
@@ -248,9 +305,9 @@ mod platform;
 
 #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 mod platform {
-    use super::next_order;
+    use super::{next_order, Order};
     use crate::playing::{Press, Song};
-    pub fn run(inbox: &std::sync::mpsc::Receiver<Press>, tell: impl Fn(Option<&str>, Option<Song>)) {
+    pub fn run(inbox: &std::sync::mpsc::Receiver<Order>, tell: impl Fn(Option<&str>, Option<Song>)) {
         tell(None, None);
         while next_order(inbox).is_some() {}
     }

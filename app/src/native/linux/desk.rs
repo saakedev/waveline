@@ -1,106 +1,186 @@
-//! Which song is on, as the players of a Linux desktop tell each other. `playerctl` asks them and passes the keys on. Where
-//! it is not installed, no song has a name.
-
-use super::next_order_within;
+//! Ask the desktop players directly. One GetAll per player gives us a consistent
+//! snapshot, including the buttons that work for this track.
+use super::{music, next_order_within, Order};
 use crate::playing::{Press, Song};
-use std::path::Path;
-use std::process::{Command, Stdio};
+use std::collections::HashMap;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
+use zbus::blocking::{connection::Builder, fdo::DBusProxy, Connection};
+use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
-/// Between two words of an answer: nobody types it into a title.
-const BETWEEN: char = '\x1f';
-const ABOUT: &str = "{{status}}\x1f{{position}}\x1f{{mpris:length}}\x1f{{artist}}\x1f{{album}}\x1f{{title}}";
-/// No song is longer than a week. Some radios say theirs is.
-const WEEK: f64 = 7.0 * 86_400.0;
-/// So many players are asked, no more.
-const MOST: usize = 8;
+const PATH: &str = "/org/mpris/MediaPlayer2";
+const PREFIX: &str = "org.mpris.MediaPlayer2.";
+const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
+const POLL: Duration = Duration::from_millis(550);
+type Properties = HashMap<String, OwnedValue>;
 
-/// `playerctl` is not there.
-#[derive(Debug, PartialEq)]
-struct Missing;
+struct Session {
+    name: String,
+    owner: String,
+    track: Option<OwnedObjectPath>,
+    score: u8,
+    song: Song,
+}
 
-pub fn run(inbox: &Receiver<Press>, tell: impl Fn(Option<&str>, Option<Song>)) {
-    let (mut only, mut player, mut due) = (None::<String>, None::<String>, Instant::now());
-    // Orders and disconnection wake the receiver immediately, even when
-    // playerctl is missing and the next check is twenty seconds away.
+pub fn run(inbox: &Receiver<Order>, tell: impl Fn(Option<&str>, Option<Song>)) {
+    let mut only = None;
+    let mut due = Instant::now();
+    let mut shown: Option<Session> = None;
+    let mut connection = None;
     while let Some(order) = next_order_within(inbox, due.saturating_duration_since(Instant::now())) {
         match order {
-            Some(Press::Only(program)) => {
-                (only, player, due) = (program, None, Instant::now());
+            Some((Press::Only(program), _)) => {
+                only = program;
+                shown = None;
+                due = Instant::now();
                 tell(only.as_deref(), None);
             }
-            Some(press) => {
-                if let Some(player) = &player {
-                    let _ = ask(&to(player, &press));
-                    // It takes a moment to do as it was told.
-                    due = Instant::now() + Duration::from_millis(150);
+            Some((key, id)) => {
+                if let (Some(bus), Some(target)) = (&connection, &shown) {
+                    target.press(bus, &id, &key);
+                    due = Instant::now() + Duration::from_millis(100);
                 }
             }
-            None if Instant::now() >= due => {
-                let found = if has_bus() { look(only.as_deref(), player.as_deref(), ask) } else { Err(Missing) };
-                let seconds = if let Ok(found) = &found { found.as_ref().map_or(3.0, |_| 1.5) } else { 20.0 };
-                due = Instant::now() + Duration::from_secs_f64(seconds);
-                let (name, song) = found.ok().flatten().unzip();
-                player = name;
-                tell(only.as_deref(), song);
+            None => {
+                if connection.is_none() {
+                    connection = Builder::session().and_then(|b| b.method_timeout(Duration::from_millis(350)).build()).ok();
+                }
+                let last = shown.as_ref().map(|s| s.name.as_str());
+                shown = match connection.as_ref().and_then(|bus| sessions(bus, only.as_deref()).ok()) {
+                    Some(all) => choose(all, last),
+                    None => {
+                        connection = None;
+                        None
+                    }
+                };
+                tell(only.as_deref(), shown.as_ref().map(|s| s.song.clone()));
+                due = Instant::now() + POLL;
             }
-            None => {}
         }
     }
 }
 
-/// Without a bus nobody can answer, and `playerctl` would start one.
-fn has_bus() -> bool {
-    let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
-    set("DBUS_SESSION_BUS_ADDRESS").is_some() || set("XDG_RUNTIME_DIR").is_some_and(|folder| Path::new(&folder).join("bus").exists())
-}
-
-/// What it says, or nothing when it has nothing to say or takes too long.
-fn ask(words: &[String]) -> Result<String, Missing> {
-    let said = Command::new("timeout").args(["1", "playerctl"]).args(words).stdin(Stdio::null()).stderr(Stdio::null()).output();
-    match said {
-        Ok(said) if said.status.success() => Ok(String::from_utf8_lossy(&said.stdout).into_owned()),
-        Ok(said) if said.status.code() != Some(127) => Ok(String::new()),
-        _ => Err(Missing),
-    }
-}
-
-/// The first player that plays, or else the first that could go on. Whoever it was last time is asked first.
-fn look(only: Option<&str>, last: Option<&str>, ask: impl Fn(&[String]) -> Result<String, Missing>) -> Result<Option<(String, Song)>, Missing> {
-    let listed = ask(&["--list-all".into()])?;
-    let mut players: Vec<&str> = listed.lines().map(str::trim).filter(|name| !name.is_empty() && !is(name, "waveline")).collect();
-    players.retain(|name| only.is_none_or(|program| is(name, program)));
-    players.sort_by_key(|name| Some(*name) != last);
-    let mut waits = None;
-    for name in players.into_iter().take(MOST) {
-        let said = ask(&[format!("--player={name}"), "metadata".into(), "--format".into(), ABOUT.into()])?;
-        match song(name, &said) {
-            Some(song) if song.playing => return Ok(Some((name.into(), song))),
-            Some(song) => waits = waits.or(Some((name.to_string(), song))),
-            None => {}
+fn sessions(bus: &Connection, only: Option<&str>) -> zbus::Result<Vec<Session>> {
+    let names = DBusProxy::new(bus)?.list_names()?;
+    let mut names: Vec<_> = names
+        .iter()
+        .filter_map(|name| name.as_str().strip_prefix(PREFIX))
+        .filter(|name| !is(name, "waveline") && !is(name, "playerctld") && only.is_none_or(|p| is(name, p)))
+        .collect();
+    names.sort_unstable_by_key(|name| (std::cmp::Reverse(music(name, "", "", "", 0.0)), *name));
+    // A sleeping tab should not hold up the other players. Bound concurrent requests.
+    let mut all: Vec<_> = std::thread::scope(|scope| {
+        let jobs: Vec<_> = names.into_iter().take(16).map(|name| scope.spawn(move || read(bus, name))).collect();
+        jobs.into_iter().filter_map(|job| job.join().ok().flatten()).collect()
+    });
+    // Plasma repeats the active tab. Prefer the native session unless only the bridge can control it.
+    all.sort_by_key(|s| (!s.song.playing, !s.song.toggles, bridge(&s.name)));
+    let mut unique: Vec<Session> = vec![];
+    for s in all {
+        if !unique.iter().any(|a| {
+            (bridge(&a.name) || bridge(&s.name))
+                && a.song.title == s.song.title
+                && (a.song.artist == s.song.artist || a.song.artist.is_empty() || s.song.artist.is_empty())
+        }) {
+            unique.push(s);
         }
     }
-    Ok(waits)
+    Ok(unique)
 }
 
-fn to(player: &str, press: &Press) -> Vec<String> {
-    let word = match press {
-        Press::Toggle => "play-pause",
-        Press::Play(true) => "play",
-        Press::Play(false) => "pause",
-        Press::Next => "next",
-        Press::Previous => "previous",
-        Press::Seek(_) => "position",
-        Press::Only(_) => "status",
+fn bridge(name: &str) -> bool {
+    name.starts_with("plasma-browser-integration")
+}
+
+fn choose(all: Vec<Session>, last: Option<&str>) -> Option<Session> {
+    all.into_iter().max_by_key(|s| (s.song.playing, s.score, s.song.toggles, Some(s.name.as_str()) == last))
+}
+
+fn read(bus: &Connection, name: &str) -> Option<Session> {
+    let destination = format!("{PREFIX}{name}");
+    let reply = bus.call_method(Some(destination.as_str()), PATH, Some("org.freedesktop.DBus.Properties"), "GetAll", &(PLAYER,)).ok()?;
+    let owner = reply.header().sender()?.to_string();
+    let mut props: Properties = reply.body().deserialize().ok()?;
+    let playing = match <&str>::try_from(props.get("PlaybackStatus")?).ok()? {
+        "Playing" => true,
+        "Paused" => false,
+        _ => return None,
     };
-    let mut words = vec![format!("--player={player}"), word.to_string()];
-    if let Press::Seek(place) = press {
-        words.push(format!("{:.3}", place.clamp(0.0, WEEK)));
+    let mut meta = Properties::try_from(props.remove("Metadata")?).ok()?;
+    let clean = |s: String| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = |key: &str| meta.get(key).and_then(|v| <&str>::try_from(v).ok()).map(|s| clean(s.into())).unwrap_or_default();
+    let title = text("xesam:title");
+    if title.is_empty() {
+        return None;
     }
-    words
+    let album = text("xesam:album");
+    let url = text("xesam:url");
+    let artist = meta.remove("xesam:artist").and_then(|v| Vec::<String>::try_from(v).ok()).map(|v| clean(v.join(", "))).unwrap_or_default();
+    let seconds = |value: Option<&OwnedValue>| {
+        let micros = i64::try_from(value?).ok()?;
+        (0..=604_800_000_000).contains(&micros).then_some(micros as f64 / 1e6)
+    };
+    let length = seconds(meta.get("mpris:length")).unwrap_or_default();
+    let position = seconds(props.get("Position"));
+    let duration = position.map_or(0.0, |_| length);
+    let position = position.unwrap_or(0.0);
+    let track = meta.remove("mpris:trackid").and_then(|v| OwnedObjectPath::try_from(v).ok());
+    let yes = |key: &str| props.get(key).and_then(|v| bool::try_from(v).ok()) == Some(true);
+    let can = |key| yes("CanControl") && yes(key);
+    let score = music(name, &url, &artist, &album, length);
+    let song = Song {
+        id: [name, &owner, &title, &artist, &album].join("\n"),
+        title,
+        artist,
+        cover: None,
+        playing,
+        position: if duration > 0.0 { position.min(duration) } else { position },
+        duration,
+        since: Instant::now(),
+        toggles: can(if playing { "CanPause" } else { "CanPlay" }),
+        next: can("CanGoNext"),
+        previous: can("CanGoPrevious"),
+        seeks: can("CanSeek") && duration > 0.0 && track.is_some(),
+        own: false,
+    };
+    Some(Session { name: name.into(), owner, track, score, song })
 }
 
+impl Session {
+    fn press(&self, bus: &Connection, id: &str, key: &Press) {
+        if self.song.id != id {
+            return;
+        }
+        let to = Some(self.owner.as_str());
+        let method = match key {
+            Press::Toggle if self.song.toggles => {
+                if self.song.playing {
+                    "Pause"
+                } else {
+                    "Play"
+                }
+            }
+            Press::Play(on) if self.song.toggles && *on != self.song.playing => {
+                if *on {
+                    "Play"
+                } else {
+                    "Pause"
+                }
+            }
+            Press::Next if self.song.next => "Next",
+            Press::Previous if self.song.previous => "Previous",
+            Press::Seek(at) if self.song.seeks && at.is_finite() => {
+                if let Some(track) = &self.track {
+                    let micros = (at.clamp(0.0, self.song.duration) * 1e6) as i64;
+                    let _ = bus.call_method(to, PATH, Some(PLAYER), "SetPosition", &(track, micros));
+                }
+                return;
+            }
+            _ => return,
+        };
+        let _ = bus.call_method(to, PATH, Some(PLAYER), method, &());
+    }
+}
 /// Whether a player is this program: `org.mpris.MediaPlayer2.vlc.instance12` is `vlc.exe`, as it is called elsewhere.
 fn is(player: &str, program: &str) -> bool {
     let plain = |name: &str| name.trim().to_lowercase().trim_start_matches("org.mpris.mediaplayer2.").trim_end_matches(".exe").to_string();
@@ -109,113 +189,6 @@ fn is(player: &str, program: &str) -> bool {
     !program.is_empty() && (player == program || kind == program || kind.rsplit('.').next() == Some(&program))
 }
 
-fn song(player: &str, said: &str) -> Option<Song> {
-    let mut words = said.splitn(6, BETWEEN).map(|word| word.split(|letter: char| letter.is_control()).collect::<Vec<_>>().join(" ").trim().to_string());
-    let mut next = || words.next();
-    let (status, place, long, artist, album, title) = (next()?, next()?, next()?, next()?, next()?, next()?);
-    if title.is_empty() || !["Playing", "Paused"].contains(&status.as_str()) {
-        return None;
-    }
-    let seconds = |word: &str| word.parse::<u64>().ok().map(|micros| micros as f64 / 1e6).filter(|seconds| *seconds <= WEEK);
-    // Who does not say where the song is would only show a line that never moves.
-    let place = seconds(&place);
-    let duration = place.and(seconds(&long)).unwrap_or(0.0);
-    let position = place.map_or(0.0, |place| if duration > 0.0 { place.min(duration) } else { place });
-    Some(Song {
-        id: [player, &title, &artist, &album].join("\n"),
-        title,
-        artist,
-        cover: None,
-        playing: status == "Playing",
-        position,
-        since: Instant::now(),
-        duration,
-        // It does not say what a player can do.
-        toggles: true,
-        next: true,
-        previous: true,
-        seeks: duration > 0.0,
-        own: false,
-    })
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_due_check_yields_to_a_key_and_stops_when_the_window_is_gone() {
-        let (keys, inbox) = std::sync::mpsc::channel();
-        keys.send(Press::Next).unwrap();
-        assert_eq!(next_order_within(&inbox, Duration::ZERO), Some(Some(Press::Next)));
-        assert_eq!(next_order_within(&inbox, Duration::ZERO), Some(None));
-        drop(keys);
-        assert_eq!(next_order_within(&inbox, Duration::from_secs(20)), None);
-    }
-
-    #[test]
-    fn a_song_is_read_as_it_is_written() {
-        let read = song("spotify", "Playing\x1f12500000\x1f212000000\x1fSome\tbody\x1fAn album\x1fCaf\u{e9}\nsong\n").expect("a song");
-        assert_eq!(
-            (read.title.as_str(), read.artist.as_str(), read.id.as_str()),
-            ("Caf\u{e9} song", "Some body", "spotify\nCaf\u{e9} song\nSome body\nAn album")
-        );
-        assert!(read.playing && read.seeks && !read.own);
-        assert_eq!((read.position, read.duration), (12.5, 212.0));
-    }
-
-    #[test]
-    fn what_is_missing_or_wrong_is_left_out() {
-        let times = |place: &str, long: &str| {
-            song("mpv", &format!("Paused\x1f{place}\x1f{long}\x1f\x1f\x1fT\n")).map(|song| (song.position, song.duration, song.seeks))
-        };
-        assert_eq!(times("250000000", "212000000"), Some((212.0, 212.0, true)));
-        assert_eq!(times("5000000", "?"), Some((5.0, 0.0, false)));
-        for wrong in ["", "-500", "99999999999999999"] {
-            assert_eq!(times(wrong, "100000000"), Some((0.0, 0.0, false)));
-        }
-        for said in ["", "Stopped\x1f0\x1f1\x1fA\x1fB\x1fC", "Playing\x1f0\x1f1\x1fA\x1fB\x1f \t\n", "Playing\x1f0\x1f1\x1fA"] {
-            assert!(song("mpv", said).is_none(), "{said:?}");
-        }
-    }
-
-    #[test]
-    fn a_program_is_known_by_all_its_names() {
-        for (player, program) in [
-            ("spotify", "Spotify.exe"),
-            ("org.mpris.MediaPlayer2.io.github.celluloid", "celluloid"),
-            ("vlc.instance12", "vlc"),
-            ("vlc.instance12", "vlc.instance12"),
-        ] {
-            assert!(is(player, program), "{player} {program}");
-        }
-        for (player, program) in [("vlc.instance99", "vlc.instance12"), ("mpv", "mp"), ("spotify", ""), ("spotify", ".exe"), ("spotify", "vlc")] {
-            assert!(!is(player, program), "{player} {program}");
-        }
-    }
-
-    #[test]
-    fn keys_go_to_one_player() {
-        assert_eq!(to("vlc", &Press::Toggle), ["--player=vlc", "play-pause"]);
-        assert_eq!(to("vlc", &Press::Seek(-5.0)), ["--player=vlc", "position", "0.000"]);
-        assert_eq!(to("vlc", &Press::Seek(1e9)), ["--player=vlc", "position", "604800.000"]);
-    }
-
-    #[test]
-    fn who_plays_comes_before_who_waits_and_waveline_is_nobody() {
-        let desk = |words: &[String]| {
-            Ok(match words[0].as_str() {
-                "--list-all" => "waveline\nvlc\ngone\nspotify\n".to_string(),
-                "--player=vlc" => "Paused\x1f0\x1f1\x1fA\x1fB\x1fWaits\n".into(),
-                "--player=spotify" => "Playing\x1f0\x1f1\x1fA\x1fB\x1fPlays\n".into(),
-                "--player=gone" => String::new(),
-                other => panic!("nobody asks {other}"),
-            })
-        };
-        let title = |only, last| look(only, last, desk).expect("it is there").map(|(_, song)| song.title);
-        assert_eq!(title(None, Some("vlc")).as_deref(), Some("Plays"));
-        assert_eq!(title(Some("vlc.exe"), None).as_deref(), Some("Waits"));
-        assert_eq!(title(Some("mpv"), None), None);
-        assert!(look(None, None, |_| Err(Missing)).is_err());
-    }
-}
+#[path = "players_test.rs"]
+mod players_test;
