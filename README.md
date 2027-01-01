@@ -102,7 +102,7 @@ Bare, Meltdown, Haunted, Acid trip, Temple, Wormhole, Séance, Rose window, Blac
 
 | | Windows | Mac | Linux | Browser |
 | :--- | :---: | :---: | :---: | :---: |
-| Hears | PC or app | Mac or app | PC | Tab |
+| Hears | PC or app | Mac or app | PC or app | Tab |
 | Files, mic | ✓ | ✓ | ✓ | ✓ |
 | Wallpaper | ✓ | ✓ | | |
 | Mini player | ✓ | ✓ | | |
