@@ -6,7 +6,7 @@ use crate::here::desk::Desk;
 use crate::here::ear::{unasked, Ear, Players, ASKS};
 use crate::here::store::Store;
 use crate::here::told::Told;
-use crate::playing::{Cover, Press, Song};
+use crate::playing::{Cover, Just, Press, Song};
 use crate::songs::Songs;
 use crate::sound::{Device, Player, Source, State, Trouble, RATE};
 use crate::{COMPUTER, MAC};
@@ -236,6 +236,7 @@ pub struct App {
     pub trouble: Option<(Source, Trouble)>,
     players: Players,
     song: Option<Song>,
+    just: Just,
     pub recent: Vec<Song>,
     cover: String,
     /// The song whose name is up in large letters, and since when.
@@ -283,6 +284,7 @@ impl App {
             trouble: None,
             players: Players::default(),
             song: None,
+            just: Just::default(),
             recent: vec![],
             cover: String::new(),
             title: None,
@@ -540,6 +542,11 @@ impl App {
         })
     }
 
+    /// The song of another app, if it is the one to show.
+    fn shown_from_app(&self) -> Option<&Song> {
+        self.song.as_ref().filter(|song| song.shown_from_app(self.silent) || self.just.paused(song))
+    }
+
     pub fn on(&self) -> Option<On> {
         if self.is_own() {
             let song = self.song.clone()?;
@@ -552,7 +559,7 @@ impl App {
             return Some(On { title: song.title.clone(), detail, cover: song.cover.clone(), song: Some(song) });
         }
         let source = self.ear.source().filter(|_| self.live.get())?;
-        if let Some(song) = self.song.as_ref().filter(|song| song.shown_from_app(self.silent)).cloned() {
+        if let Some(song) = self.shown_from_app().cloned() {
             let detail = if song.artist.is_empty() { "Unknown artist".to_string() } else { song.artist.clone() };
             return Some(On { title: song.title.clone(), detail, cover: song.cover.clone(), song: Some(song) });
         }
@@ -669,14 +676,13 @@ impl App {
         self.silent = if self.live.get() && self.frame.level < 0.004 { self.silent + self.frame.dt } else { 0.0 };
         self.song =
             if self.is_own() { self.songs.song() } else { self.desk.now().filter(|_| self.live.get() && !self.ear.source().is_some_and(Source::comes_in)) };
+        self.just.follow(self.song.as_ref(), self.silent, Instant::now());
         #[cfg(not(target_arch = "wasm32"))]
         if self.ear.follow_song(self.song.as_ref(), &mut self.players) {
             self.hearing.borrow_mut().forget();
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        crate::native::desk::showing(
-            self.song.as_ref().filter(|song| self.ear.source().is_some() && song.shown_from_app(self.silent)).map(|song| song.id.as_str()),
-        );
+        crate::native::desk::showing(self.shown_from_app().filter(|_| self.ear.source().is_some()).map(|song| song.id.as_str()));
         let now = self.song.clone().filter(|song| song.playing);
         if let Some(song) = now.as_ref().filter(|s| !s.own) {
             // Keep the current track and the previous thirty, only until the app closes.
@@ -819,5 +825,74 @@ mod tests {
         let all: Vec<f64> = (0..10_000).map(|_| chance()).collect();
         assert!(all.iter().all(|value| (0.0..1.0).contains(value)));
         assert!((all.iter().sum::<f64>() / 10_000.0 - 0.5).abs() < 0.02);
+    }
+
+    /// The song the big button plays or pauses, and whether it is playing. Nothing when it stops listening.
+    #[cfg(all(feature = "rehearsal", not(target_arch = "wasm32")))]
+    fn button(app: &mut App, song: Option<Song>, silent: f64, now: Instant) -> Option<(String, bool)> {
+        (app.song, app.silent) = (song, silent);
+        app.just.follow(app.song.as_ref(), silent, now);
+        app.on().unwrap().song.filter(|song| song.toggles).map(|song| (song.title, song.playing))
+    }
+
+    #[cfg(all(feature = "rehearsal", not(target_arch = "wasm32")))]
+    fn listening() -> (App, Instant) {
+        let mut app = App::new(crate::native::store::Store::temporary(), vec![]);
+        app.pose(Source::Everything, None, vec![], vec![]);
+        (app, Instant::now())
+    }
+
+    #[cfg(all(feature = "rehearsal", not(target_arch = "wasm32")))]
+    fn paused(words: &str) -> Option<Song> {
+        Song::made_up(words).map(|song| Song { playing: false, ..song })
+    }
+
+    #[cfg(all(feature = "rehearsal", not(target_arch = "wasm32")))]
+    #[test]
+    fn a_song_that_was_just_paused_can_be_played_again_at_once() {
+        let (mut app, start) = listening();
+        let at = |seconds| start + Duration::from_secs_f64(seconds);
+        assert_eq!(button(&mut app, Song::made_up("One/Ann/200"), 0.0, at(0.0)), Some(("One".into(), true)));
+        // The last of the sound dies away, then it is quiet, and a slow computer counts the quiet too slowly.
+        for (seconds, silent) in [(0.1, 0.0), (1.0, 0.1), (2.0, 0.3), (3.5, 0.6), (8.0, 1.4), (9.0, 1.6), (60.0, 50.0)] {
+            assert_eq!(button(&mut app, paused("One/Ann/200"), silent, at(seconds)), Some(("One".into(), false)), "after {seconds} s");
+        }
+    }
+
+    #[cfg(all(feature = "rehearsal", not(target_arch = "wasm32")))]
+    #[test]
+    fn a_paused_song_leaves_when_something_else_is_heard() {
+        let (mut app, start) = listening();
+        let at = |seconds| start + Duration::from_secs_f64(seconds);
+        button(&mut app, Song::made_up("One/Ann/200"), 0.0, at(0.0));
+        assert!(button(&mut app, paused("One/Ann/200"), 0.0, at(2.9)).is_some());
+        assert_eq!(button(&mut app, paused("One/Ann/200"), 0.0, at(3.1)), None);
+        // And a short gap in what is heard does not bring it back.
+        assert_eq!(button(&mut app, paused("One/Ann/200"), 0.5, at(4.0)), None);
+        assert!(button(&mut app, paused("One/Ann/200"), 1.6, at(6.0)).is_some());
+    }
+
+    #[cfg(all(feature = "rehearsal", not(target_arch = "wasm32")))]
+    #[test]
+    fn with_no_song_there_the_button_stops_listening() {
+        let (mut app, start) = listening();
+        assert_eq!(button(&mut app, None, 0.0, start), None);
+        // One that was paused before Waveline listened, while something else is heard.
+        assert_eq!(button(&mut app, paused("One/Ann/200"), 0.0, start), None);
+        // The player is closed right after the pause.
+        button(&mut app, Song::made_up("One/Ann/200"), 0.0, start);
+        assert!(button(&mut app, paused("One/Ann/200"), 0.0, start).is_some());
+        assert_eq!(button(&mut app, None, 0.0, start), None);
+    }
+
+    #[cfg(all(feature = "rehearsal", not(target_arch = "wasm32")))]
+    #[test]
+    fn a_song_that_starts_takes_over_from_the_one_just_paused() {
+        let (mut app, start) = listening();
+        button(&mut app, Song::made_up("One/Ann/200"), 0.0, start);
+        assert!(button(&mut app, paused("One/Ann/200"), 0.0, start).is_some());
+        assert_eq!(button(&mut app, Song::made_up("Two/Ben/200"), 0.0, start), Some(("Two".into(), true)));
+        // The first one is no longer the one that was just paused.
+        assert_eq!(button(&mut app, paused("One/Ann/200"), 0.0, start), None);
     }
 }

@@ -107,6 +107,30 @@ impl Song {
     }
 }
 
+/// How long a song stays after a pause while something else is still heard, in seconds.
+const STAYS: f64 = 3.0;
+
+/// The song another app played last. It stays where it is right after a pause: without it, the button that should play it
+/// again would be the one that stops listening until all is quiet.
+#[derive(Default)]
+pub struct Just(Option<(String, Instant)>);
+
+impl Just {
+    /// Once a picture, with the song there is now and how long nothing has been heard.
+    pub fn follow(&mut self, song: Option<&Song>, silent: f64, now: Instant) {
+        match (song.filter(|song| song.playing), &self.0) {
+            (Some(song), _) => self.0 = (!song.own).then(|| (song.id.clone(), now)),
+            // Once it is quiet the song stays for as long as it is, so it never goes away and comes back.
+            (None, Some((_, last))) if silent == 0.0 && now.saturating_duration_since(*last).as_secs_f64() > STAYS => self.0 = None,
+            _ => {}
+        }
+    }
+
+    pub fn paused(&self, song: &Song) -> bool {
+        !song.own && self.0.as_ref().is_some_and(|(id, _)| *id == song.id)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Press {
     Toggle,
