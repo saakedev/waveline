@@ -22,9 +22,9 @@ pub fn rate() -> f64 {
     f64::from(RATE)
 }
 
-/// One app alone can't be told from the others for sure, and hearing the wrong thing is worse than not hearing it.
+/// Playback streams are selectable, separately from input devices.
 pub fn can(source: &Source) -> bool {
-    matches!(source, Source::Everything | Source::Microphone | Source::Device(_))
+    matches!(source, Source::Everything | Source::Microphone | Source::Device(_) | Source::App(_))
 }
 
 /// What went wrong since it was last asked.
@@ -35,14 +35,63 @@ pub fn answer() -> Option<(Source, Trouble)> {
 /// Whether listening to this can begin when Waveline opens. A microphone never does.
 pub fn unasked(source: &Source) -> bool {
     match source {
-        Source::Everything => true,
+        Source::Everything | Source::App(_) => true,
         Source::Device(device) => device.way != Way::Room,
         _ => false,
     }
 }
 
 pub fn players() -> Vec<Player> {
-    vec![]
+    let mut players: Vec<Player> = vec![];
+    for input in inputs().unwrap_or_default() {
+        let Some(player) = player(&input) else { continue };
+        if let Some(other) = players.iter_mut().find(|p| p.program == player.program) {
+            other.plays |= player.plays;
+        } else {
+            players.push(player);
+        }
+    }
+    players.sort_by_key(|p| (!p.plays, p.name.to_lowercase()));
+    players
+}
+
+fn inputs() -> Result<Vec<Value>, Trouble> {
+    serde_json::from_str(&ask(&["-f", "json", "list", "sink-inputs"])?).map_err(|_| Trouble::Failed)
+}
+
+fn player(input: &Value) -> Option<Player> {
+    let props = &input["properties"];
+    let name = word(props, "application.name");
+    let binary = word(props, "application.process.binary");
+    let program = match name.to_lowercase().as_str() {
+        "spotify" => "spotify",
+        "google chrome" | "chromium" | "chrome" => "chromium",
+        "firefox" => "firefox",
+        _ if binary.is_empty() => name,
+        _ => binary,
+    };
+    if program.is_empty() || program.contains('|') || program.eq_ignore_ascii_case("waveline") || name.eq_ignore_ascii_case("waveline") {
+        return None;
+    }
+    Some(Player {
+        program: program.to_lowercase(),
+        name: if name.is_empty() { program } else { name }.into(),
+        plays: input["corked"] != true && input["mute"] != true,
+    })
+}
+
+#[derive(Debug, PartialEq)]
+struct Place {
+    device: String,
+    stream: Option<u64>,
+}
+
+fn target(source: &Source) -> Result<Option<Place>, Trouble> {
+    let sounds = Sounds::now()?;
+    if let Source::App(program) = source {
+        return Ok(sounds.stream(program, &inputs()?));
+    }
+    Ok(sounds.place(source)?.map(|device| Place { device, stream: None }))
 }
 
 pub fn devices() -> Vec<Device> {
@@ -54,7 +103,7 @@ pub fn follow(source: &Source, hearer: &Hearer) {
     let mut wrong = 0;
     let mut worked = false;
     while (hearer.wanted)() {
-        let heard = match Sounds::now().and_then(|sounds| sounds.place(source)) {
+        let heard = match target(source) {
             Ok(Some(place)) => listen(&place, source, hearer),
             // It is not there now, and may be soon.
             Ok(None) => Ok(false),
@@ -83,7 +132,7 @@ pub fn follow(source: &Source, hearer: &Hearer) {
 }
 
 /// Hands on what is heard there until it ends, somebody stops it, or `source` is somewhere else by now, which it says.
-fn listen(place: &str, source: &Source, hearer: &Hearer) -> Result<bool, Trouble> {
+fn listen(place: &Place, source: &Source, hearer: &Hearer) -> Result<bool, Trouble> {
     // A program that waits for sound does not notice when nobody wants it any more. So a small one sits beside it and
     // ends it once this side of the pipe is gone, for whatever reason.
     const BESIDE: &str = "exec 3<&0; { read -r _ <&3; kill $$; } > /dev/null 2>&1 & exec parec \"$@\" < /dev/null 3<&-";
@@ -115,7 +164,7 @@ fn listen(place: &str, source: &Source, hearer: &Hearer) -> Result<bool, Trouble
             }
             if looked.elapsed() > LOOK {
                 // While the sound goes on, no answer is no reason to stop.
-                moved = Sounds::now().and_then(|sounds| sounds.place(source)).is_ok_and(|now| now.as_deref() != Some(place));
+                moved = target(source).is_ok_and(|now| now.as_ref() != Some(place));
                 looked = Instant::now();
             }
         }
@@ -137,8 +186,8 @@ fn sane(value: f32) -> f32 {
     }
 }
 
-fn wants(place: &str) -> [String; 8] {
-    [
+fn wants(place: &Place) -> Vec<String> {
+    let mut args = vec![
         "--raw".into(),
         "--format=float32le".into(),
         format!("--rate={RATE}"),
@@ -148,8 +197,12 @@ fn wants(place: &str) -> [String; 8] {
         // When speakers are unplugged, PipeWire would otherwise hand this over to whatever is left, a microphone too.
         "--property=node.dont-reconnect=true".into(),
         // In one word, so that no name is ever taken for a flag.
-        format!("--device={place}"),
-    ]
+        format!("--device={}", place.device),
+    ];
+    if let Some(index) = place.stream {
+        args.push(format!("--monitor-stream={index}"));
+    }
+    args
 }
 
 /// What `pactl` says. One that gives no answer is not waited for.
@@ -200,6 +253,24 @@ impl Sounds {
     fn monitor_of(&self, sink: &Value) -> Option<String> {
         let mut monitors = self.sources.iter().filter(|source| self.is_monitor(source));
         monitors.find(|source| word(source, "monitor_source") == word(sink, "name")).map(|source| word(source, "name").to_string())
+    }
+
+    /// Use the monitor on this stream's own output, even when it is not the default.
+    /// Never substitute a full mix (or a microphone) for a missing app.
+    fn stream(&self, program: &str, inputs: &[Value]) -> Option<Place> {
+        inputs
+            .iter()
+            .filter_map(|input| {
+                let p = player(input)?;
+                if !crate::native::desk::matches_program(program, &p.program) {
+                    return None;
+                }
+                let sink = self.sinks.iter().find(|sink| sink["index"].as_u64().is_some() && sink["index"] == input["sink"])?;
+                let device = self.monitor_of(sink)?;
+                Some((p.plays, Place { device, stream: Some(input["index"].as_u64()?) }))
+            })
+            .max_by_key(|(plays, place)| (*plays, std::cmp::Reverse(place.stream)))
+            .map(|(_, place)| place)
     }
 
     /// What `parec` has to be pointed at to hear this. `None` while it is not there.
@@ -294,7 +365,26 @@ mod tests {
         assert_eq!(place(&desk, &device("sink:out.Deck", "Speakers", Way::Out)), None);
         assert!(desk.place(&device("source:in.Mic", "Desk Mic", Way::Out)).is_err());
         assert!(desk.place(&device("sink:out.Deck", "Speakers", Way::In)).is_err());
-        assert!(desk.place(&Source::App("spotify".into())).is_err() && !can(&Source::App("spotify".into())));
+        assert!(desk.place(&Source::App("spotify".into())).is_err() && can(&Source::App("spotify".into())));
+    }
+
+    #[test]
+    fn only_the_selected_stream_on_its_own_output() {
+        let mut sounds = desk();
+        sounds.sinks[0]["index"] = 1.into();
+        sounds.sinks[1]["index"] = 2.into();
+        let inputs = [
+            serde_json::json!({"index":8,"sink":1,"properties":{"application.name":"Chrome"}}),
+            serde_json::json!({"index":9,"sink":1,"corked":true,"properties":{"application.name":"Spotify"}}),
+            serde_json::json!({"index":11,"sink":2,"properties":{"application.name":"Spotify"}}),
+        ];
+        let place = sounds.stream("spotify", &inputs).unwrap();
+        assert_eq!(place.device, "out.deck.monitor");
+        assert!(wants(&place).contains(&"--monitor-stream=11".to_owned()));
+        assert_eq!(sounds.stream("chromium.instance123", &inputs).unwrap().stream, Some(8));
+        assert_eq!(sounds.stream("spotify", &inputs[..1]), None);
+        sounds.sources.retain(|source| word(source, "name") != "out.deck.monitor");
+        assert!(sounds.stream("spotify", &inputs[2..]).is_none());
     }
 
     #[test]
@@ -309,7 +399,7 @@ mod tests {
 
     #[test]
     fn a_microphone_never_opens_by_itself() {
-        assert!(unasked(&Source::Everything) && !unasked(&Source::Microphone) && !unasked(&Source::App("spotify".into())));
+        assert!(unasked(&Source::Everything) && !unasked(&Source::Microphone) && unasked(&Source::App("spotify".into())));
         assert!(unasked(&device("sink:a", "A", Way::Out)) && unasked(&device("source:a", "A", Way::In)) && !unasked(&device("source:a", "A", Way::Room)));
     }
 

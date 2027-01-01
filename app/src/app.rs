@@ -26,7 +26,13 @@ use studio::tail::{Tail, LONGEST};
 use web_time::{Duration, Instant};
 
 /// What the computer calls Spotify.
-pub const SPOTIFY: &str = if cfg!(target_os = "macos") { "Spotify" } else { "spotify.exe" };
+pub const SPOTIFY: &str = if cfg!(target_os = "macos") {
+    "Spotify"
+} else if cfg!(target_os = "linux") {
+    "spotify"
+} else {
+    "spotify.exe"
+};
 /// Where the code lives, and where a star is given.
 pub const HUB: &str = "https://github.com/saakedev/waveline";
 
@@ -646,6 +652,10 @@ impl App {
         self.silent = if self.live.get() && self.frame.level < 0.004 { self.silent + self.frame.dt } else { 0.0 };
         self.song =
             if self.is_own() { self.songs.song() } else { self.desk.now().filter(|_| self.live.get() && !self.ear.source().is_some_and(Source::comes_in)) };
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.ear.follow_song(self.song.as_ref(), &mut self.players) {
+            self.hearing.borrow_mut().forget();
+        }
         #[cfg(target_os = "macos")]
         crate::native::desk::showing(
             self.song.as_ref().filter(|song| self.ear.source().is_some() && song.shown_from_app(self.silent)).map(|song| song.id.as_str()),

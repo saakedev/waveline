@@ -50,9 +50,7 @@ pub fn show(app: &mut App, ui: &Ui, screen: Rect, now: Color32, note: Option<f32
         Some(_) => app.open(Panel::Hear),
         None => {}
     }
-    let y = if cfg!(target_os = "linux") {
-        top - 8.0
-    } else {
+    let y = {
         let spotify = Rect::from_min_size(pos2(right - wide, top - 10.0 - 64.0), vec2(wide, 64.0));
         ui.painter().rect_filled(spotify, 18.0, Color32::from_rgba_unmultiplied(24, 22, 21, 209));
         ui.painter().rect_stroke(spotify, 18.0, Stroke::new(1.0, film(0.15)), StrokeKind::Inside);
@@ -74,7 +72,7 @@ pub fn show(app: &mut App, ui: &Ui, screen: Rect, now: Color32, note: Option<f32
         ui,
         pos2(area.left() + 56.0, area.center().y + 3.0),
         Align2::LEFT_TOP,
-        voice(14.0, 420.0, 100.0, 0.0).cut("Spotify, YouTube, games: all of it", INK.gamma_multiply(0.74), wide - 66.0),
+        voice(14.0, 420.0, 100.0, 0.0).cut("Follow the music automatically", INK.gamma_multiply(0.74), wide - 66.0),
     );
     edge(ui, area, 18.0, now);
     ring(ui, &response, 18.0);

@@ -315,7 +315,7 @@ fn tools(face: &Face, app: &mut App, ui: &Ui, room: Rect, small: bool) {
         Some(Source::Device(device)) => device.parts().0.to_string(),
         Some(Source::Tab) => "A tab".to_string(),
         Some(Source::Here) => "Spotify".to_string(),
-        _ => "Everything".to_string(),
+        _ => "Automatic".to_string(),
     };
     let clip = match app.clip {
         Some(Clipping::Left(seconds)) => format!("{:.0} s", seconds.ceil().max(1.0)),

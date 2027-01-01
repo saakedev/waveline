@@ -182,7 +182,7 @@ impl Session {
     }
 }
 /// Whether a player is this program: `org.mpris.MediaPlayer2.vlc.instance12` is `vlc.exe`, as it is called elsewhere.
-fn is(player: &str, program: &str) -> bool {
+pub(crate) fn is(player: &str, program: &str) -> bool {
     let plain = |name: &str| name.trim().to_lowercase().trim_start_matches("org.mpris.mediaplayer2.").trim_end_matches(".exe").to_string();
     let (player, program) = (plain(player), plain(program));
     let kind = player.split(".instance").next().unwrap_or("");

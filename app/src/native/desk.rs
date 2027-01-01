@@ -300,6 +300,8 @@ mod art;
 pub use platform::{refused, showing};
 
 #[cfg(target_os = "linux")]
+pub(crate) use platform::is as matches_program;
+#[cfg(target_os = "linux")]
 #[path = "linux/desk.rs"]
 mod platform;
 

@@ -14,10 +14,8 @@ pub const ASKS: bool = false;
 pub const USUAL: Source = Source::Everything;
 
 /// What there is besides the apps: where it comes from, what it is called, and what that means.
-pub const REST: &[(Source, &str, &str)] = &[
-    (Source::Everything, "Everything", if cfg!(target_os = "macos") { "All this Mac plays" } else { "All this computer plays" }),
-    (Source::Microphone, "Microphone", "The room you are in"),
-];
+pub const REST: &[(Source, &str, &str)] =
+    &[(Source::Everything, "Automatic", "Follow the playing app when possible"), (Source::Microphone, "Microphone", "The room you are in")];
 #[cfg(not(target_os = "linux"))]
 pub fn can(_: &Source) -> bool {
     true
@@ -26,11 +24,7 @@ pub fn can(_: &Source) -> bool {
 pub use platform::can;
 
 /// Said over the list.
-pub const ABOUT: &str = if cfg!(target_os = "linux") {
-    "Listen to everything playing on this computer, or choose a microphone or another input."
-} else {
-    "Pick one app and calls, games and everything else stay out of the picture. A browser is one app, with all its tabs."
-};
+pub const ABOUT: &str = "Pick an app to keep listening to it. A browser may share one audio stream across tabs.";
 
 pub struct Ear {
     tail: Arc<Mutex<Tail>>,
@@ -38,6 +32,7 @@ pub struct Ear {
     /// Counts up with every start and stop, so that a thread knows when it is no longer the one that is wanted.
     current: Arc<AtomicU64>,
     source: Option<Source>,
+    focused: Option<String>,
 }
 
 fn open<T>(place: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -46,7 +41,7 @@ fn open<T>(place: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Ear {
     pub fn new() -> Self {
-        Self { tail: Arc::new(Mutex::new(Tail::new(LONGEST * 4))), state: Arc::default(), current: Arc::default(), source: None }
+        Self { tail: Arc::new(Mutex::new(Tail::new(LONGEST * 4))), state: Arc::default(), current: Arc::default(), source: None, focused: None }
     }
 
     /// The sound itself, for whoever looks at it. Hold it briefly: new sound waits for it.
@@ -89,10 +84,44 @@ impl Ear {
     pub fn stop(&mut self) {
         self.current.fetch_add(1, Ordering::SeqCst);
         self.source = None;
+        self.focused = None;
         *open(&self.state) = State::Off;
         open(&self.tail).forget();
         // What went wrong with it is no longer of interest, and must not end whatever is listened to next.
         platform::answer();
+    }
+
+    /// Keep the user's automatic choice while the capture worker follows a specific app.
+    pub fn follow_song(&mut self, song: Option<&crate::playing::Song>, players: &mut Players) -> bool {
+        if self.source != Some(Source::Everything) || cfg!(feature = "rehearsal") && std::env::var_os("WAVELINE_TEST_SONG").is_some() {
+            return false;
+        }
+        let program = song.filter(|s| s.playing).and_then(|s| s.id.lines().next());
+        let selected = program.and_then(|program| {
+            #[cfg(target_os = "linux")]
+            if crate::native::desk::matches_program(program, "spotify") {
+                return Some("spotify".to_owned());
+            }
+            players
+                .look()
+                .into_iter()
+                .find(|p| {
+                    #[cfg(target_os = "linux")]
+                    return crate::native::desk::matches_program(program, &p.program);
+                    #[cfg(windows)]
+                    return program.to_ascii_lowercase().contains(p.program.trim_end_matches(".exe"));
+                    #[cfg(not(any(windows, target_os = "linux")))]
+                    return p.program == program;
+                })
+                .map(|p| p.program)
+        });
+        if selected == self.focused {
+            return false;
+        }
+        self.listen(selected.clone().map_or(Source::Everything, Source::App));
+        self.focused = selected;
+        self.source = Some(Source::Everything);
+        true
     }
 
     pub fn listen(&mut self, source: Source) {
@@ -101,9 +130,15 @@ impl Ear {
         self.source = Some(source.clone());
         let mine = self.current.load(Ordering::SeqCst);
         let (current, latest, state, tail) = (self.current.clone(), self.current.clone(), self.state.clone(), self.tail.clone());
+        let active = self.current.clone();
         let hearer = Hearer {
             wanted: Box::new(move || current.load(Ordering::SeqCst) == mine),
-            tell: Box::new(move |now| *open(&state) = now),
+            tell: Box::new(move |now| {
+                let mut state = open(&state);
+                if active.load(Ordering::SeqCst) == mine {
+                    *state = now;
+                }
+            }),
             hear: Box::new(move |piece| {
                 // Whoever is stopped forgets the sound while holding on to it, so nothing of the old one gets in after that.
                 let mut tail = open(&tail);
