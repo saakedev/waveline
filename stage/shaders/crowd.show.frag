@@ -20,7 +20,12 @@ void main() {
   float ground = pit.x > .01 && rd.y < -.02 ? -ro.y / rd.y : 1e3;
   bool floor_ = ground < 7. && (!hit || ground < t);
   vec3 on = ro + rd * ground;
-  if (floor_) { hit = true; t = ground; }
+  // Boards, scuffed by everybody who danced on them.
+  float scuffed = 0.;
+  if (floor_) {
+    hit = true; t = ground;
+    scuffed = (.45 + .9 * noise(on.xz * 2.1) * noise(on.xz * vec2(23., 5.)) + .35 * noise(on.xz * 47.)) * (.35 + .65 * smoothstep(.0, .05, abs(fract(on.x * 3.3) - .5)));
+  }
   for (int i = ZERO; i < 8; i++) {
     float bright = max(tint[i].x, max(tint[i].y, tint[i].z));
     if (bright < .004) continue;
@@ -29,21 +34,20 @@ void main() {
     vec3 thick = mix(tint[i], tint[i] * tint[i] / bright, .75);
     if (floor_) {
       vec3 q = on - lampAt[i]; float a = dot(q, D), off = length(q - D * a) / (.06 + a * lamp[i].x);
-      // Boards, scuffed by everybody who danced on them.
-      float worn = (.45 + .9 * noise(on.xz * 2.1) * noise(on.xz * vec2(23., 5.)) + .35 * noise(on.xz * 47.)) * (.35 + .65 * smoothstep(.0, .05, abs(fract(on.x * 3.3) - .5)));
-      col += thick * (exp(-off * off * 2.6) * smoothstep(1.5, .9, off) + .03) * worn * .25 * pit.x;
+      col += thick * (exp(-off * off * 2.6) * smoothstep(1.5, .9, off) + .03) * scuffed * .25 * pit.x;
     }
     // The glass of the lamp, as far as nobody stands in front of it.
-    float far = length(w), glass = length(w + rd * dot(-w, rd));
-    if (dot(-w, rd) > 0. && (!hit || far < t)) col += (tint[i] + .25 * bright) * (1.6 * exp(-glass * glass * 190.) + .10 * exp(-glass * 5.)) * (.35 + .65 * max(0., -dot(rd, D)));
+    float c = dot(w, rd), long_ = dot(w, w), glass = long_ - c * c;
+    if (c < 0. && glass < 1. && (!hit || long_ < t * t)) col += (tint[i] + .25 * bright) * (1.6 * exp(-glass * 190.) + .10 * (exp(-sqrt(max(glass, 0.)) * 5.) - .0067)) * (.35 + .65 * max(0., -dot(rd, D)));
     // Where the way this dot looks comes nearest to the middle of the beam, as wide as the beam is there. That is not
     // where the two lines are closest: a beam that comes at you would have a hole beside its lamp.
-    float a = dot(w, D), b = dot(rd, D), c = dot(w, rd), den = 1. - b * b, turns = a - b * c;
-    float tr = turns > 1e-4 ? (b * dot(w, w) - a * c) / turns : b > 0. ? 40. : 0.;
+    float a = dot(w, D), b = dot(rd, D), den = 1. - b * b, turns = a - b * c;
+    float tr = turns > 1e-4 ? (b * long_ - a * c) / turns : b > 0. ? 40. : 0.;
     float far_ = clamp(tr, .3, hit ? max(t, .3) : 40.), along = a + b * far_;
     if (along < 0.) continue;
-    float width = .07 + along * lamp[i].x, off_ = length(w + rd * far_ - D * along) / width;
-    if (off_ > 2.) continue;
+    float width = .07 + along * lamp[i].x; vec3 near_ = w + rd * far_ - D * along; float off_ = dot(near_, near_);
+    if (off_ > 2.6 * width * width || along > lamp[i].y + 1.5) continue;
+    off_ = sqrt(off_) / width;
     float smoke = .5 + .9 * smoothstep(.02, .25, den) * noise(vec2(along * .9 - travel * .6, off_ * 1.7 + float(i) * 9.)) * (.4 + 1.1 * noise(vec2(along * 1.7 - travel + off_ * 1.3, off_ * 2.6 - float(i) * 5.)));
     // Looked into, it has no edge.
     float body = mix(exp(-off_ * off_ * 4.), smoothstep(1., .55, off_) * .55 + .45 * exp(-off_ * off_ * 5.), smoothstep(.15, .6, den));

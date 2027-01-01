@@ -7,7 +7,7 @@ layout(location = 0) in vec3 place; layout(location = 1) in vec3 faces; layout(l
 // Which column and which row this one stands in.
 layout(location = 3) in vec2 cell;
 
-const float ROW = 0.66, APART = .6, ROUND = 24., NEAR = .05, FAR = 40., PI = 3.14159;
+const float ROW = 0.66, APART = .6, ROUND = 24., NEAR = .30, FAR = 40., PI = 3.14159;
 // How soon they come down. A little softer than on Earth, or nobody would see it.
 const float FALLS = 6.6;
 uniform vec3 eye, ahead_, right, up;
@@ -31,6 +31,9 @@ out vec3 at, facing_, peer, palm; out vec4 own, its;
 out vec4 worn;
 // Where it is on the floor if that were flat, which way is across there, and who they are for their neighbours.
 out vec3 floor_; flat out vec2 across_, cell_;
+// What the places where the lamps fall throw on to everybody: on what they wear, and on their edges.
+out vec3 thrown_, edged;
+uniform vec3 lampAt[8], lampTo[8], tint[8]; uniform vec2 lamp[8];
 
 mat3 about_x(float a) { float c = cos(a), s = sin(a); return mat3(1., 0., 0., 0., c, s, 0., -s, c); }
 mat3 about_y(float a) { float c = cos(a), s = sin(a); return mat3(c, 0., -s, 0., 1., 0., s, 0., c); }
@@ -273,6 +276,20 @@ void main() {
   own = vec4(id, loud, part, thump);
   floor_ = vec3((col + odd) * APART + q.x, q.y, row * ROW + q.z); across_ = across; cell_ = cell;
   its = vec4(holds, it, limb, (p.y + .78 * (1. - cos(knees))) * tall);
+  // Where a lamp falls everybody throws some of it on, and whoever stands close by gets a little of its colour. And the
+  // lamp itself is seen from everywhere: that is the line round everybody who stands against it. Both change so little
+  // from one dot to the next that it is enough to know them at the corners.
+  thrown_ = edged = vec3(0.);
+  vec3 sees = normalize(eye - at);
+  for (int i = ZERO; i < 8; i++) {
+    float bright = max(tint[i].x, max(tint[i].y, tint[i].z));
+    if (bright < .004) continue;
+    vec3 patch_ = lampAt[i] + lampTo[i] * (lamp[i].y - .3) - at; float far = dot(patch_, patch_);
+    float gives_ = (.09 + .10 * roll) / (1. + far * .12 + far * far * mix(.05, .014, roll)) * 6.;
+    vec3 tone = mix(tint[i], vec3(bright), .10);
+    thrown_ += tone * gives_ * (.55 + .45 * dot(facing_, patch_) / sqrt(far + .01)) * .5;
+    edged += tone * (gives_ * 1.3 + .36 * max(0., .2 - dot(normalize(lampAt[i] - at), sees)));
+  }
   // A flat picture this wide pulls everybody at its edges long. This one is bent, so that a head stays round wherever
   // it is: what is at an angle lies twice the tangent of half of it from the middle. crowd.show.frag turns it back.
   vec3 from = at - eye; float deep_ = (length(from) + dot(from, ahead_)) * .5;
