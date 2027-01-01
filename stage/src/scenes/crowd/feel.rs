@@ -34,6 +34,11 @@ const NEVER: f64 = 999.0;
 /// For so many seconds a hit can turn out to be harder than it began.
 const GROWS: f64 = 0.25;
 
+/// 0 for a hit that is just enough, 1 for the hardest there is.
+fn hard(slam: f64) -> f64 {
+    ((slam - STRONG) / (1.0 - STRONG)).clamp(0.0, 1.0)
+}
+
 impl Feel {
     pub fn new() -> Self {
         Self {
@@ -96,9 +101,10 @@ impl Feel {
         if frame.slam_age == 0.0 {
             self.open = true;
         }
-        let strong = frame.slam >= STRONG;
+        // A light one right after the last would make it a habit. Only a heavy one comes back that soon.
+        let strong = frame.slam >= STRONG && self.since > mix(10.0, 4.0, hard(frame.slam));
         self.hops = self.open && !strong && frame.slam_age >= 0.08 && frame.slam_age - frame.dt < 0.08 && self.since > 3.0;
-        let goes = self.open && frame.slam_age < GROWS && strong && self.since > 3.5;
+        let goes = self.open && frame.slam_age < GROWS && strong;
         self.open &= !goes;
         goes.then(|| self.worth(frame.slam))
     }
@@ -106,8 +112,7 @@ impl Feel {
     /// How hard it goes, 0 to 1, for a hit that is enough for it. The longer they waited the more it is, and in a song
     /// without a drum it is softer.
     fn worth(&self, slam: f64) -> f64 {
-        let hard = mix(0.35, 1.0, ((slam - STRONG) / (1.0 - STRONG)).clamp(0.0, 1.0));
-        (hard + 0.3 * self.waited).min(1.0) * (0.5 + 0.5 * smoothstep(0.25, 0.7, self.song))
+        (mix(0.35, 1.0, hard(slam)) + 0.3 * self.waited).min(1.0) * (0.5 + 0.5 * smoothstep(0.25, 0.7, self.song))
     }
 
     /// The bass may still be arriving when the floor goes: for a moment it can turn out to be harder than it began.
@@ -174,9 +179,10 @@ mod tests {
     }
 
     #[test]
-    fn the_same_moment_counts_once_at_any_speed() {
+    fn light_ones_wait_for_each_other_and_a_heavy_one_hardly() {
         for fps in [24, 60, 144] {
-            assert_eq!(plays(0.5, &[15.0, 15.4, 20.0, 25.0], 0.7, fps).1.len(), 3);
+            assert_eq!(plays(0.5, &[15.0, 15.4, 20.0, 26.0], 0.65, fps).1.len(), 2);
+            assert_eq!(plays(0.5, &[15.0, 15.4, 20.0, 25.0], 1.0, fps).1.len(), 3);
         }
     }
 
