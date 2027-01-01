@@ -206,7 +206,7 @@ fn cards<'a>(face: &mut Face, ui: &Ui, from: Rect, row: usize, all: impl Iterato
 fn looks(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     let spooky = app.show.settings.spooky;
     let about = if app.show.settings.scene == "crowd" {
-        "The room curls around you. A dancer may turn to look your way."
+        "Now and then a dancer turns to look your way."
     } else {
         "Unlock darker skins and scenes. Watch for figures in the shadows."
     };

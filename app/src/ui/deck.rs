@@ -154,7 +154,11 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect, down: f32
         () if narrow => screen.center().x,
         () if small => screen.right() - edge - 30.0 - reach,
         // The tools need their room, so the button gives way before they lie on top of each other.
-        () => screen.center().x.min(screen.right() - edge - TOOLS - 44.0 - reach),
+        // They get the room to say what is heard as long as the song beside it keeps enough for its name.
+        () => {
+            let end = screen.right() - edge - 44.0 - reach;
+            screen.center().x.min((end - NAMED).max(screen.left() + edge + 322.0)).min(end - TOOLS)
+        }
     };
     transport(app, ui, pos2(middle, y), &on, face.now);
     let from = if small { screen.left() + edge } else { middle + 36.0 + reach };
@@ -174,6 +178,8 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect, down: f32
 
 /// The least the tools take: four signs, what is listened to, and the full screen.
 const TOOLS: f32 = 360.0;
+/// The same with what is heard and the scenes written out.
+const NAMED: f32 = if CAN.clip { 480.0 } else { 432.0 };
 
 /// How much of the window the line and what is under it take.
 pub fn height(screen: Rect) -> f32 {
@@ -312,13 +318,13 @@ fn tools(face: &Face, app: &mut App, ui: &Ui, room: Rect, small: bool) {
         _ if own => "Listen".to_string(),
         Some(Source::App(program)) => format!("Hearing {}", app.called(program)),
         #[cfg(not(target_arch = "wasm32"))]
-        Some(Source::Everything) => app.ear.focused().map_or_else(|| "Hearing computer".to_string(), |p| format!("Hearing {}", app.called(p))),
+        Some(Source::Everything) => app.ear.focused().map_or_else(|| "Hearing everything".to_string(), |p| format!("Hearing {}", app.called(p))),
         Some(Source::Mix) => "Hearing everything".to_string(),
         Some(Source::Microphone) => "Microphone".to_string(),
         Some(Source::Device(device)) => device.parts().0.to_string(),
         Some(Source::Tab) => "A tab".to_string(),
         Some(Source::Here) => "Spotify".to_string(),
-        _ => "Hearing computer".to_string(),
+        _ => "Hearing everything".to_string(),
     };
     let clip = match app.clip {
         Some(Clipping::Left(seconds)) => format!("{:.0} s", seconds.ceil().max(1.0)),
