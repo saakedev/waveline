@@ -26,6 +26,8 @@ pub struct Song {
     pub position: f64,
     pub since: Instant,
     pub duration: f64,
+    /// Name shown on a button when this player can be brought forward.
+    pub raise: Option<String>,
     pub toggles: bool,
     pub next: bool,
     pub previous: bool,
@@ -44,7 +46,22 @@ impl Song {
     pub fn own(id: u64, title: String, artist: String, cover: Option<Arc<Cover>>, playing: bool, [position, duration]: [f64; 2], more: bool) -> Self {
         let id = format!("own {id}");
         // Its place is asked for with every picture, so nothing has to be added to it.
-        Self { id, title, artist, cover, playing, position, since: Instant::now(), duration, toggles: true, next: more, previous: true, seeks: true, own: true }
+        Self {
+            id,
+            title,
+            artist,
+            cover,
+            playing,
+            position,
+            since: Instant::now(),
+            duration,
+            raise: None,
+            toggles: true,
+            next: more,
+            previous: true,
+            seeks: true,
+            own: true,
+        }
     }
 
     /// `title/artist/seconds`, for tests; nothing for no song at all.
@@ -70,6 +87,7 @@ impl Song {
             position: 0.0,
             since: *BEGAN,
             duration,
+            raise: Some("Spotify".into()),
             toggles: true,
             next: true,
             previous: true,
@@ -92,6 +110,7 @@ impl Song {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Press {
     Toggle,
+    Raise,
     /// On or off, for keys that say which.
     Play(bool),
     Next,

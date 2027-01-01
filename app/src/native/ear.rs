@@ -14,8 +14,11 @@ pub const ASKS: bool = false;
 pub const USUAL: Source = Source::Everything;
 
 /// What there is besides the apps: where it comes from, what it is called, and what that means.
-pub const REST: &[(Source, &str, &str)] =
-    &[(Source::Everything, "Automatic", "Follow the playing app when possible"), (Source::Microphone, "Microphone", "The room you are in")];
+pub const REST: &[(Source, &str, &str)] = &[
+    (Source::Everything, "Automatic", "Follow the playing app when possible"),
+    (Source::Mix, "Everything", "All sound on the default output"),
+    (Source::Microphone, "Microphone", "The room you are in"),
+];
 #[cfg(not(target_os = "linux"))]
 pub fn can(_: &Source) -> bool {
     true
@@ -51,6 +54,10 @@ impl Ear {
 
     pub fn state(&self) -> State {
         *open(&self.state)
+    }
+
+    pub fn focused(&self) -> Option<&str> {
+        self.focused.as_deref()
     }
 
     pub fn source(&self) -> Option<&Source> {
@@ -347,8 +354,8 @@ mod platform {
                 }
                 // Only a browser has tabs to hand over.
                 Source::Tab | Source::Here => return Err(gone()),
-                Source::Everything | Source::Microphone => {
-                    let (flow, flags) = if *source == Source::Everything { (eRender, AUDCLNT_STREAMFLAGS_LOOPBACK) } else { (eCapture, 0) };
+                Source::Everything | Source::Mix | Source::Microphone => {
+                    let (flow, flags) = if *source != Source::Microphone { (eRender, AUDCLNT_STREAMFLAGS_LOOPBACK) } else { (eCapture, 0) };
                     let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
                     let device = devices.GetDefaultAudioEndpoint(flow, eConsole)?;
                     let id = name(&device)?;

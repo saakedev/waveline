@@ -523,6 +523,7 @@ pub fn now() -> Option<Song> {
         Some((track, state.playing.on, state.playing.position(clock()), state.playing.can))
     })?;
     Some(Song {
+        raise: None,
         cover: cover(&track.art),
         id: track.uri,
         title: track.title,
@@ -589,7 +590,7 @@ pub fn press(what: &Press) {
             state.playing.seek(*to, now);
             state.seek = Some(*to);
         }),
-        Press::Only(_) => {}
+        Press::Raise | Press::Only(_) => {}
     }
 }
 

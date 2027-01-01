@@ -10,6 +10,7 @@ use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const PREFIX: &str = "org.mpris.MediaPlayer2.";
+const ROOT: &str = "org.mpris.MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 const POLL: Duration = Duration::from_millis(550);
 type Properties = HashMap<String, OwnedValue>;
@@ -133,7 +134,17 @@ fn read(bus: &Connection, name: &str) -> Option<Session> {
     let yes = |key: &str| props.get(key).and_then(|v| bool::try_from(v).ok()) == Some(true);
     let can = |key| yes("CanControl") && yes(key);
     let score = music(name, &url, &artist, &album, length);
+    let root: Option<Properties> =
+        bus.call_method(Some(owner.as_str()), PATH, Some("org.freedesktop.DBus.Properties"), "GetAll", &(ROOT,)).ok().and_then(|m| m.body().deserialize().ok());
+    let raise = root.and_then(|mut r| {
+        if !bool::try_from(r.get("CanRaise")?).ok()? {
+            return None;
+        }
+        let name = clean(String::try_from(r.remove("Identity")?).ok()?);
+        (!name.is_empty()).then(|| name.chars().take(22).collect())
+    });
     let song = Song {
+        raise,
         id: [name, &owner, &title, &artist, &album].join("\n"),
         title,
         artist,
@@ -158,6 +169,10 @@ impl Session {
         }
         let to = Some(self.owner.as_str());
         let method = match key {
+            Press::Raise if self.song.raise.is_some() => {
+                let _ = bus.call_method(to, PATH, Some(ROOT), "Raise", &());
+                return;
+            }
             Press::Toggle if self.song.toggles => {
                 if self.song.playing {
                     "Pause"

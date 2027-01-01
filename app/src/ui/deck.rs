@@ -310,12 +310,15 @@ fn tools(face: &Face, app: &mut App, ui: &Ui, room: Rect, small: bool) {
     let own = app.is_own();
     let heard = match app.ear.source() {
         _ if own => "Listen".to_string(),
-        Some(Source::App(program)) => app.called(program),
+        Some(Source::App(program)) => format!("Hearing {}", app.called(program)),
+        #[cfg(not(target_arch = "wasm32"))]
+        Some(Source::Everything) => app.ear.focused().map_or_else(|| "Hearing computer".to_string(), |p| format!("Hearing {}", app.called(p))),
+        Some(Source::Mix) => "Hearing everything".to_string(),
         Some(Source::Microphone) => "Microphone".to_string(),
         Some(Source::Device(device)) => device.parts().0.to_string(),
         Some(Source::Tab) => "A tab".to_string(),
         Some(Source::Here) => "Spotify".to_string(),
-        _ => "Automatic".to_string(),
+        _ => "Hearing computer".to_string(),
     };
     let clip = match app.clip {
         Some(Clipping::Left(seconds)) => format!("{:.0} s", seconds.ceil().max(1.0)),

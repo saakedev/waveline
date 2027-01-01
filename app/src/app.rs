@@ -337,7 +337,7 @@ impl App {
     pub fn start_front(&mut self, starts: bool, skin: Option<&'static Skin>) {
         let starts = starts && !self.is_on() && !self.show.dark;
         self.ghost.set(starts);
-        self.show.front = (starts && !matches!(self.panel, Panel::Look | Panel::Mix)).then(|| skin.unwrap_or_else(|| self.show.lead()));
+        self.show.front = (starts && !matches!(self.panel, Panel::Look | Panel::Mix | Panel::Settings)).then(|| skin.unwrap_or_else(|| self.show.lead()));
     }
 
     pub fn is_on(&self) -> bool {
@@ -547,7 +547,7 @@ impl App {
             return Some(On { title: song.title.clone(), detail, cover: song.cover.clone(), song: Some(song) });
         }
         let (title, there) = match source {
-            Source::Everything => (format!("Listening to this {COMPUTER}"), "anywhere".to_string()),
+            Source::Everything | Source::Mix => (format!("Listening to this {COMPUTER}"), "anywhere".to_string()),
             Source::App(program) => (format!("Listening to {}", self.called(program)), "there".to_string()),
             Source::Tab => ("Listening to a tab".to_string(), "there".to_string()),
             Source::Here => ("Spotify".to_string(), String::new()),
@@ -561,7 +561,7 @@ impl App {
             Source::App(program) if waits => format!("{} isn’t open yet. Open it, press play and it lights up.", self.called(program)),
             Source::Microphone if waits => "No microphone was found. Connect one and it carries on.".to_string(),
             Source::Device(device) if waits => format!("{} isn’t plugged in. Connect it and it carries on.", device.parts().0),
-            Source::Everything if waits => "No speakers or headphones were found. Connect some and it carries on.".to_string(),
+            Source::Everything | Source::Mix if waits => "No speakers or headphones were found. Connect some and it carries on.".to_string(),
             Source::Microphone if self.silent > 3.0 => "It’s quiet in here.".to_string(),
             Source::Device(_) if self.silent > 3.0 && source.comes_in() => "Nothing comes in yet. Play something into it and it lights up.".to_string(),
             Source::Here if self.silent > 3.0 => "Choose something to play.".to_string(),
@@ -579,6 +579,7 @@ impl App {
             {
                 if let Some(song) = self.on().and_then(|on| on.song) {
                     let allowed = match what {
+                        Press::Raise => song.raise.is_some(),
                         Press::Next => song.next,
                         Press::Previous => song.previous,
                         Press::Seek(_) => song.seeks,
@@ -599,7 +600,7 @@ impl App {
             Press::Next => self.songs.next(),
             Press::Previous => self.songs.previous(),
             Press::Seek(to) => self.songs.seek(to),
-            Press::Only(_) => {}
+            Press::Raise | Press::Only(_) => {}
         }
     }
 
@@ -667,12 +668,16 @@ impl App {
             self.song.as_ref().filter(|song| self.ear.source().is_some() && song.shown_from_app(self.silent)).map(|song| song.id.as_str()),
         );
         let now = self.song.clone().filter(|song| song.playing);
-        if let Some(song) = now.as_ref().filter(|s| !s.own && self.recent.first().is_none_or(|last| last.id != s.id)) {
-            // History lives only for this visit. Do not retain artwork or a player connection.
-            let mut entry = song.clone();
-            entry.cover = None;
-            self.recent.insert(0, entry);
-            self.recent.truncate(7);
+        if let Some(song) = now.as_ref().filter(|s| !s.own) {
+            // Keep the current track and the previous thirty, only until the app closes.
+            if let Some(last) = self.recent.first_mut().filter(|last| last.id == song.id) {
+                if last.cover.is_none() {
+                    last.cover.clone_from(&song.cover);
+                }
+            } else {
+                self.recent.insert(0, song.clone());
+                self.recent.truncate(31);
+            }
         }
         if let Some(song) = &self.song {
             // The cover can come a moment after the name.

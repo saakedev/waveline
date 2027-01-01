@@ -155,7 +155,7 @@ fn an_external_player_has_no_local_queue_controls() {
     let buttons = test.rest();
     assert!(buttons.iter().any(|(name, _)| name == "Play your files"));
     assert!(!buttons.iter().any(|(name, _)| name == "Shuffle" || name == "Add songs"));
-    assert!(buttons.iter().any(|(name, _)| name == "Previous"));
+    assert!(buttons.iter().any(|(name, _)| name == "Open Spotify"));
 }
 
 #[test]

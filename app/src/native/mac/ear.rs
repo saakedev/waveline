@@ -149,7 +149,7 @@ impl Tap {
         let (about, watch) = match source {
             // Only a browser has tabs to hand over.
             Source::Tab | Source::Here => return Err(None),
-            Source::Everything => {
+            Source::Everything | Source::Mix => {
                 let now = usual(kAudioHardwarePropertyDefaultOutputDevice);
                 (
                     Some(CATapDescription::initStereoGlobalTapButExcludeProcesses(new(), &numbers(&me))),

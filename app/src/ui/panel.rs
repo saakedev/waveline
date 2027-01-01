@@ -497,7 +497,7 @@ fn hear(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
         Source::Microphone => Icon::Mic,
         Source::Tab | Source::Here | Source::App(_) => Icon::App,
         Source::Device(device) if device.way == Way::Room => Icon::Mic,
-        Source::Everything | Source::Device(_) => Icon::Loud,
+        Source::Everything | Source::Mix | Source::Device(_) => Icon::Loud,
     };
     let mut all: Vec<(Source, String, &str)> = REST.iter().map(|(source, name, about)| (source.clone(), (*name).to_string(), *about)).collect();
     if !WEB {
@@ -578,6 +578,7 @@ const COVERS: usize = 200;
 #[derive(Default)]
 pub struct Rows {
     covers: HashMap<u64, TextureHandle>,
+    history: HashMap<String, TextureHandle>,
     /// The song that is being moved, and how far below its top it is held.
     held: Option<(u64, f32)>,
     /// The list was looked at in the last picture.
@@ -588,52 +589,58 @@ pub struct Rows {
 fn external(face: &mut Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
     let mut y = from.top();
     let left = from.left();
-    if let Some(on) = app.on() {
-        let song = on.song.as_ref();
-        if let Some((id, texture)) = &face.cover {
-            if song.is_some_and(|s| s.id == *id && s.cover.is_some()) {
-                let area = Rect::from_min_size(from.min, egui::Vec2::splat(112.0));
-                egui::Image::new(texture).corner_radius(10.0).paint_at(ui, area);
-                y = area.bottom() + 14.0;
+    let on = app.on();
+    let current = on.as_ref().and_then(|on| on.song.as_ref());
+    if let Some(on) = &on {
+        if let Some(song) = current {
+            if let Some(cover) = &song.cover {
+                if face.cover.as_ref().is_none_or(|(id, _)| id != &song.id) {
+                    let picture = ColorImage::from_rgba_unmultiplied([COVER as usize; 2], &cover.dots);
+                    face.cover = Some((song.id.clone(), ui.ctx().load_texture("cover", picture, TextureOptions::LINEAR)));
+                }
+                if let Some((_, texture)) = &face.cover {
+                    let area = Rect::from_min_size(from.min, egui::Vec2::splat(160.0));
+                    egui::Image::new(texture).corner_radius(10.0).paint_at(ui, area);
+                    y = area.bottom() + 14.0;
+                }
             }
         }
         let mut title = voice(24.0, 650.0, 106.0, -0.02).wrapped(&on.title, WHITE, from.width());
         title.wrap.max_rows = 3;
         y = put(ui, pos2(left, y), Align2::LEFT_TOP, title).bottom() + 4.0;
         y = text(ui, pos2(left, y), from.width(), BODY, SOFT, &on.detail) + 14.0;
-        if let Some(song) = song {
-            let mut controls = vec![];
-            if song.previous {
-                controls.push((Some(Icon::Back), "Previous", false, Press::Previous));
+        if let Some(name) = current.and_then(|song| song.raise.as_deref()) {
+            let open = chip(ui, pos2(left, y), Some(Icon::Out), &format!("Open {name}"), false, face.now);
+            if open.clicked() {
+                app.press(Press::Raise);
             }
-            if song.toggles {
-                let (icon, label) = if song.playing { (Icon::Pause, "Pause") } else { (Icon::Play, "Play") };
-                controls.push((Some(icon), label, true, Press::Toggle));
-            }
-            if song.next {
-                controls.push((Some(Icon::Next), "Next", false, Press::Next));
-            }
-            if !controls.is_empty() {
-                let labels: Vec<_> = controls.iter().map(|(i, n, on, _)| (*i, *n, *on)).collect();
-                let (clicked, end) = signs(ui, from.with_min_y(y), &labels, face.now);
-                if let Some(i) = clicked {
-                    app.press(controls[i].3.clone());
-                }
-                y = end + 16.0;
-            }
-            y = text(ui, pos2(left, y), from.width(), SMALL, FAINT, "See what’s next in the app playing this song.") + 18.0;
-            let mut earlier = app.recent.iter().skip_while(|s| s.id == song.id).take(6).peekable();
-            if earlier.peek().is_some() {
-                y = heading(ui, pos2(left, y), "Earlier this session") + 10.0;
-                for old in earlier {
-                    put(ui, pos2(left, y), Align2::LEFT_TOP, LABEL.cut(&old.title, WHITE, from.width()));
-                    put(ui, pos2(left, y + 20.0), Align2::LEFT_TOP, SMALL.cut(&old.artist, SOFT, from.width()));
-                    y += 50.0;
-                }
-            }
+            y = open.rect.bottom() + 14.0;
         }
     }
-    let open = chip(ui, pos2(left, y), Some(Icon::Add), "Play your files", false, face.now);
+    y = heading(ui, pos2(left, y + 6.0), "Played before") + 10.0;
+    let mut earlier = app.recent.iter().skip(usize::from(current.is_some_and(|s| app.recent.first().is_some_and(|last| s.id == last.id)))).take(30).peekable();
+    if earlier.peek().is_none() {
+        y = text(ui, pos2(left, y), from.width(), SMALL, FAINT, "The songs you play will show up here.") + 10.0;
+    }
+    face.songs.history.retain(|id, _| app.recent.iter().any(|s| &s.id == id));
+    for old in earlier {
+        let area = Rect::from_min_size(pos2(left, y), egui::Vec2::splat(40.0));
+        if let Some(cover) = &old.cover {
+            let texture = face.songs.history.entry(old.id.clone()).or_insert_with(|| {
+                let image = ColorImage::from_rgba_unmultiplied([COVER as usize; 2], &cover.dots);
+                ui.ctx().load_texture("earlier", image, TextureOptions::LINEAR)
+            });
+            egui::Image::new(&*texture).corner_radius(5.0).paint_at(ui, area);
+        } else {
+            ui.painter().rect_filled(area, 5.0, film(0.08));
+            Icon::Look.paint(ui.painter(), area.center(), 20.0, FAINT);
+        }
+        let x = left + 52.0;
+        put(ui, pos2(x, y), Align2::LEFT_TOP, LABEL.cut(&old.title, WHITE, from.right() - x));
+        put(ui, pos2(x, y + 20.0), Align2::LEFT_TOP, SMALL.cut(&old.artist, SOFT, from.right() - x));
+        y += 52.0;
+    }
+    let open = chip(ui, pos2(left, y + 10.0), Some(Icon::Add), "Play your files", false, face.now);
     if open.clicked() {
         app.choose_instead();
     }

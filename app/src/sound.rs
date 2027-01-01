@@ -5,7 +5,10 @@ pub const RATE: u32 = 48_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
+    /// Desktop default, following a player if possible.
     Everything,
+    /// Explicitly keep the entire output mix.
+    Mix,
     /// One tab of the browser. Only a page can be handed one.
     Tab,
     /// This very page, for what Spotify plays in it.
@@ -32,6 +35,7 @@ impl Source {
     pub fn kept(&self) -> String {
         match self {
             Self::Everything => "everything".into(),
+            Self::Mix => "mix".into(),
             Self::App(program) => program.clone(),
             Self::Device(Device { way: Way::Out, id, name }) => format!("out|{id}|{name}"),
             Self::Device(Device { way: Way::In, id, name }) => format!("in|{id}|{name}"),
@@ -48,6 +52,7 @@ impl Source {
                 let way = [("out", Way::Out), ("in", Way::In)].into_iter().find(|(word, _)| *word == first)?.1;
                 Some(Self::Device(Device { id: id.into(), name: name.into(), way }))
             }
+            (None, _) if first == "mix" => Some(Self::Mix),
             (None, _) if first == "everything" => Some(Self::Everything),
             (None, _) => Some(Self::App(first.into())),
             _ => None,
@@ -137,7 +142,7 @@ mod tests {
 
     #[test]
     fn what_was_heard_is_heard_again() {
-        for source in [Source::Everything, Source::App("spotify.exe".into()), device(Way::Out), device(Way::In)] {
+        for source in [Source::Everything, Source::Mix, Source::App("spotify.exe".into()), device(Way::Out), device(Way::In)] {
             assert_eq!(Source::from_kept(&source.kept()), Some(source));
         }
         // As it was written down before there were devices.

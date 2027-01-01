@@ -101,6 +101,7 @@ pub fn run(inbox: &Receiver<Order>, tell: impl Fn(Option<&str>, Option<Song>)) {
                 let cover = art().for_song(&id);
                 shown = Some((app, id.clone()));
                 Song {
+                    raise: Some(app.name.into()),
                     id,
                     title: said.title,
                     artist: said.artist,
@@ -215,6 +216,7 @@ fn choose(only: Option<&str>) -> Option<(&'static App, Said)> {
 /// songs go on meanwhile.
 fn pass_on(order: &Press, app: &'static App) {
     let ask = match order {
+        Press::Raise => "activate".into(),
         Press::Toggle => "playpause".to_string(),
         Press::Next => "next track".into(),
         Press::Previous => "previous track".into(),

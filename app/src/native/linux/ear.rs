@@ -24,7 +24,7 @@ pub fn rate() -> f64 {
 
 /// Playback streams are selectable, separately from input devices.
 pub fn can(source: &Source) -> bool {
-    matches!(source, Source::Everything | Source::Microphone | Source::Device(_) | Source::App(_))
+    matches!(source, Source::Everything | Source::Mix | Source::Microphone | Source::Device(_) | Source::App(_))
 }
 
 /// What went wrong since it was last asked.
@@ -35,7 +35,7 @@ pub fn answer() -> Option<(Source, Trouble)> {
 /// Whether listening to this can begin when Waveline opens. A microphone never does.
 pub fn unasked(source: &Source) -> bool {
     match source {
-        Source::Everything | Source::App(_) => true,
+        Source::Everything | Source::Mix | Source::App(_) => true,
         Source::Device(device) => device.way != Way::Room,
         _ => false,
     }
@@ -280,7 +280,7 @@ impl Sounds {
             list.iter().find(|one| !name.is_empty() && word(one, "name") == name)
         };
         Ok(match source {
-            Source::Everything => named(SINK, &self.out).and_then(|sink| self.monitor_of(sink)),
+            Source::Everything | Source::Mix => named(SINK, &self.out).and_then(|sink| self.monitor_of(sink)),
             Source::Microphone => named(SOURCE, &self.room).filter(|source| !self.is_monitor(source)).map(|source| word(source, "name").into()),
             Source::Device(device) => {
                 let (list, name) = match device.id.split_once(':') {

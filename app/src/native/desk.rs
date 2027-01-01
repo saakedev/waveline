@@ -187,6 +187,13 @@ mod platform {
             Press::Seek(to) => session.TryChangePlaybackPositionAsync((to * TICKS) as i64),
             Press::Play(true) => session.TryPlayAsync(),
             Press::Play(false) => session.TryPauseAsync(),
+            Press::Raise => {
+                if session.SourceAppUserModelId()?.to_string_lossy().to_ascii_lowercase().contains("spotify") {
+                    crate::native::open("spotify:");
+                    return Ok(true);
+                }
+                return Ok(false);
+            }
             Press::Only(_) => return Ok(false),
         }?
         .join()
@@ -254,6 +261,7 @@ mod platform {
         let now = i64::from(now.dwHighDateTime) << 32 | i64::from(now.dwLowDateTime);
         let ago = ((now - line.LastUpdatedTime()?.UniversalTime) as f64 / TICKS).clamp(0.0, 86_400.0);
         Ok(Some(Song {
+            raise: is(&app, "spotify.exe").then(|| "Spotify".to_string()),
             id,
             title,
             artist,
