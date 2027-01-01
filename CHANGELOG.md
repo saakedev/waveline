@@ -6,31 +6,28 @@ Windows and recent portable Linux builds can update themselves. On a Mac, downlo
 
 **Your music comes first**
 
-- Play a song while a stream or a talk is open and Waveline goes to the song, whichever was there first. Play, pause, next and back work on the player you see, and only the buttons it can do are there.
-- On Linux, Waveline now hears one app at a time. A stream in another window no longer gets mixed into your song. The bar says what it hears: **Hearing Spotify**.
+- Play a song while a stream or a talk is open and Waveline goes to the song. Play, pause, next and back work on the player you see, and only the buttons it can do are there.
+- On Linux, Waveline can now hear just one app, so a stream in another window stays out of your song. The bar says what it hears: **Hearing Spotify**.
 - Click the song for **Now playing**: its cover, a button that opens the player, and the last 30 songs since you opened Waveline. Your own queue shows up when you play your own files.
-
-**The music**
-
-- Waveline notices far more of the big moments in a song: when the bass comes back, when a chorus opens, when everything hits after a gap. It also reacts to them sooner.
-- It tells a big moment from a small one, so a scene can answer each with the right strength.
-- It reacts to the same moments on slow and fast screens, and however strong you set the picture.
-- Soft songs move the picture more, with the voice and the touch of the keys.
 
 **Crowd**
 
-- The floor now rolls up until it closes over your head, all the way round, with no gap.
+- On a big hit the floor rolls up until it closes over your head, all the way round.
 - Before a big drop the crowd gets low and leaves you alone on an empty floor under one lamp. Then they all rush in.
-- The stage lights now fall on the people. You can see their shirts, their hair and their skin in the colours of the lamps.
+- The stage lights now fall on the people. You can see their shirts, their hair and their skin in the colors of the lamps.
 - In quiet songs, small lights go up across the room one by one.
-- Spooky mode is calmer here: one dancer at a time may look over their shoulder at you.
+- The dark figure is gone. In Spooky mode, one dancer at a time may look over their shoulder at you.
+
+**The music**
+
+- Waveline catches more of the big moments in a song, such as the bass coming back, and reacts to them sooner.
+- In soft songs without drums, the picture follows the voice and the keys.
 
 **Settings**
 
-- The ten things people change most are in front. Scenes, skins and trails open as pictures, and the scene behind changes as you pick. Everything else is under **More**.
-- **Hold still** is called **Freeze picture** now, and each switch says what you will see.
-- TV mode has larger hints and tells you the name of the scene or skin you switch to.
-- **Stop listening** moved from the bar into **Listen to**, because nobody could tell what the X would stop.
+- The ten things people change most are in front, and everything else is under **More**. Scenes, skins and trails open as pictures, and the scene behind changes as you pick.
+- **Hold still** is now called **Freeze picture**, and **Stop listening** is under **Listen to**.
+- TV mode has larger hints and names the scene or skin you switch to.
 
 **Linux and Windows**
 
