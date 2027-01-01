@@ -21,6 +21,7 @@ pub struct Feel {
     /// How long they have waited for it, 0 to 1.
     pub waited: f64,
     struck: f64,
+    owed: f64,
     run: f64,
     beat: f64,
 }
@@ -34,7 +35,21 @@ const GROWS: f64 = 0.15;
 
 impl Feel {
     pub fn new() -> Self {
-        Self { drive: 0.0, song: 0.5, quick: 0.0, slow: 0.0, low: 0.0, since: 99.0, open: false, gone: NEVER, waited: 0.0, struck: 9.0, run: 0.0, beat: 0.5 }
+        Self {
+            drive: 0.0,
+            song: 0.5,
+            quick: 0.0,
+            slow: 0.0,
+            low: 0.0,
+            since: 99.0,
+            open: false,
+            gone: NEVER,
+            waited: 0.0,
+            struck: 9.0,
+            owed: 0.0,
+            run: 0.0,
+            beat: 0.5,
+        }
     }
 
     /// The floor should go now, and how hard, if it should.
@@ -62,7 +77,11 @@ impl Feel {
         let first = self.slow == 0.0;
         toward(&mut self.slow, full, if first { 1.0 } else { ease(dt, 22.0) });
         self.since += dt;
-        let slams = self.slam(frame);
+        // A low note right on the beat they all wait for is the one, whatever else is known about it.
+        // The bass is no longer owed in the picture it is back in, so it counts how much it was just before.
+        self.owed = frame.owed.max(self.owed - 2.0 * dt);
+        let due = strikes && self.owed > 0.6 && self.waited > 0.2 && self.due() && self.since > 9.0;
+        let slams = self.slam(frame).or(due.then(|| self.worth(0.6)));
         if slams.is_some() {
             (self.since, self.gone) = (0.0, NEVER);
         }
@@ -80,14 +99,24 @@ impl Feel {
         goes.then(|| self.force(frame))
     }
 
-    /// The longer they waited for it the more it is, 0 to 1.
     fn force(&self, frame: &Frame) -> f64 {
-        (frame.slam + 0.35 * self.waited).min(1.0) * (0.5 + 0.5 * smoothstep(0.25, 0.7, self.song))
+        self.worth(frame.slam)
+    }
+
+    /// The longer they waited for it the more it is, 0 to 1.
+    fn worth(&self, slam: f64) -> f64 {
+        (slam + 0.35 * self.waited).min(1.0) * (0.5 + 0.5 * smoothstep(0.25, 0.7, self.song))
     }
 
     /// The bass may still be arriving when the floor goes: for a moment it can turn out to be harder than it began.
     pub fn grows(&self, frame: &Frame) -> Option<f64> {
         (self.since < GROWS && frame.slam_age < GROWS).then(|| self.force(frame))
+    }
+
+    /// The drum was there and has been away for exactly so many beats, or one more.
+    fn due(&self) -> bool {
+        let gone = self.gone / self.beat.max(0.3);
+        [8.0, 9.0, 16.0, 17.0, 32.0, 33.0].iter().any(|whole| (gone - whole).abs() < 0.22)
     }
 
     /// How dark the last beat is before it has to come back. If the song is known that is the beat before the drop.
@@ -182,6 +211,31 @@ mod tests {
         // The last one was at 19.5: it is due 8, 16 or 32 beats after that, or one later.
         assert!(dark.iter().all(|at| [23.5, 27.5, 35.5].iter().any(|due| (due - 0.55..due + 0.62).contains(at))), "{dark:?}");
         assert!(dark.iter().any(|at| *at > 35.0) && dark.len() > 40, "{}", dark.len());
+    }
+
+    #[test]
+    fn the_note_they_wait_for_lets_go_even_if_nobody_calls_it_a_hit() {
+        // The drum is away from 20 to 28, and a stray note comes too early.
+        let mut feel = Feel::new();
+        let mut frame = Frame { dt: 1.0 / 60.0, rest: 0.0, bpm: 120.0, ..Frame::default() };
+        let mut went = vec![];
+        for i in 0..60 * 34 {
+            let at = i as f64 / 60.0;
+            let age = if (20.0..27.25).contains(&at) {
+                9.0
+            } else if at < 27.49 && at > 20.0 {
+                at - 27.25
+            } else {
+                (at - 0.001).rem_euclid(0.5)
+            };
+            frame.hits.low = (-age * 9.0).exp();
+            frame.owed = if (23.0..27.95).contains(&at) { 1.0 } else { 0.0 };
+            feel.waited = 1.0;
+            if feel.step(&frame).is_some() {
+                went.push(at);
+            }
+        }
+        assert!(went.len() == 1 && (27.4..28.1).contains(&went[0]), "{went:?}");
     }
 
     #[test]

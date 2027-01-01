@@ -187,7 +187,8 @@ impl Rig {
             let mut aim = [f * side + goes * (1.0 + f.abs()), high + 0.8 * lamp.sings * f64::from(u8::from(high > 3.0)), mix(near, far, f.abs())];
             if middle {
                 // By itself it follows the tune, and while they wait it stands on the floor they have left free.
-                let tune = [(frame.centre - 0.42) * 16.0, 1.2, 5.0 + 2.0 * (frame.centre - 0.42)];
+                let side = mix((frame.centre - 0.42) * 16.0, (frame.quiet.line - 0.5) * 6.0, frame.quiet.amount);
+                let tune = [side, 1.2, 5.0 + 0.12 * side];
                 aim = blend(aim, tune, (1.0 - cue.drive).max(cue.tender));
                 aim = blend(aim, [0.0, 0.0, AWAY], smoothstep(0.0, 0.5, cue.pit));
             }
@@ -216,7 +217,7 @@ impl Rig {
 
             // While some are cut the others take over, so the room as a whole stays as bright as it was.
             let cut = if (i % 2 == 0) == self.others || roll > 0.5 { 1.0 } else { 1.0 - 0.85 * cue.drive * smoothstep(2.0, 4.0, self.on) };
-            let lit = (self.on - ORDER[i]).clamp(0.0, 1.0) * cut * (0.55 + 0.6 * lamp.sings);
+            let lit = (self.on - ORDER[i]).clamp(0.0, 1.0) * cut * (0.55 + 0.6 * lamp.sings.max(if middle { frame.quiet.voice } else { 0.0 }));
             // While they wait the one that is left shakes with the snare, and on the last beat it is gone.
             let lit = if behind {
                 0.9 * (std::f64::consts::PI * self.passes).sin().max(0.0) * (1.0 - roll) * (1.0 - cue.hold)

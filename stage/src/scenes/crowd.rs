@@ -242,7 +242,8 @@ impl Scene for Crowd {
         // What they waited for has come: they dance before they wait for the next.
         self.spent &= hold > 0.25 && self.dropped < 9.0 || self.dropped < 1.5;
         let hold = if self.spent { 0.0 } else { hold };
-        glide(&mut self.still, hold, dt, 0.6, 0.14);
+        // Between two phrases of a soft song they breathe out.
+        glide(&mut self.still, hold.max(0.3 * frame.quiet.breath), dt, 0.6, 0.14);
         toward(&mut self.leap, 0.0, ease(0.42));
         toward(&mut self.tender, tender, ease(1.2));
         // Steadily, so that every bar of it is more than the one before.
@@ -373,6 +374,7 @@ impl Scene for Crowd {
             .f("sure", frame.sure)
             .f("tender", self.tender)
             .f("stars", self.stars)
+            .f("touch", frame.quiet.touch)
             .v3("looker", self.looker.tell())
             // Seconds since the floor threw them, and how hard.
             .v2("flung", [self.dropped.min(60.0), force])

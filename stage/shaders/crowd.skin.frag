@@ -5,7 +5,7 @@ in vec3 at, facing_, peer, palm, floor_; in vec4 own, its, worn; flat in vec2 ac
 //: common
 
 const float ROW = .66, APART = .6, ROUND = 24.;
-uniform vec3 eye; uniform float zoom, tender, still, roll;
+uniform vec3 eye; uniform float zoom, tender, still, roll, touch;
 // The lamps: where they hang, which way they point and what light they give. And how much wider each gets with every
 // step, and how far it is to where it points.
 uniform vec3 lampAt[8], lampTo[8], tint[8]; uniform vec2 lamp[8];
@@ -119,7 +119,7 @@ void main() {
   col *= smoothstep(mix(.62, .75, still), mix(1.25, 1.30, still), high);
   // The light somebody holds up is as small as a phone's, and never smaller than a pixel.
   float dot_ = t / (zoom * min(size.x, size.y)), bulb = max(.042, dot_ * 2.8);
-  col += mix(vec3(1., .94, .82), hue(.5), .15) * holds * (1. - smoothstep(bulb * .6, bulb, length((palm - vec3(0., -.075, 0.)) * vec3(.55, 1., 1.)))) * (2.6 + .8 * sin(id * 90. + time * .7)) * min(1., .07 / bulb);
+  col += mix(vec3(1., .94, .82), hue(.5), .15) * holds * (1. - smoothstep(bulb * .6, bulb, length((palm - vec3(0., -.075, 0.)) * vec3(.55, 1., 1.)))) * (2.4 + .8 * sin(id * 90. + time * .7) + 1.6 * touch * fract(id * 41.)) * min(1., .07 / bulb);
   // Whoever looks at you has two faint points of light to look out of, and no mouth.
   float wide = clamp(dot_ * 17., .055, .15);
   float off_ = min(distance(peer, vec3(.39, .08, .917)), distance(peer, vec3(-.39, .08, .917)));
