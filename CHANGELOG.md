@@ -10,6 +10,12 @@ Windows and recent portable Linux builds can update themselves. On a Mac, downlo
 - On Linux, Waveline now hears one app at a time. A stream in another window no longer gets mixed into your song. The bar says what it hears: **Hearing Spotify**.
 - Click the song for **Now playing**: its cover, a button that opens the player, and the last 30 songs since you opened Waveline. Your own queue shows up when you play your own files.
 
+**The music**
+
+- Waveline notices far more of the big moments in a song: when the bass comes back, when a chorus opens, when everything hits after a gap. It also reacts to them sooner.
+- It reacts to the same moments on slow and fast screens, and however strong you set the picture.
+- Soft songs move the picture more, with the voice and the touch of the keys.
+
 **Settings**
 
 - The ten things people change most are in front. Scenes, skins and trails open as pictures, and the scene behind changes as you pick. Everything else is under **More**.
