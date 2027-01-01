@@ -13,11 +13,21 @@ pub struct Feel {
     low: f64,
     /// Seconds since the floor last went.
     since: f64,
+    /// A hit that may still grow into one.
+    open: bool,
+    /// Seconds since the drum was last heard, and how long a beat was while it was there.
+    gone: f64,
+    beat: f64,
 }
+
+/// The floor stays where it is for less than this.
+const LEAST: f64 = 0.33;
+/// For so many seconds a hit can turn out to be harder than it began.
+const GROWS: f64 = 0.15;
 
 impl Feel {
     pub fn new() -> Self {
-        Self { drive: 0.0, song: 0.5, quick: 0.0, slow: 0.0, low: 0.0, since: 99.0 }
+        Self { drive: 0.0, song: 0.5, quick: 0.0, slow: 0.0, low: 0.0, since: 99.0, open: false, gone: 0.0, beat: 0.5 }
     }
 
     /// The floor should go now, and how hard, if it should.
@@ -25,6 +35,10 @@ impl Feel {
         let dt = frame.dt;
         let strikes = frame.hits.low > self.low + 0.25;
         self.low = frame.hits.low;
+        self.gone = if strikes { 0.0 } else { self.gone + dt };
+        if self.drive > 0.8 && frame.bpm > 30.0 {
+            toward(&mut self.beat, 60.0 / frame.bpm, ease(dt, 1.0));
+        }
         self.drive = (self.drive * (-dt / 2.2).exp() + if strikes { 0.42 } else { 0.0 }).min(1.6);
         let drive = self.drive();
         glide(&mut self.song, drive, dt, 7.0, 30.0);
@@ -40,10 +54,15 @@ impl Feel {
         slams
     }
 
-    /// The one place that decides it. It goes softer in a song that has no drum, and a light one waits until the last
-    /// is over.
-    fn slam(&self, frame: &Frame) -> Option<f64> {
-        (frame.slam_age == 0.0 && self.since > mix(9.0, 4.0, frame.slam)).then_some(self.force(frame))
+    /// The one place that decides it. It has to be more than the smallest hit, and that may take a moment to show. It
+    /// goes softer in a song that has no drum, and a light one waits until the last is over.
+    fn slam(&mut self, frame: &Frame) -> Option<f64> {
+        if frame.slam_age == 0.0 {
+            self.open = true;
+        }
+        let goes = self.open && frame.slam_age < GROWS && frame.slam > LEAST && self.since > mix(9.0, 4.0, frame.slam);
+        self.open &= !goes;
+        goes.then(|| self.force(frame))
     }
 
     fn force(&self, frame: &Frame) -> f64 {
@@ -52,7 +71,22 @@ impl Feel {
 
     /// The bass may still be arriving when the floor goes: for a moment it can turn out to be harder than it began.
     pub fn grows(&self, frame: &Frame) -> Option<f64> {
-        (self.since < 0.15).then(|| self.force(frame))
+        (self.since < GROWS && frame.slam_age < GROWS).then(|| self.force(frame))
+    }
+
+    /// How dark the last beat is before it has to come back. If the song is known that is the beat before the drop.
+    /// Otherwise it is a good guess: a drum that was there is away for 8, 16 or 32 beats, and if it does not come, the
+    /// light does again.
+    pub fn dark(&self, frame: &Frame) -> f64 {
+        let beat = self.beat.max(0.3);
+        let left = if frame.ahead < 60.0 {
+            frame.ahead / beat
+        } else {
+            // The first beat that is missing comes one after the last that was there.
+            let gone = self.gone / beat - 1.0;
+            [8.0, 16.0, 32.0].into_iter().map(|whole| whole - gone).find(|left| *left > 0.0).unwrap_or(99.0)
+        };
+        smoothstep(1.05, 0.85, left) * smoothstep(0.0, 0.05, left)
     }
 
     pub fn drive(&self) -> f64 {
@@ -92,9 +126,40 @@ mod tests {
     #[test]
     fn light_ones_wait_for_each_other_and_a_heavy_one_hardly() {
         for fps in [24, 60, 144] {
-            assert_eq!(plays(0.5, &[15.0, 18.0, 21.0, 25.0], 0.3, fps).1.len(), 2);
+            assert_eq!(plays(0.5, &[15.0, 18.0, 21.0, 25.0], 0.35, fps).1.len(), 2);
             assert_eq!(plays(0.5, &[15.0, 20.0, 25.0], 1.0, fps).1.len(), 3);
         }
+    }
+
+    #[test]
+    fn the_smallest_hit_is_not_enough_until_it_grows() {
+        assert!(plays(0.5, &[15.0, 30.0], 0.28, 60).1.is_empty());
+        let (mut feel, mut went) = (Feel::new(), vec![]);
+        for i in 0..1200 {
+            let age = i as f64 / 60.0 - 10.0;
+            let slam = if age < 0.06 { 0.25 } else { 0.8 };
+            let frame = Frame { dt: 1.0 / 60.0, rest: 0.0, slam, slam_age: if age < -0.001 { 9.0 } else { age.max(0.0) }, ..Frame::default() };
+            went.extend(feel.step(&frame).map(|_| age));
+        }
+        assert!(went.len() == 1 && went[0] < 0.1, "{went:?}");
+    }
+
+    #[test]
+    fn the_last_beat_before_the_drum_is_due_is_dark() {
+        let mut feel = Feel::new();
+        let mut frame = Frame { dt: 1.0 / 60.0, rest: 0.0, bpm: 120.0, ..Frame::default() };
+        let mut dark = vec![];
+        for i in 0..60 * 40 {
+            let at = i as f64 / 60.0;
+            frame.hits.low = if at < 20.0 { (-(at % 0.5) * 9.0).exp() } else { 0.0 };
+            feel.step(&frame);
+            if feel.dark(&frame) > 0.9 {
+                dark.push(at);
+            }
+        }
+        // The last one was at 19.5: it is due at 24, 28 and 36.
+        assert!(dark.iter().all(|at| [24.0, 28.0, 36.0].iter().any(|due| (due - 0.55..*due).contains(at))), "{dark:?}");
+        assert!(dark.len() > 50, "{}", dark.len());
     }
 
     #[test]

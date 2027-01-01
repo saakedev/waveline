@@ -118,7 +118,8 @@ impl Ring {
     }
 }
 
-/// How much room they leave you. Everybody is as far out as leaves them as close together as before.
+/// The piece of floor they leave free in front of you, before a heavy one. Everybody moves out as far as leaves them as
+/// close together as before.
 #[derive(Default)]
 pub struct Pit {
     pub open: f64,
@@ -127,16 +128,11 @@ pub struct Pit {
 impl Pit {
     /// They step back while the song holds its breath, and when it lets go they all come in at once.
     pub fn step(&mut self, dt: f64, hold: f64, slammed: bool) {
-        let aim = ((hold - 0.45) / 0.5).clamp(0.0, 1.0);
+        let aim = ((hold - 0.7) / 0.3).clamp(0.0, 1.0);
         if slammed {
             self.open = self.open.min(0.75);
         }
         glide(&mut self.open, aim, dt, 1.3, 0.16);
-    }
-
-    /// The square of how far the nearest stands away.
-    pub fn room(&self) -> f64 {
-        1.3 + 7.2 * self.open
     }
 }
 

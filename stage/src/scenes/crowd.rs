@@ -24,7 +24,7 @@ use crate::{Kit, Scene};
 use feel::Feel;
 use glow::HasContext;
 use looker::Looker;
-use rig::{Cue, Rig};
+use rig::{Cue, Rig, AWAY};
 use ring::{Pit, Ring, APART, PEOPLE, ROW};
 
 /// How many different people there are: models/people.py makes them.
@@ -65,6 +65,8 @@ struct Crowd {
     dropped: f64,
     force: f64,
     still: f64,
+    /// How long they have been down there, 0 to 1: everything draws together.
+    waits: f64,
     arms: f64,
     tender: f64,
     /// How much the floor comes up at both sides.
@@ -105,6 +107,7 @@ pub fn make(kit: &Kit) -> Box<dyn Scene> {
         dropped: 99.0,
         force: 0.0,
         still: 0.0,
+        waits: 0.0,
         arms: 0.4,
         tender: 0.0,
         bowl: 0.0,
@@ -155,6 +158,7 @@ fn mixed(row: i64) -> [i64; 2] {
 fn stands(lens: &Lens, ring: &Ring, high: f64, stand: &mut [Vec<[f32; 2]>; 24]) {
     stand.iter_mut().for_each(Vec::clear);
     let eye = lens.eye;
+    let margin = high * lens.zoom;
     let middle = (eye[2] / ROW + 0.5).floor() as i64;
     let size = |row: i64, column: i64| REACH.iter().position(|[rows, columns]| row.abs() <= *rows && column.abs() <= *columns);
     for i in 0..=REACH[2][0] * 2 {
@@ -176,10 +180,12 @@ fn stands(lens: &Lens, ring: &Ring, high: f64, stand: &mut [Vec<[f32; 2]>; 24]) 
             let (sin, cos) = turn.sin_cos();
             let middle = [(round - 1.0) * sin - eye[0], round - (round - 1.0) * cos - eye[1], z];
             let (depth, far) = (dot(middle, lens.ahead), dot(middle, middle).sqrt());
+            // The picture is bent as in crowd.vert: this is how deep it counts there.
+            let counts = (far + depth) * 0.5;
             if depth < -1.3
                 || far > SEEN
-                || dot(middle, lens.right).abs() * lens.zoom > (depth + high) * lens.shape[0] + high
-                || dot(middle, lens.up).abs() * lens.zoom > (depth + high) * lens.shape[1] + high
+                || dot(middle, lens.right).abs() * lens.zoom > (counts + high * 0.5) * lens.shape[0] + margin
+                || dot(middle, lens.up).abs() * lens.zoom > (counts + high * 0.5) * lens.shape[1] + margin
             {
                 continue;
             }
@@ -227,6 +233,7 @@ impl Scene for Crowd {
         glide(&mut self.still, waits, dt, 0.6, 0.14);
         toward(&mut self.leap, 0.0, ease(0.42));
         toward(&mut self.tender, tender, ease(1.2));
+        glide(&mut self.waits, if self.still > 0.5 { 1.0 } else { 0.0 }, dt, 6.0, 0.3);
         self.pit.step(dt, self.still, slam.is_some());
         let speed = if frame.bpm > 30.0 { frame.bpm / 60.0 } else { 1.9 };
         self.step += dt * speed * (0.3 + 0.7 * (1.0 - frame.rest));
@@ -258,7 +265,7 @@ impl Scene for Crowd {
         self.z += self.speed * dt;
 
         // As the song winds up the lens goes down with them, and comes up again on the drop.
-        let dip = -0.34 * self.still + 0.08 * self.leap;
+        let dip = -0.34 * self.still - 0.16 * self.waits + 0.08 * self.leap;
         let (u, w) = ((travel * 0.37).sin(), (travel * 0.23 + 1.0).sin());
         let aim = if mode == 0 {
             // Among them, looking about.
@@ -290,12 +297,12 @@ impl Scene for Crowd {
         self.looker.step(dt, [self.side, self.z], self.ahead[0] / self.ahead[2].max(0.2), kit.spooky);
         let right = normal(cross(self.top, self.ahead));
         let up = cross(self.ahead, right);
-        let zoom = aim.zoom * (1.0 + self.bump * 0.04) * (1.0 - 0.22 * roll) * if frame.width < frame.height { 1.05 } else { 1.0 };
+        let zoom = aim.zoom * (1.0 + self.bump * 0.04) * (1.28 - 0.16 * roll) * (1.0 + 0.16 * self.waits) * if frame.width < frame.height { 1.05 } else { 1.0 };
         let shake = if wild { 0.0 } else { self.bump * 0.045 * (1.0 - hold) };
         let eye = [self.side + self.lean, self.height + shake + 2.65 * roll * roll, self.z];
 
-        let cue = Cue { hold: self.still, drive, full: self.feel.full().max(f64::from(u8::from(wild))), tender: self.tender, slam, pit: self.pit.open, calm: kit.reduced_motion };
-        let mut lamps = self.rig.step(frame, &cue, &self.ring);
+        let cue = Cue { hold: self.still, waits: self.waits, drive, full: self.feel.full().max(f64::from(u8::from(wild))), tender: self.tender, slam, dark: self.feel.dark(frame) * self.pit.open, pit: self.pit.open, calm: kit.reduced_motion };
+        let mut lamps = self.rig.step(frame, &kit.colours(), &cue, &self.ring);
         lamps.from.iter_mut().for_each(|from| from[2] += self.z);
 
         let [wide, high] = kit.room();
@@ -304,10 +311,10 @@ impl Scene for Crowd {
         }
         let Some(room) = &self.room else { return };
         // Whoever wants less of it sees them hop.
-        let force = self.force * if kit.reduced_motion { 0.12 } else { 1.0 };
+        let force = self.force * if kit.reduced_motion { 0.12 } else { 0.85 };
         let least = wide.min(high);
         let lens = Lens { eye, ahead: self.ahead, right, up, zoom, shape: [wide / least, high / least] };
-        stands(&lens, &self.ring, 1.6 + if self.dropped < 3.0 { 2.0 * force } else { 0.0 }, &mut self.stand);
+        stands(&lens, &self.ring, 1.7 + if self.dropped < 3.0 { 2.0 * force } else { 0.0 }, &mut self.stand);
         self.bodies.stand(3, &self.stand.iter().flatten().flatten().copied().collect::<Vec<f32>>());
 
         room.bind();
@@ -326,7 +333,7 @@ impl Scene for Crowd {
             .f("zoom", zoom)
             .list1("bends", &self.ring.moments())
             .f("small", self.ring.small())
-            .f("room", self.pit.room())
+            .v2("pit", [self.pit.open, AWAY])
             .f("step_", self.step % 64.0)
             .f("beatAge", self.beat_age.min(10.0))
             .f("roll", roll)
@@ -337,10 +344,12 @@ impl Scene for Crowd {
             .v2("flung", [self.dropped.min(60.0), force])
             .f("arms", self.arms)
             .f("still", self.still)
+            .f("waits", self.waits)
             .list3("lampAt", &lamps.from)
             .list3("lampTo", &lamps.along)
-            .list4("lamp", &lamps.beam)
-            .v4("pool", [0.0, 0.1, self.z + 2.3, 1.5 * self.pit.open * lamps.beam[3][1]])
+            .list2("lamp", &lamps.beam)
+            .list3("tint", &lamps.tint)
+            .v4("pool", [0.0, 0.1, self.z + AWAY, 1.5 * self.pit.open])
             .list3("joint", &self.joints);
         for size in 0..REACH.len() {
             for [first, count, whose, _] in self.sizes.iter().filter(|piece| piece[3] as usize == size) {
@@ -360,10 +369,12 @@ impl Scene for Crowd {
             .v3("right", right)
             .v3("up", up)
             .f("zoom", zoom)
-            .f("pit", self.pit.open)
+            .v2("pit", [self.pit.open, AWAY])
+            .f("waits", self.waits)
             .list3("lampAt", &lamps.from)
             .list3("lampTo", &lamps.along)
-            .list4("lamp", &lamps.beam);
+            .list2("lamp", &lamps.beam)
+            .list3("tint", &lamps.tint);
         kit.solid();
         kit.full();
     }

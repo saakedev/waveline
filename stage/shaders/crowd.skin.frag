@@ -1,14 +1,14 @@
 #version 300 es
 precision highp float;
-in vec3 at, facing_, peer, palm, floor_; in vec4 own, its; flat in vec2 across_, cell_; out vec4 color;
+in vec3 at, facing_, peer, palm, floor_; in vec4 own, its, worn; flat in vec2 across_, cell_; out vec4 color;
 
 //: common
 
 const float ROW = .66, APART = .6, ROUND = 24.;
 uniform vec3 eye; uniform float zoom, tender, still, roll;
-// The lamps: where they hang and which way they point, and for each its colour, how bright it is, how much wider it
-// gets with every step, and how far it is to where it points.
-uniform vec3 lampAt[7], lampTo[7]; uniform vec4 lamp[7];
+// The lamps: where they hang, which way they point and what light they give. And how much wider each gets with every
+// step, and how far it is to where it points.
+uniform vec3 lampAt[8], lampTo[8], tint[8]; uniform vec2 lamp[8];
 // The light that the empty floor throws back at them: where it is, and how much.
 uniform vec4 pool;
 
@@ -18,7 +18,7 @@ float past(vec3 p, vec3 l) {
   float flat_ = length(l.xz);
   if (flat_ < .05) return 1.;
   vec2 d = l.xz / flat_; float rise = l.y / flat_, light_ = 1.;
-  for (int k = 0; k < 3; k++) {
+  for (int k = ZERO; k < 3; k++) {
     float s = .5 + .6 * float(k);
     if (p.y + rise * (s - .3) > 1.95) break;
     vec2 q = p.xz + d * s; float row = floor(q.y / ROW + .5), odd = .5 * mod(row, 2.), col = floor(q.x / APART - odd + .5);
@@ -32,53 +32,91 @@ float past(vec3 p, vec3 l) {
   return light_;
 }
 
+// What somebody wears, by who they are. Most shirts are dark, some are light, a few have a colour or stripes.
+vec3 shirt(float id, float high) {
+  float one = fract(id * 71.), tone = one < .55 ? .035 + .09 * one : one < .78 ? .20 + .3 * (one - .55) : .52 + .6 * (one - .78);
+  vec3 dyed = mix(vec3(1.), .55 + .45 * cos(6.28 * (fract(id * 13.) + vec3(0., .33, .67))), step(.5, fract(id * 29.)) * .7);
+  float stripes = step(.86, fract(id * 43.)) * step(.5, fract(high * 13.));
+  return dyed * mix(tone, .62 - tone, stripes);
+}
+vec3 skin(float id) {
+  float one = fract(id * 97.) * 4.;
+  return one < 1. ? mix(vec3(.15, .075, .042), vec3(.27, .145, .085), one) : one < 2. ? mix(vec3(.27, .145, .085), vec3(.44, .26, .165), one - 1.)
+    : one < 3. ? mix(vec3(.44, .26, .165), vec3(.60, .39, .27), one - 2.) : mix(vec3(.60, .39, .27), vec3(.74, .52, .40), one - 3.);
+}
+
 void main() {
   vec3 from = at - eye; float t = length(from);
+  // Whoever is so near that they would cover everything comes apart into dots.
+  if (t < 1.05 && hash(floor(gl_FragCoord.xy) + 7.) > smoothstep(.55, 1.05, t)) discard;
   vec3 v = -from / t, n = normalize(facing_);
   // Whose it is, how loud their note is, which part it is (0 cloth, 1 skin, 2 hair) and how the beat is where they
-  // stand; how much they hold a light up, how far they have come round to you,
-  // how much of it is an arm, and how high on them it is.
+  // stand; how much they hold a light up, how far they have come round to you, how much of it is an arm, and how high
+  // on them it is.
   float id = own.x, loud = own.y, kind = own.z, beat = own.w, holds = its.x, mine = its.y, limb = its.z, high = its.w;
   // The inside of a sleeve or a hem takes no light: it showed as a broken line along every edge of cloth. Where a
   // joint folds, a patch of them can face the wrong way: it is no edge either, or it shone like an eye.
   bool inside = dot(n, v) < 0. && !gl_FrontFacing;
   if (inside) n = -n;
+
+  // Cloth, skin or hair. A sleeve is short or long or not there at all. Whatever is under a shirt is a shirt.
+  float cut = fract(id * 37.), sleeve = cut < .24 ? 1.93 : cut < .88 ? .42 + .5 * fract(id * 59.) : .10, arm = worn.w, tall = worn.y;
+  bool hair = kind > 1.5, covered = !hair && arm < sleeve, legs = covered && arm < 0. && tall < .93;
+  vec3 takes; float shine = 0., soft = 0.;
+  if (hair) {
+    takes = mix(vec3(.022, .017, .014), vec3(.20, .12, .05), step(.9, fract(id * 83.)));
+  } else if (covered) {
+    takes = legs ? mix(vec3(.03), vec3(.035, .05, .10), step(.5, fract(id * 19.))) * (.7 + fract(id * 61.)) : shirt(id, tall);
+    // Folds, and the shadow under a hem.
+    vec3 w = worn.xyz * vec3(15., 9., 15.) + id * 40.;
+    vec3 fold = vec3(noise(w.xy + w.z * .6), noise(w.zy * 1.1 + 9.), noise(w.xz + w.y * .5 + 17.)) - .5;
+    n = normalize(n + fold * (legs ? .7 : .55) * smoothstep(9., 4., t));
+    takes *= 1. - .6 * smoothstep(.05, .0, abs(arm - sleeve)) - .7 * step(arm, 0.) * smoothstep(.02, .0, abs(tall - .93));
+    soft = 1.;
+  } else {
+    takes = skin(id);
+    shine = 1.;
+  }
   float edge = 1. - min(1., abs(dot(n, v)));
   edge = inside ? 0. : edge * edge * edge * edge;
-  // An arm is thin: lit like a body it is all edge, a tube of light. Hair is all tips, and each would light up by
-  // itself. And far away an edge is as wide as a head, so there it is fainter.
-  edge *= (1. - .4 * limb) * (kind > 1.5 ? .6 : 1.) * mix(1., .5, smoothstep(5., 15., t)) * (.45 + .55 * smoothstep(-.3, .7, n.y));
-  // What they wear: some of it takes the light and some of it hardly.
-  float takes = kind > 1.5 ? .13 : kind > .5 ? .42 : .10 + .36 * fract(id * 71.);
+  // An arm is thin: lit like a body it is all edge, a tube of light. And far away an edge is as wide as a head, so
+  // there it is fainter.
+  edge *= (1. - .4 * limb) * mix(1., .5, smoothstep(5., 15., t)) * (.45 + .55 * smoothstep(-.3, .7, n.y));
+  // How much an edge takes: light shines through hair, cloth has fluff on it, skin is smooth.
+  vec3 rim = hair ? vec3(.34) + takes : soft > .5 ? .16 + takes * .8 : .12 + takes * .7;
+
   vec3 col = vec3(0.);
   vec2 upward = vec2(-across_.y, across_.x);
-  for (int i = ZERO; i < 7; i++) {
-    if (lamp[i].y < .004) continue;
-    vec3 w = at - lampAt[i]; float a = dot(w, lampTo[i]);
-    if (a < .1) continue;
-    float off = length(w - lampTo[i] * a) / (.06 + a * lamp[i].z);
-    vec3 l = -w / length(w);
-    // The lamp itself is seen from everywhere, a little: that is the line round everybody who stands against it.
-    float spill = edge * (.020 + .035 * roll) * max(0., .2 - dot(l, v)) * smoothstep(-.1, .8, n.y);
-    float cone = smoothstep(1.15, .45, off);
-    float lit = spill;
+  for (int i = ZERO; i < 8; i++) {
+    float bright = max(tint[i].x, max(tint[i].y, tint[i].z));
+    if (bright < .004) continue;
+    vec3 w = at - lampAt[i], lit = vec3(0.), l = -w / length(w); float a = dot(w, lampTo[i]);
+    // Where the lamp falls everybody throws some of it on, and whoever stands close by gets a little of its colour.
+    vec3 patch_ = lampAt[i] + lampTo[i] * (lamp[i].y - .3) - at; float far = dot(patch_, patch_);
+    lit += (takes * (.55 + .45 * dot(n, patch_) / sqrt(far + .01)) * .5 + rim * edge * 1.3) * (.09 + .10 * roll) / (1. + far * .12 + far * far * mix(.05, .014, roll));
+    // And the lamp itself is seen from everywhere: that is the line round everybody who stands against it.
+    lit += rim * edge * .06 * max(0., .2 - dot(l, v));
+    float cone = a < .1 ? 0. : smoothstep(1.15, .45, length(w - lampTo[i] * a) / (.06 + a * lamp[i].x));
     if (cone > .003) {
-      float gets = past(floor_, vec3(dot(l.xy, across_), dot(l.xy, upward), l.z));
-      float falls = max(0., dot(n, l)), behind = smoothstep(-.3, .8, -dot(l, v));
-      lit += cone * gets * (falls * (takes + edge * .6) + edge * behind * 1.1);
+      float gets = past(floor_, vec3(dot(l.xy, across_), dot(l.xy, upward), l.z)), falls = dot(n, l), behind = smoothstep(-.3, .8, -dot(l, v));
+      // Cloth is matt and light goes a little round it, skin is not and has a small shine.
+      float round_ = soft > .5 ? max(0., falls * .8 + .2) : max(0., falls);
+      vec3 half_ = normalize(l + v); float gloss = shine * pow(max(0., dot(n, half_)), 22.) * .22;
+      lit += cone * gets * (takes * round_ * 1.25 + gloss * max(0., falls) + rim * edge * (behind * 1.9 + max(0., falls) * .7));
     }
-    col += hue(lamp[i].x) * lit * lamp[i].y * 6.5;
+    // A lamp of one colour shows nothing but that colour. A little of it is white, or nobody wears anything.
+    col += mix(tint[i], vec3(bright), .10) * lit * 6.;
   }
   if (pool.w > .004) {
     vec3 l = pool.xyz - at; float far = length(l); l /= far;
-    col += hue(lamp[3].x) * pool.w * (max(0., dot(n, l)) * takes * .16 + edge * .22) / (1. + far * far * .12);
+    col += tint[3] * pool.w * (max(0., dot(n, l)) * takes * .5 + rim * edge * .5) / (1. + far * far * (.12 + far * .10));
   }
   // The smoke between you and them takes some of it, and right in front of the lens they are shapes.
-  col *= .22 + .78 * smoothstep(.9, 3.2, t);
+  col *= .34 + .66 * smoothstep(1.2, 3.2, t);
   // Whoever's note is playing glows at the edge in its colour.
-  col += hue(fract(id * 3.)) * loud * edge * (.4 + beat) * (1. - .6 * tender) * (1. - .7 * roll) * smoothstep(1., 6., t);
+  col += hue(fract(id * 3.)) * loud * edge * (.3 + .7 * beat) * (1. - .6 * tender) * (1. - .7 * roll) * smoothstep(1., 6., t) * .7;
   // Between them, below the hips, it is dark: a floor full of lit legs and shoes looked like a shop window.
-  col *= smoothstep(mix(.45, .95, still), mix(1.15, 1.42, still), high);
+  col *= smoothstep(mix(.62, .75, still), mix(1.25, 1.30, still), high);
   // The light somebody holds up is as small as a phone's, and never smaller than a pixel.
   float dot_ = t / (zoom * min(size.x, size.y)), bulb = max(.030, dot_ * 2.6);
   col += mix(vec3(1., .94, .82), hue(.5), .15) * holds * (1. - smoothstep(bulb * .6, bulb, length(palm - vec3(0., -.075, 0.)))) * (2.6 + .8 * sin(id * 90. + time * .7)) * min(1., .05 / bulb);
@@ -86,7 +124,7 @@ void main() {
   float wide = clamp(dot_ * 17., .055, .15);
   float off_ = min(distance(peer, vec3(.39, .08, .917)), distance(peer, vec3(-.39, .08, .917)));
   col += vec3(1., .62, .36) * .8 * (1. - smoothstep(wide * .55, wide * 1.36, off_)) * mine;
-  col *= exp(-t * .06) * smoothstep(22., 15., t) * smoothstep(.06, .4, t);
+  col *= exp(-t * .05) * smoothstep(21., 10., t);
   // How far away it is goes along, for the smoke that is drawn over it.
   color = vec4(max(col, 0.), t);
 }

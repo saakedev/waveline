@@ -81,6 +81,11 @@ impl Kit {
     }
 
     /// Selects a program and tells it everything about the light and the music.
+    /// The five colours of the light right now, from the lowest note to the highest.
+    pub fn colours(&self) -> Stops {
+        self.stops
+    }
+
     pub fn select<'a>(&self, program: &'a Program) -> &'a Program {
         let frame = &self.frame;
         program.select();

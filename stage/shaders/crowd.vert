@@ -11,12 +11,14 @@ const float ROW = 0.66, APART = .6, ROUND = 24., NEAR = .05, FAR = 40., PI = 3.1
 // How soon they come down. A little softer than on Earth, or nobody would see it.
 const float FALLS = 6.6;
 uniform vec3 eye, ahead_, right, up;
-uniform float zoom, arms, still, step_, beatAge, roll, sure, tender;
+uniform float zoom, arms, still, step_, beatAge, roll, sure, tender, waits;
 // How far the floor is bent under the lens, now and every twentieth of a second before; how much smaller the ring is
-// for being squeezed; and the square of how far everybody stays away from you. crowd/ring.rs has the same numbers.
-uniform float bends[12], small, room;
+// for being squeezed. crowd/ring.rs has the same numbers.
+uniform float bends[12], small;
 // Seconds since the floor threw them, and how hard. And who looks: their column, their row, how far they came round.
 uniform vec2 flung; uniform vec3 looker;
+// How much of a piece of floor they have left free in front of you, and how far ahead its middle is.
+uniform vec2 pit;
 // Whose body they have: the first or the second.
 uniform float body;
 // Where every bone turns, for both bodies one after the other.
@@ -25,6 +27,8 @@ uniform vec3 joint[38];
 // Whose it is, how loud their note is, which part (0 cloth, 1 skin, 2 hair), and how the beat is where they stand.
 // How much they hold a light up, how far they have come round to you, how much of it is an arm, and how high on them it is.
 out vec3 at, facing_, peer, palm; out vec4 own, its;
+// Where it was on them before they moved, and how far down an arm: 0 at the shoulder, 1 at the elbow, 2 at the wrist.
+out vec4 worn;
 // Where it is on the floor if that were flat, which way is across there, and who they are for their neighbours.
 out vec3 floor_; flat out vec2 across_, cell_;
 
@@ -112,7 +116,10 @@ void main() {
   float it = step(abs(col - looker.x), .5) * step(abs(row - looker.y), .5) * looker.z;
   // Nobody stands right at the lens: they make way, as a crowd does for somebody who walks through it. Everybody
   // moves out a little for it, those close by the most, so that they are no thicker round you than anywhere else.
-  float close = length(you.xz - jitter), room_ = sqrt(close * close + room);
+  // Before a heavy one they all step back from the piece of floor in front of you.
+  vec2 free_ = jitter - you.xz - vec2(0., pit.y); float off = length(free_);
+  jitter += free_ / max(off, 1e-3) * (sqrt(off * off + 3.4 * pit.x) - off);
+  float close = length(you.xz - jitter), room_ = sqrt(close * close + 2.4);
   jitter += (jitter - you.xz) / max(close, 1e-3) * (room_ - close);
   close = room_;
   // Put the angular seam behind the camera. A viewer moving past a
@@ -126,7 +133,7 @@ void main() {
   // the hips.
   float late = dist * .012, keen = .7 + .6 * fract(id * 23.7), hips = .3 + .7 * fract(id * 51.3), held = still;
   // The drum: the whole room dips and comes up. The snare: hands meet over their heads. Their own pitch: arms.
-  float thump = heard(.07, late).y, clap = smoothstep(.2, .6, heard(.6, late).y) * (1. - held);
+  float thump = heard(.07, late).y, clap = smoothstep(.2, .6, heard(.6, late).y) * (1. - held * step(.35, fract(id * 67.)));
   float tune = heard(band, late + .04).y, deep = bass, quick = clamp(hits.z * 1.5 + treble, 0., 1.);
   // The front rows spring first. Give a hit time to reach the back of
   // the room so the dancers do not move as a single rigid mesh.
@@ -160,13 +167,13 @@ void main() {
   shrug = (.6 * thump + .4 * tune) * (1. - held);
   // A drop throws them off the floor, those round you first. How fast somebody leaves it is all there is to know: how
   // high they get and how long they are gone follows from it. It is away from you or to the side, never into the lens.
-  float fast = flung.y * (1.1 + 3.2 * fract(id * 73.1)) * smoothstep(.8, 2.4, close) * (1. - it);
+  float fast = flung.y * (1.0 + 2.9 * fract(id * 73.1)) * smoothstep(.8, 2.4, close) * (1. - it);
   float since = flung.x - close * .020 - .05 * fract(id * 19.), gone_ = 2. * fast / FALLS;
   float flies = clamp(since / max(gone_, 1e-3), 0., 1.), landed = max(0., since - gone_);
   float air = 4. * flies * (1. - flies) * fast * fast / (2. * FALLS), midair = sin(PI * flies) * smoothstep(1., 2.6, fast);
   // Whoever is up there long enough goes over, forwards, backwards or like a wheel, and is back on their feet for the
   // landing.
-  float over_ = step(2.3, fast) * (1. + step(4.1, fast)) * (fract(id * 63.) < .6 ? 1. : -1.) * flies * 2. * PI;
+  float over_ = step(2.7, fast) * (1. + step(4.1, fast)) * (fract(id * 63.) < .6 ? 1. : -1.) * flies * 2. * PI;
   float gives = exp(-landed * 5.) * step(gone_, since) * clamp(fast / 4., 0., 1.);
   vec2 way_ = vec2(cos(id * 40.), abs(sin(id * 40.)));
   // They come down a little further off, and walk back.
@@ -174,9 +181,16 @@ void main() {
   thrown = clamp(arms - 1., 0., .3) / .3;
   vec2 one = vec2(fract(id * 7.3), fract(id * 7.3 + .37)) * .9;
   lift = max(max(smoothstep(one, one + .25, vec2(arms + tune * .9)) * (1. - held), vec2(clap)), vec2(thrown));
+  // The longer they wait the more of them reach up to the light, one after the other, and look at it.
+  float reach = .12 + .8 * fract(id * 77.3), reaches = held * smoothstep(reach, reach + .14, waits * 1.1);
+  lift = max(lift, reaches * vec2(.80 + .2 * fract(id * 31.), step(.6, fract(id * 15.)) * .9));
+  nod -= held * waits * (.25 + .5 * fract(id * 21.)); lean *= 1. - .35 * reaches;
   // When it is quiet they stand and breathe. In a tender song they all sway together, slowly, and some hold a light up.
   float quiet = max(smoothstep(.35, .8, rest), tender), holds = step(.66, fract(id * 91.)) * quiet;
   lift.x = max(lift.x, holds * (.86 + .1 * fract(id * 33.))); lift.y *= 1. - .8 * tender;
+  // Down there they rock from side to side, all of them, and the longer it takes the less they can keep still.
+  sway += held * (sin(step_ * PI + id) * (.5 + .9 * waits) + waits * .35 * sin(time * 31. + id * 80.));
+  knees += held * waits * (.05 * sin(time * 27. + id * 50.) - .10 * down_);
   float together = sin(step_ * PI * .5 + id * .9 + row * .05) * tender;
   sway = mix(sway, together * 2.1, tender); tilt += together * .13; wind *= 1. - .7 * tender;
   meet = clap * (1. - thrown);
@@ -246,12 +260,21 @@ void main() {
   peer = part == 1. && held_by(HEAD, one_, other, share) > .5 && length(d) > .93 ? normalize(d) : vec3(9.);
   // And where in their hand, for the light that some of them hold.
   palm = holds > .01 && held_by(HAND, one_, other, share) > .3 && place.x > 0. ? place - joint[first + HAND] : vec3(9.);
-  // Nobody stands there with a bare back: only arms, neck and head are skin, whatever size they are drawn in.
+  // What is skin and what is cloth is decided dot by dot, or a sleeve would end in teeth. Here only: how far down an
+  // arm it is, and far off for the head and the neck, which are bare.
   float limb = held_by(ARM, one_, other, share) + held_by(FORE, one_, other, share);
-  if (part == 1. && limb + held_by(HAND, one_, other, share) + held_by(HEAD, one_, other, share) + held_by(NECK, one_, other, share) < .5) part = 0.;
+  float bare = held_by(HEAD, one_, other, share) + held_by(NECK, one_, other, share), down_arm = -1.;
+  if (limb + held_by(HAND, one_, other, share) > .5) {
+    vec3 left = vec3(abs(place.x), place.yz), a = joint[first + ARM], b = joint[first + FORE], c = joint[first + HAND];
+    float upper = dot(left - a, b - a) / dot(b - a, b - a), lower = dot(left - b, c - b) / dot(c - b, c - b);
+    down_arm = upper < 1. ? upper : 1. + max(lower, 0.);
+  } else if (bare > .6) down_arm = 9.;
+  worn = vec4(place, down_arm);
   own = vec4(id, loud, part, thump);
   floor_ = vec3((col + odd) * APART + q.x, q.y, row * ROW + q.z); across_ = across; cell_ = cell;
   its = vec4(holds, it, limb, (p.y + .78 * (1. - cos(knees))) * tall);
-  vec3 from = at - eye; float depth = dot(from, ahead_);
-  gl_Position = vec4(vec2(dot(from, right), dot(from, up)) * zoom * min(size.x, size.y) / size, (depth * (FAR + NEAR) - 2. * FAR * NEAR) / (FAR - NEAR), depth);
+  // A flat picture this wide pulls everybody at its edges long. This one is bent, so that a head stays round wherever
+  // it is: what is at an angle lies twice the tangent of half of it from the middle. crowd.show.frag turns it back.
+  vec3 from = at - eye; float deep_ = (length(from) + dot(from, ahead_)) * .5;
+  gl_Position = vec4(vec2(dot(from, right), dot(from, up)) * zoom * min(size.x, size.y) / size, (deep_ * (FAR + NEAR) - 2. * FAR * NEAR) / (FAR - NEAR), deep_);
 }

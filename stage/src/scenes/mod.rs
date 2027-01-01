@@ -57,7 +57,7 @@ pub static SCENES: [Entry; 5] = [
         energy: [0.2, 1.0],
         mood: &["body", "dance"],
         spooky: false,
-        light: "acid",
+        light: "heat",
         wears: &["bare", "heatcam", "afterlife", "poster", "haunted", "stadium"],
         make: crowd::make,
     },
