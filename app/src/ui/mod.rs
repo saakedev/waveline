@@ -129,6 +129,9 @@ impl Face {
             faded(ui, shown, |ui| welcome::show(app, ui, screen, self.now, self.noted));
         }
         title(app, ui, screen, dark, self.noted);
+        if dark {
+            top::named(app, ui, screen);
+        }
 
         let busy = rest || app.panel != Panel::None || app.dropping || app.ask.is_some() || app.note.is_some();
         let wake = busy || self.moved.elapsed().as_secs_f32() < REST || ui.memory(|memory| memory.focused().is_some());
@@ -223,7 +226,7 @@ pub fn titled(app: &App, dark: bool) -> bool {
 /// The name of the song as it starts, every letter lit by its own pitch, then out of the way. It keeps clear of what is
 /// open beside it and of the message, which reaches down to `note`.
 pub fn title(app: &App, ui: &mut Ui, screen: Rect, dark: bool, note: Option<f32>) {
-    let Some((song, since)) = app.title.as_ref().filter(|_| titled(app, dark)) else { return };
+    let Some((song, since)) = app.title.as_ref().filter(|_| titled(app, dark) && app.ask.is_none()) else { return };
     let (stays, age) = (stays(dark), since.elapsed().as_secs_f32());
     let shown = (age / 0.9).min((stays + 0.9 - age) / 0.9).clamp(0.0, 1.0);
     let edge = edge_of(screen);

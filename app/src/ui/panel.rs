@@ -270,7 +270,7 @@ fn mix(face: &Face, app: &mut App, ui: &Ui, from: Rect) -> f32 {
         settings.gentle = on;
     }
     y = end + 14.0;
-    let still = chip(ui, pos2(from.left(), y), None, if settings.held { "Let it move" } else { "Hold still" }, settings.held, face.now);
+    let still = chip(ui, pos2(from.left(), y), None, if settings.held { "Let it move" } else { "Freeze picture" }, settings.held, face.now);
     if still.clicked() {
         settings.held = !settings.held;
     }

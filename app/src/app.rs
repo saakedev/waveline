@@ -222,6 +222,8 @@ pub struct App {
     pub panel: Panel,
     pub ask: Option<Ask>,
     pub note: Option<Note>,
+    /// The scene or skin that was picked in TV mode, and when.
+    pub named: Option<(String, Instant)>,
     /// The scene that was chosen and is not on yet, and since when.
     coming: Option<(&'static str, Instant)>,
     holds: bool,
@@ -271,6 +273,7 @@ impl App {
             panel: Panel::None,
             ask: None,
             note: None,
+            named: None,
             coming: None,
             holds: false,
             wishes: vec![],
@@ -456,6 +459,13 @@ impl App {
 
     pub fn say(&mut self, text: impl Into<String>) {
         self.note = Some(Note { text: text.into(), until: Instant::now() + Duration::from_secs(5), offer: None });
+    }
+
+    /// In TV mode nothing else says what a button on the remote has picked.
+    pub fn name_it(&mut self, name: &str) {
+        if self.show.dark {
+            self.named = Some((name.into(), Instant::now()));
+        }
     }
 
     /// Starts a video of what is on, or ends it early.
@@ -711,7 +721,7 @@ impl App {
         if late && self.show.settings.held {
             // It can't come before the picture moves again. Said once, so that the picture is not covered for as long.
             if !std::mem::replace(&mut self.holds, true) {
-                self.say(format!("The picture is held still. Press H and {} comes on.", scene.name));
+                self.say(format!("The picture is frozen. Press H and {} comes on.", scene.name));
             }
             return;
         }

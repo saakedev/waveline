@@ -146,6 +146,20 @@ fn maximize(ui: &Ui) {
     ui.ctx().send_viewport_cmd(ViewportCommand::Maximized(!large));
 }
 
+/// What was just picked in TV mode, large enough for a couch and gone again soon. It stands under the keys.
+pub fn named(app: &App, ui: &mut Ui, screen: Rect) {
+    const STAYS: f32 = 2.4;
+    let Some((name, since)) = &app.named else { return };
+    let age = since.elapsed().as_secs_f32();
+    if age > STAYS {
+        return;
+    }
+    let size = (screen.width() * 0.028).clamp(24.0, 76.0);
+    super::faded(ui, (age / 0.25).min((STAYS - age) / 0.6).clamp(0.0, 1.0), |ui| {
+        put(ui, pos2(screen.left() + edge_of(screen), screen.top() + 84.0), Align2::LEFT_TOP, crate::theme::voice(size, 600.0, 110.0, -0.02).job(name, WHITE));
+    });
+}
+
 /// In TV mode the picture is alone. A nudge of the mouse shows the way out for a moment.
 pub fn tv(app: &mut App, ui: &Ui, screen: Rect, now: Color32) {
     let edge = edge_of(screen);
@@ -154,7 +168,7 @@ pub fn tv(app: &mut App, ui: &Ui, screen: Rect, now: Color32) {
     if let Some(left) = app.show.trip() {
         words = format!("{words}     {left} min of the trip left");
     }
-    let size = (screen.width() * 0.0135).clamp(15.0, 34.0);
+    let size = (screen.width() * 0.016).clamp(16.0, 44.0);
     let voice = crate::theme::Voice { size, ..BODY };
     let wide = super::parts::size_of(ui, crate::theme::LABEL.job("Leave TV mode", WHITE)).x + 26.0;
     // Where there is no room beside the way out, the keys stand under it.

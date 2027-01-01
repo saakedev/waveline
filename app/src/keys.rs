@@ -166,14 +166,23 @@ impl App {
             Do::Add => self.choose(false),
             Do::Computer => self.listen(USUAL),
             Do::Spotify => self.listen(Source::App(crate::app::SPOTIFY.into())),
-            Do::Scene(1) if self.show.dark => self.show.next_scene(),
-            Do::Scene(by) => self.show.step_scene(isize::from(by)),
+            Do::Scene(by) => {
+                if self.show.dark && by == 1 {
+                    self.show.next_scene();
+                } else {
+                    self.show.step_scene(isize::from(by));
+                }
+                self.name_it(self.show.scene().name);
+            }
             Do::Pick(at) => {
                 if let Some(scene) = SCENES.get(usize::from(at)) {
                     self.show.set_scene(scene.id);
                 }
             }
-            Do::Skin(by) => self.show.step_skin(isize::from(by)),
+            Do::Skin(by) => {
+                self.show.step_skin(isize::from(by));
+                self.name_it(self.show.skin().map_or("Custom", |skin| skin.name));
+            }
             Do::Dark => {
                 if self.show.dark {
                     self.go_light()
@@ -185,7 +194,7 @@ impl App {
                 self.show.settings.held = !self.show.settings.held;
                 // Whoever hit it by accident would look for the fault somewhere else.
                 if self.show.settings.held {
-                    self.say("The picture is held still. Press H to let it move.");
+                    self.say("The picture is frozen. Press H to let it move.");
                 }
             }
             Do::Clip => self.toggle_clip(),

@@ -157,7 +157,7 @@ pub fn show(face: &mut Face, app: &mut App, ui: &mut Ui, screen: Rect, down: f32
         () => screen.center().x.min(screen.right() - edge - TOOLS - 44.0 - reach),
     };
     transport(app, ui, pos2(middle, y), &on, face.now);
-    let from = if small { screen.left() + edge } else { middle + 44.0 + reach };
+    let from = if small { screen.left() + edge } else { middle + 36.0 + reach };
     let tools_y = if small { y + 60.0 } else { y };
     tools(face, app, ui, Rect::from_x_y_ranges(from..=screen.right() - edge, tools_y..=tools_y), small);
     let until = if narrow { screen.right() - edge } else { middle - 44.0 - if reach > 44.0 { 48.0 } else { 0.0 } };
@@ -346,7 +346,7 @@ fn tools(face: &Face, app: &mut App, ui: &Ui, room: Rect, small: bool) {
     let volume = if loud { 144.0 } else { 0.0 };
     // Where no clip can be saved there is no button for one.
     let first = usize::from(!CAN.clip);
-    let buttons = 50.0 * (tools.len() - first) as f32;
+    let buttons = 48.0 * (tools.len() - first) as f32;
     let named = long.iter().skip(usize::from(app.clip.is_none())).sum::<f32>() + buttons + volume < x - room.left();
     let fits = fits(x - room.left() - buttons - if app.clip.is_some() { long[0] } else { 0.0 }, long[4], loud);
     let scene_label = x - room.left() - buttons - volume - if fits { long[4] } else { 0.0 } - if app.clip.is_some() { long[0] } else { 0.0 } >= long[2];
@@ -386,7 +386,7 @@ fn tools(face: &Face, app: &mut App, ui: &Ui, room: Rect, small: bool) {
                 _ => app.open(Panel::Hear),
             }
         }
-        x = area.left() - 6.0;
+        x = area.left() - 4.0;
     }
     if loud && x - room.left() >= SILENCE {
         let volume = app.show.settings.volume;
